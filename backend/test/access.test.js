@@ -43,7 +43,7 @@ test('sessions isolate data and enforce administrator access', async (t) => {
     env: {
       ...process.env, NODE_ENV: 'test', PORT: String(port), DB_MODE: 'auto', DB_HOST: '127.0.0.1', DB_PORT: '1',
       EDUMIND_DATA_DIR: dataDir, UPLOAD_DIR: path.join(dataDir, 'uploads'), ADMIN_USER_IDS: `${adminId},${secondAdminId}`,
-      EMAIL_USER: '', EMAIL_PASS: '', GOOGLE_CLIENT_ID: '', GEMINI_API_KEY: ''
+      APP_ORIGINS: 'https://edumind.vercel.test', EMAIL_USER: '', EMAIL_PASS: '', GOOGLE_CLIENT_ID: '', GEMINI_API_KEY: ''
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -87,6 +87,16 @@ test('sessions isolate data and enforce administrator access', async (t) => {
   await request('/api/workspaces?userId=' + adminId, { status: 401 });
   await request('/api/auth/signup', {
     method: 'POST', headers: { Origin: 'https://example.test' }, json: {}, status: 403
+  });
+  const proxiedLogin = { email: 'fixture-owner@edumind.test', password };
+  const frontendOrigin = 'https://edumind.vercel.test';
+  const proxyLogin = await request('/api/auth/login', {
+    method: 'POST', headers: { Origin: frontendOrigin, 'Sec-Fetch-Site': 'same-origin' }, json: proxiedLogin
+  });
+  const proxyCookie = proxyLogin.headers.get('set-cookie').split(';')[0];
+  await request('/api/admin/students', { cookie: proxyCookie });
+  await request('/api/auth/login', {
+    method: 'POST', headers: { Origin: frontendOrigin, 'Sec-Fetch-Site': 'cross-site' }, json: proxiedLogin, status: 403
   });
 
   await post('/api/auth/signup', { name: 'Local test', email: 'unprovisioned@edumind.test', password }, null, 400);

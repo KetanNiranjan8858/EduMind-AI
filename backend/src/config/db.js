@@ -275,6 +275,11 @@ async function initializeStorage() {
     port: Number(process.env.DB_PORT) || 3306,
     connectTimeout: 3000
   };
+  const ca = process.env.DB_SSL_CA?.trim();
+  if (process.env.DB_SSL === 'true' || ca) {
+    options.ssl = { rejectUnauthorized: true, verifyIdentity: true };
+    if (ca) options.ssl.ca = ca.replace(/\\n/g, '\n');
+  }
   const database = process.env.DB_NAME || 'edumind_db';
   let connection;
   try {

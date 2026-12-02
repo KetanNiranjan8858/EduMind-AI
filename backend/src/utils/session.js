@@ -6,6 +6,7 @@ const cookieName = 'edumind_session';
 const maxAge = 12 * 60 * 60 * 1000;
 const sessions = new Map();
 const adminPasswordFailures = new Map();
+const appOrigins = new Set((process.env.APP_ORIGINS || '').split(',').map(origin => origin.trim()).filter(Boolean));
 
 function cookieOptions() {
   return { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/' };
@@ -131,7 +132,7 @@ export function sameOriginWrites(req, res, next) {
     const origin = req.get('Origin');
     const host = req.get('Host');
     if ((fetchSite && fetchSite !== 'same-origin') ||
-        (origin && origin !== 'http://' + host && origin !== 'https://' + host)) {
+        (origin && origin !== 'http://' + host && origin !== 'https://' + host && !appOrigins.has(origin))) {
       return res.status(403).json({ success: false, message: 'Cross-origin requests are not allowed.' });
     }
   }

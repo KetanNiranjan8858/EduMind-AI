@@ -47,11 +47,19 @@ app.use('/api/examprep', examPrepRoutes);
 app.use('/api/admin', requireUser, requireAdmin, adminRoutes);
 
 // Health check endpoint
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (_req, res) => {
+  const storage = db.getStorageMode();
+  if (storage === 'mysql') {
+    try {
+      await db.query('SELECT 1');
+    } catch {
+      return res.status(503).json({ status: 'unhealthy', service: 'EduMind AI API', storage });
+    }
+  }
   res.json({
     status: 'healthy',
     service: 'EduMind AI API',
-    storage: db.getStorageMode(),
+    storage,
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'your_gemini_api_key_here'),
     timestamp: new Date().toISOString()
   });

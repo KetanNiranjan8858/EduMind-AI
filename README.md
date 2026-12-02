@@ -109,6 +109,20 @@ Open `http://localhost:3000` in your browser. You can immediately click **"Try D
 - To send password reset codes, configure `EMAIL_USER` and `EMAIL_PASS` with a Gmail address and its app password.
 - Serve the frontend and API on the same origin. Vite's development proxy handles this locally. In production, use HTTPS, set `NODE_ENV=production`, and preserve the original Host header at the reverse proxy. Sessions expire after 12 hours and are cleared on backend restart.
 
+## Production deployment on Vercel
+
+Vercel serves the React site and forwards `/api` requests to the Express service on Render. Express connects to managed MySQL. A persistent Render disk stores PDFs and images. The Render Blueprint uses a paid Starter web service and a 1 GB disk.
+
+1. Create or use an existing managed MySQL database. In the provider dashboard, get the host, port, database name, username, password, and CA certificate if the provider supplies one. For example, Aiven lists them under **Overview → Connection information**. The database user needs permission to create and alter tables in that database because the API applies its schema at startup.
+2. In Render, select **New → Blueprint** and connect this repository. The Blueprint sets `DB_MODE=mysql`, enables verified TLS, and mounts the upload disk. Fill in `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`. Set `APP_ORIGINS` to the full public Vercel origin, for example `https://your-site.vercel.app`, with no trailing slash. Use comma-separated origins if you also use a custom domain. If your database requires a private CA, add `DB_SSL_CA` in Render with the certificate's PEM contents. Save the variables and let the service deploy.
+3. Open `/api/health` on the public Render service URL. Continue when it returns HTTP 200 with `"storage":"mysql"`.
+4. In your existing Vercel project, set the **Production** environment variable `EDUMIND_API_ORIGIN` to the Render HTTPS origin, with no path. Leave **Root Directory** at the repository root or use `frontend` with **Include source files outside of the Root Directory** enabled because the frontend imports shared scoring code from the backend. Use the repository's build settings and redeploy.
+5. Open `/api/health` on your Vercel domain and confirm it also reports `"storage":"mysql"`. Sign up or sign in there and reload `/examprep` to check the browser session and direct dashboard links.
+
+Configure `GEMINI_API_KEY`, `ADMIN_USER_IDS`, `GOOGLE_CLIENT_ID`, and `EMAIL_USER` / `EMAIL_PASS` in Render as needed. Add your production website origin to the Google OAuth web client's authorized JavaScript origins if Google sign-in is enabled. Keep database credentials and API keys in the hosting dashboard.
+
+A new database starts with the application schema and starter records. Existing records from a local MySQL database require a database export and import. Records saved using local JSON storage and previously uploaded files require a separate migration. Check which storage mode your local app reports at `/api/health` before moving existing data.
+
 
 ## Exam Prep Admin and Study Library
 
