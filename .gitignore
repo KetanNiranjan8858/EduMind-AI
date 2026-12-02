@@ -5,6 +5,5 @@ backend/uploads/
 backend/data/
 .env
 .env.*
-!backend/.env.example
 *.log
 .DS_Store
