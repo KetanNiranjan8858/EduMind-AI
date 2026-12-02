@@ -2,6 +2,7 @@ services:
   - type: web
     name: edumind-api
     runtime: node
+    branch: main
     plan: starter
     rootDir: backend
     buildCommand: npm ci --omit=dev
@@ -14,6 +15,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: 22.x
       - key: UPLOAD_DIR
         value: /var/data/uploads
       - key: DB_MODE
@@ -29,6 +32,8 @@ services:
       - key: DB_USER
         sync: false
       - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSL_CA
         sync: false
       - key: APP_ORIGINS
         sync: false

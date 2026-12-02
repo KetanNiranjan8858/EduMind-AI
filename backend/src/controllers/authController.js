@@ -15,8 +15,8 @@ const normalizeEmail = email => isValidGmail(email) ? email.trim().toLowerCase()
 const localAdminEmail = /^[a-z0-9][a-z0-9._-]*@edumind\.test$/;
 const validPassword = value => typeof value === 'string' && value.length >= 6 && value.length <= 256;
 
-function replyWithSession(req, res, user, status = 200) {
-  startSession(req, res, user.id);
+async function replyWithSession(req, res, user, status = 200) {
+  await startSession(req, res, user.id);
   return res.status(status).json({ success: true, user: userProfile(user) });
 }
 
@@ -54,7 +54,7 @@ export async function signup(req, res, next) {
       return res.status(409).json({ success: false, message: 'An account already exists for this email.' });
     }
     const user = await createAccount({ email: cleanEmail, name, passwordHash: hashPassword(password), authProvider: 'local', candidateId, targetExam });
-    return replyWithSession(req, res, user, 201);
+    return await replyWithSession(req, res, user, 201);
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ success: false, message: 'An account already exists for this email.' });
     next(err);
@@ -71,7 +71,7 @@ export async function login(req, res, next) {
         user.auth_provider?.startsWith('google') || !verifyPassword(password, user.password_hash)) {
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
-    return replyWithSession(req, res, user);
+    return await replyWithSession(req, res, user);
   } catch (err) {
     next(err);
   }
@@ -112,7 +112,7 @@ export async function googleLogin(req, res, next) {
       return res.status(409).json({ success: false, message: 'This email is already associated with another sign-in method.' });
     }
     user ||= await createAccount({ email, name: claims.name?.trim() || email.split('@')[0], passwordHash: null, authProvider, candidateId, targetExam });
-    return replyWithSession(req, res, user);
+    return await replyWithSession(req, res, user);
   } catch (err) {
     next(err);
   }
@@ -157,8 +157,8 @@ export async function updateOwnProfile(req, res, next) {
     const updated = { ...user, name, candidate_id: candidateId, target_exam: targetExam, email };
     if (email !== user.email) {
       revokePasswordReset(user.email);
-      revokeUserSessions(user.id);
-      return replyWithSession(req, res, updated);
+      await revokeUserSessions(user.id);
+      return await replyWithSession(req, res, updated);
     }
     return res.json({ success: true, user: userProfile(updated) });
   } catch (err) {
@@ -171,9 +171,13 @@ export function getSession(req, res) {
   res.set('Cache-Control', 'no-store').json({ success: true, user: req.user });
 }
 
-export function logout(req, res) {
-  endSession(req, res);
-  res.status(204).end();
+export async function logout(req, res, next) {
+  try {
+    await endSession(req, res);
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
 }
 
 export async function forgotPassword(req, res, next) {
@@ -243,7 +247,7 @@ export async function resetPassword(req, res, next) {
   try {
     const result = await db.query('UPDATE users SET password_hash = ?, otp_code = NULL, otp_expires_at = NULL WHERE id = ?', [hashPassword(newPassword), reset.id]);
     if (!result?.affectedRows) return res.status(400).json({ success: false, message: 'Request a new verification code.' });
-    revokeUserSessions(reset.id);
+    await revokeUserSessions(reset.id);
     return res.json({ success: true, message: 'Password reset successfully. You can now sign in.' });
   } catch (err) {
     next(err);

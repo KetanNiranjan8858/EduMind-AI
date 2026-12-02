@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import db from '../config/db.js';
 import { verifyPassword } from './security.js';
 
@@ -14,33 +14,67 @@ function cookieOptions() {
 
 function sessionToken(req) {
   const cookie = req.headers.cookie?.split(';').find(part => part.trim().startsWith(cookieName + '='));
-  return cookie?.trim().slice(cookieName.length + 1);
+  const token = cookie?.trim().slice(cookieName.length + 1);
+  return /^[0-9a-f]{64}$/.test(token || '') ? token : null;
 }
 
-export function readSession(req, res, next) {
+function tokenHash(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export async function readSession(req, _res, next) {
   const token = sessionToken(req);
-  const session = sessions.get(token);
-  if (session?.expiresAt > Date.now()) req.userId = session.userId;
-  else sessions.delete(token);
-  next();
+  if (!token) return next();
+
+  try {
+    const now = Date.now();
+    if (db.getStorageMode() === 'mysql') {
+      const [session] = await db.query('SELECT user_id FROM user_sessions WHERE token_hash = ? AND expires_at > ?', [tokenHash(token), now]);
+      if (session) req.userId = session.user_id;
+    } else {
+      const session = sessions.get(token);
+      if (session?.expiresAt > now) req.userId = session.userId;
+      else sessions.delete(token);
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
 }
 
-export function startSession(req, res, userId) {
+export async function startSession(req, res, userId) {
   const token = randomBytes(32).toString('hex');
-  sessions.delete(sessionToken(req));
-  for (const [key, session] of sessions) {
-    if (session.expiresAt <= Date.now()) sessions.delete(key);
+  const previousToken = sessionToken(req);
+  const now = Date.now();
+  if (db.getStorageMode() === 'mysql') {
+    await db.query('DELETE FROM user_sessions WHERE expires_at <= ?', [now]);
+    if (previousToken) await db.query('DELETE FROM user_sessions WHERE token_hash = ?', [tokenHash(previousToken)]);
+    await db.query('INSERT INTO user_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', [tokenHash(token), userId, now + maxAge]);
+  } else {
+    sessions.delete(previousToken);
+    for (const [key, session] of sessions) {
+      if (session.expiresAt <= now) sessions.delete(key);
+    }
+    sessions.set(token, { userId, expiresAt: now + maxAge });
   }
-  sessions.set(token, { userId, expiresAt: Date.now() + maxAge });
   res.cookie(cookieName, token, { ...cookieOptions(), maxAge });
 }
 
-export function endSession(req, res) {
-  sessions.delete(sessionToken(req));
+export async function endSession(req, res) {
+  const token = sessionToken(req);
+  if (token && db.getStorageMode() === 'mysql') {
+    await db.query('DELETE FROM user_sessions WHERE token_hash = ?', [tokenHash(token)]);
+  } else {
+    sessions.delete(token);
+  }
   res.clearCookie(cookieName, cookieOptions());
 }
 
-export function revokeUserSessions(userId) {
+export async function revokeUserSessions(userId) {
+  if (db.getStorageMode() === 'mysql') {
+    await db.query('DELETE FROM user_sessions WHERE user_id = ?', [userId]);
+    return;
+  }
   for (const [token, session] of sessions) {
     if (session.userId === userId) sessions.delete(token);
   }
@@ -66,7 +100,7 @@ export async function requireUser(req, res, next) {
   try {
     const [user] = await db.query('SELECT * FROM users WHERE id = ?', [req.userId]);
     if (!user) {
-      endSession(req, res);
+      await endSession(req, res);
       return res.status(401).json({ success: false, message: 'Please sign in again.' });
     }
     req.user = userProfile(user);

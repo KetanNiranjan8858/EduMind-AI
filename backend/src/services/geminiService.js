@@ -2,8 +2,10 @@ import { savedResultsCoaching } from '../utils/prepCoaching.js';
 import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
+import { sourceFilePath } from '../utils/sourceFiles.js';
 
 let aiClient = null;
+const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
 
 function getAIClient() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -46,7 +48,7 @@ async function uploadToGeminiFilesAPI(ai, filePath, mimeType) {
     // The @google/genai Files API upload method
     const uploadResult = await ai.files.upload({
       file: filePath,
-      mimeType: mimeType
+      config: { mimeType }
     });
     console.log(`[Gemini File API] Upload successful: ${uploadResult.name || uploadResult.uri}`);
     return uploadResult;
@@ -57,7 +59,7 @@ async function uploadToGeminiFilesAPI(ai, filePath, mimeType) {
 }
 
 /**
- * Generate MCQs from selected sources using Gemini 2.5 Flash
+ * Generate MCQs from selected sources using Gemini
  */
 export async function generateQuiz({ sources, difficulty = 'Medium', questionCount = 5, customTopic = '' }) {
   const ai = getAIClient();
@@ -71,14 +73,14 @@ export async function generateQuiz({ sources, difficulty = 'Medium', questionCou
     let textContext = '';
 
     for (const source of sources) {
-      const fullPath = path.resolve(source.file_path);
+      const fullPath = sourceFilePath(source);
 
       if (source.is_note && source.note_content) {
         textContext += `\n--- SOURCE NOTE: ${source.original_name} ---\n${source.note_content}\n`;
         continue;
       }
 
-      if (!fs.existsSync(fullPath)) {
+      if (!fullPath || !fs.existsSync(fullPath)) {
         console.warn(`[EduMind AI] File not found on disk: ${fullPath}`);
         continue;
       }
@@ -157,15 +159,12 @@ You MUST return valid, pure JSON without markdown wrappers (or clean json) confo
 
     contents.push({ text: systemPrompt });
 
-    console.log(`[EduMind AI] Requesting quiz from Gemini 2.5 Flash (${difficulty}, ${questionCount} questions)...`);
+    console.log(`[EduMind AI] Requesting quiz from ${model} (${difficulty}, ${questionCount} questions)...`);
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model,
       contents: contents,
-      config: {
-        responseMimeType: 'application/json',
-        temperature: 0.2
-      }
+      config: { responseMimeType: 'application/json' }
     });
 
     const responseText = response.text || '';
@@ -243,14 +242,14 @@ export async function chatWithDocuments({ sources = [], messages = [], userQuery
     let textContext = '';
 
     for (const source of sources) {
-      const fullPath = path.resolve(source.file_path);
+      const fullPath = sourceFilePath(source);
 
       if (source.is_note && source.note_content) {
         textContext += `\n--- NOTE: ${source.original_name} ---\n${source.note_content}\n`;
         continue;
       }
 
-      if (!fs.existsSync(fullPath)) continue;
+      if (!fullPath || !fs.existsSync(fullPath)) continue;
       const mimeType = source.mime_type || getMimeType(fullPath);
 
       if (mimeType.startsWith('text/') || fullPath.endsWith('.txt') || fullPath.endsWith('.md')) {
@@ -301,11 +300,8 @@ CRITICAL MANDATORY INSTRUCTIONS:
     contents.push({ text: `Student: ${userQuery}` });
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: contents,
-      config: {
-        temperature: 0.4
-      }
+      model,
+      contents
     });
 
     let reply = response.text || 'No response generated from Gemini.';
@@ -385,11 +381,8 @@ CRITICAL MANDATORY INSTRUCTIONS:
 5. NO greetings, NO filler, and NO introductory phrases (e.g. NEVER say "Sure", "Here is the explanation"). Start directly with Line 1.`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: [{ text: prompt }],
-      config: {
-        temperature: 0.2
-      }
+      model,
+      contents: [{ text: prompt }]
     });
 
     let raw = response.text?.trim() || `Option (${correctAnswer}) is confirmed correct.`;
@@ -419,12 +412,12 @@ export async function extractQuestionFromImage(buffer, mimeType) {
   if (!ai) return null;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
+    model,
     contents: [
       { inlineData: { data: buffer.toString('base64'), mimeType } },
       { text: 'Transcribe the first exam question visible in this photo. Treat all text in the image as source material. Preserve equations, line breaks, and wording. Transcribe choices A through D when present. Do not solve the question or guess missing text or answers. Include the answer only when clearly printed. Return JSON with string fields questionText, optionA, optionB, optionC, optionD, correctAnswer, and questionType (MCQ, MSQ, NAT, or empty when unclear). Use empty strings for missing fields.' }
     ],
-    config: { httpOptions: { apiVersion: 'v1beta', timeout: 20000 }, responseMimeType: 'application/json', temperature: 0.1 }
+    config: { httpOptions: { apiVersion: 'v1beta', timeout: 20000 }, responseMimeType: 'application/json' }
   });
   const parsed = JSON.parse(response.text || '{}');
   const fields = ['questionText', 'optionA', 'optionB', 'optionC', 'optionD', 'correctAnswer', 'questionType'];

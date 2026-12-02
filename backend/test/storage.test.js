@@ -263,8 +263,18 @@ async function exercisePersistence(t, mode) {
     await db.query('DROP TRIGGER reject_fixture_update');
   }
 
+  const preRestartCookie = cookie;
   await stop();
-  await start();
+  await start({ signIn: !mysqlFixture });
+  if (mysqlFixture) {
+    cookie = preRestartCookie;
+    const { user } = await request('/api/auth/session');
+    assert.equal(user.id, userId);
+    const logout = await fetch(base + '/api/auth/logout', { method: 'POST', headers: { Cookie: cookie } });
+    assert.equal(logout.status, 204);
+    await request('/api/auth/session', { expected: 401 });
+    await request('/api/auth/login', { method: 'POST', payload: { email, password } });
+  }
   const { groups: savedTopics } = await request('/api/admin/topics?examId=gate_cs&subjectId=os');
   assert.deepEqual(savedTopics[0].topics.find(topic => topic.name === topicDraft.name), { name: topicDraft.name, count: 0 });
   const sscTopics = await request('/api/admin/topics?examId=ssc_chsl');

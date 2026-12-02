@@ -13,7 +13,7 @@
   * **Analytics & Review Dashboard** with exact time-tracking per question and Gemini AI explanations.
 * **Backend:** Node.js + Express.js API routing, Multer multi-modal file ingestion, and AI orchestration.
 * **Database:** MySQL for persistent storage of metadata for uploaded documents and user notes (with automatic, resilient zero-config fallback if MySQL is not yet configured).
-* **AI Engine:** Google Gemini API (`gemini-2.5-flash`) via the `@google/genai` SDK and File API for structured JSON generation strictly without hallucinations.
+* **AI Engine:** Google Gemini API via the `@google/genai` SDK, with `gemini-3.5-flash-lite` as the default model.
 
 ---
 
@@ -25,7 +25,7 @@
 * **Custom Context Menu:** Right-click on any source to preview, toggle selection for the AI Studio, or delete from disk and database.
 
 ### 2. The Conversational Chat Hub (Center Panel)
-* Conversational workspace powered by Gemini 2.5 Flash grounded strictly in selected source materials.
+* Conversational workspace powered by Gemini and grounded in selected source materials.
 * Ask questions, derive formulas, request practice drills, or inspect notes.
 
 ### 3. The AI Studio (Right Panel)
@@ -107,21 +107,80 @@ Open `http://localhost:3000` in your browser. You can immediately click **"Try D
 - Admin access is granted to specific account IDs. Use the setup steps below to authorize your account.
 - Set `GOOGLE_CLIENT_ID` to a Google OAuth web client ID and allow the frontend's origin in Google Cloud. Existing password accounts keep using password sign-in.
 - To send password reset codes, configure `EMAIL_USER` and `EMAIL_PASS` with a Gmail address and its app password.
-- Serve the frontend and API on the same origin. Vite's development proxy handles this locally. In production, use HTTPS, set `NODE_ENV=production`, and preserve the original Host header at the reverse proxy. Sessions expire after 12 hours and are cleared on backend restart.
+- Serve the frontend and API on the same browser origin. Vite's development proxy handles this locally. In production, use HTTPS and set `APP_ORIGINS` to the public frontend URL. Sessions expire after 12 hours. MySQL sessions survive a backend restart, and local JSON sessions live in memory.
 
 ## Production deployment on Vercel
 
-Vercel serves the React site and forwards `/api` requests to the Express service on Render. Express connects to managed MySQL. A persistent Render disk stores PDFs and images. The Render Blueprint uses a paid Starter web service and a 1 GB disk.
+### 1. Create the database
 
-1. Create or use an existing managed MySQL database. In the provider dashboard, get the host, port, database name, username, password, and CA certificate if the provider supplies one. For example, Aiven lists them under **Overview → Connection information**. The database user needs permission to create and alter tables in that database because the API applies its schema at startup.
-2. In Render, select **New → Blueprint** and connect this repository. The Blueprint sets `DB_MODE=mysql`, enables verified TLS, and mounts the upload disk. Fill in `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`. Set `APP_ORIGINS` to the full public Vercel origin, for example `https://your-site.vercel.app`, with no trailing slash. Use comma-separated origins if you also use a custom domain. If your database requires a private CA, add `DB_SSL_CA` in Render with the certificate's PEM contents. Save the variables and let the service deploy.
-3. Open `/api/health` on the public Render service URL. Continue when it returns HTTP 200 with `"storage":"mysql"`.
-4. In your existing Vercel project, set the **Production** environment variable `EDUMIND_API_ORIGIN` to the Render HTTPS origin, with no path. Leave **Root Directory** at the repository root or use `frontend` with **Include source files outside of the Root Directory** enabled because the frontend imports shared scoring code from the backend. Use the repository's build settings and redeploy.
-5. Open `/api/health` on your Vercel domain and confirm it also reports `"storage":"mysql"`. Sign up or sign in there and reload `/examprep` to check the browser session and direct dashboard links.
+In Aiven, open **Services → Create service → MySQL** and select **Developer**. When the service is running, use the existing `defaultdb` or create an empty database named `edumind_db` under **Connect → Databases**. Copy the host, port, user and password from **Overview → Connection information**, and download the CA certificate. The database user needs to create and alter tables. [Aiven MySQL setup](https://aiven.io/docs/products/mysql/get-started)
 
-Configure `GEMINI_API_KEY`, `ADMIN_USER_IDS`, `GOOGLE_CLIENT_ID`, and `EMAIL_USER` / `EMAIL_PASS` in Render as needed. Add your production website origin to the Google OAuth web client's authorized JavaScript origins if Google sign-in is enabled. Keep database credentials and API keys in the hosting dashboard.
+If you want to preserve existing local records, complete the database import below before starting Render. Render applies the schema and adds starter records on first startup when the relevant tables are empty.
 
-A new database starts with the application schema and starter records. Existing records from a local MySQL database require a database export and import. Records saved using local JSON storage and previously uploaded files require a separate migration. Check which storage mode your local app reports at `/api/health` before moving existing data.
+### 2. Deploy the API on Render
+
+Select **New → Blueprint**, connect `KetanNiranjan8858/EduMind-AI`, choose branch `main` and use `render.yaml`. Confirm that the preview shows one Starter web service with a 1 GB disk. If the service already exists, apply the settings to that service. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code)
+
+| Render variable | Value |
+| --- | --- |
+| `APP_ORIGINS` | `https://edu-mind-ai-pearl.vercel.app` |
+| `DB_HOST`, `DB_PORT` | Host and port from Aiven |
+| `DB_NAME` | `edumind_db` or `defaultdb`, matching the database you chose |
+| `DB_USER`, `DB_PASSWORD` | MySQL user and password from Aiven |
+| `DB_SSL_CA` | Contents of the downloaded CA certificate, including the PEM header and footer |
+| `DB_MODE`, `DB_SSL` | `mysql`, `true` (set by the Blueprint) |
+| `UPLOAD_DIR`, `NODE_ENV` | `/var/data/uploads`, `production` (set by the Blueprint) |
+
+After deployment, copy the HTTPS URL from the Render service and open `/api/health` on it. Expect HTTP 200 with `"storage":"mysql"`. Database startup errors appear under **Logs**. Aiven connections use encrypted TLS with certificate and hostname verification.
+
+Add `GEMINI_API_KEY` in Render to enable AI. The model defaults to `gemini-3.5-flash-lite` and can be set using `GEMINI_MODEL`. Use `ADMIN_USER_IDS` for the account IDs that can administer the dashboard. For Google sign-in, add `GOOGLE_CLIENT_ID` and register `https://edu-mind-ai-pearl.vercel.app` under **Google Auth Platform → Clients → your Web application → Authorized JavaScript origins**. If the Google OAuth app is in testing, add your Google account under **Audience → Test users**. For password reset emails, set `EMAIL_USER` and `EMAIL_PASS` to the Gmail address and app password. Enter all secrets directly in Render. [Google sign-in setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+
+### 3. Connect the existing Vercel project
+
+Open **Settings → Environment Variables → Add New**. Set `EDUMIND_API_ORIGIN` to the actual Render HTTPS origin with no path and select **Production**. Go to **Deployments → latest Production deployment → Redeploy**. Keep the existing project. When **Root Directory** is `frontend`, enable **Include source files outside of the Root Directory** because the frontend imports shared scoring code from the backend. The repository root also works. [Vercel environment variables](https://vercel.com/docs/environment-variables)
+
+Run these checks in PowerShell after setting `$renderOrigin` to your Render service's HTTPS origin.
+
+```powershell
+curl.exe --fail-with-body "$renderOrigin/api/health"
+curl.exe --fail-with-body "https://edu-mind-ai-pearl.vercel.app/api/health"
+curl.exe --fail-with-body "https://edu-mind-ai-pearl.vercel.app/api/auth/google/config"
+```
+
+Both health responses should report `"storage":"mysql"`. The Google endpoint returns a client ID if configured. Use a test Gmail account to register, sign out and sign back in. Test Google sign-in with a different Gmail account. Reload `/examprep`, then `/examprep/ssc-chsl/library`, and confirm that you stay signed in. In AI Studio, upload a sample PDF, open its preview, ask a question and generate a quiz. In Admin, attach a test image to a question and upload a PDF in Library. On the Render service's **Deploys** page, select **Manual Deploy → Restart service**, then confirm the same session can still view the files and the question's image. [Render deploy and restart controls](https://render.com/docs/deploys)
+
+### Preserve local JSON records and uploads
+
+Stop the local backend before taking the backup if anyone may still be making changes. Run these commands from the project root in PowerShell. The backup stays outside the repository. The SQL export contains private account and study data, including password hashes.
+
+```powershell
+$backup = Join-Path $env:USERPROFILE ('edumind-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+New-Item -ItemType Directory -Path $backup | Out-Null
+Copy-Item -LiteralPath 'backend/data','backend/uploads' -Destination $backup -Recurse
+$sqlFile = Join-Path $backup 'edumind-import.sql'
+node backend/src/scripts/exportJsonToMySQL.js (Join-Path $backup 'data') $sqlFile
+```
+
+Import into the empty Aiven database before launching Render. Set the variables using your Aiven details. Let MySQL prompt for the password. The export creates the tables and imports the records in a transaction. Batch mode stops the import on an error.
+
+```powershell
+$mysql = 'C:/Program Files/MySQL/MySQL Server 8.0/bin/mysql.exe'
+$dbHost = 'YOUR_AIVEN_HOST'
+$dbPort = 'YOUR_AIVEN_PORT'
+$dbUser = 'YOUR_AIVEN_USER'
+$dbName = 'edumind_db'
+$caFile = 'C:/path/to/ca.pem'
+Get-Content -Raw -LiteralPath $sqlFile | & $mysql --no-defaults --batch --skip-reconnect --protocol=TCP --host=$dbHost --port=$dbPort --user=$dbUser --password --ssl-mode=VERIFY_IDENTITY --ssl-ca=$caFile $dbName
+```
+
+After Render starts, open **Connect → SSH**, add your public key if needed and copy the service's SSH address. From the backup's parent folder, copy the `uploads` directory (including `exam-prep`) into `/var/data` on the Render service. The example uses the `$backup` variable from above and a placeholder for the address shown in Render. Compare the local file count with the service's file count before testing downloads. [Render disk file transfer](https://render.com/docs/disks#transferring-files)
+
+```powershell
+$renderSsh = 'YOUR_SERVICE@ssh.YOUR_REGION.render.com'
+scp -r (Join-Path $backup 'uploads') "${renderSsh}:/var/data/"
+(Get-ChildItem -LiteralPath (Join-Path $backup 'uploads') -File -Recurse).Count
+ssh $renderSsh 'find /var/data/uploads -type f | wc -l'
+```
 
 
 ## Exam Prep Admin and Study Library

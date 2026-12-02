@@ -101,6 +101,14 @@ CREATE TABLE IF NOT EXISTS users (
   INDEX idx_candidate_id (candidate_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS user_sessions (
+  token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  user_id VARCHAR(64) NOT NULL,
+  expires_at BIGINT UNSIGNED NOT NULL,
+  INDEX idx_session_user (user_id),
+  INDEX idx_session_expiry (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS exam_prep_questions (
   id VARCHAR(64) PRIMARY KEY,
   exam_id VARCHAR(50) DEFAULT 'gate_cs',

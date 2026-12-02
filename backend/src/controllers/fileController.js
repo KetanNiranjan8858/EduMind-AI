@@ -3,6 +3,7 @@ import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
 import { canAccessWorkspace, resourceNotFound } from '../utils/ownership.js';
+import { sourceFilePath } from '../utils/sourceFiles.js';
 
 function determineFileType(mimeType, originalName) {
   const ext = path.extname(originalName).toLowerCase();
@@ -185,14 +186,12 @@ export async function deleteSource(req, res) {
     const record = records[0];
 
     // Delete physical file from disk if it exists
-    if (record.file_path) {
-      const fullPath = path.resolve(record.file_path);
-      if (fs.existsSync(fullPath)) {
-        try {
-          fs.unlinkSync(fullPath);
-        } catch (unlinkErr) {
-          console.warn(`[EduMind API] Could not delete disk file ${fullPath}:`, unlinkErr.message);
-        }
+    const fullPath = sourceFilePath(record);
+    if (fullPath && fs.existsSync(fullPath)) {
+      try {
+        fs.unlinkSync(fullPath);
+      } catch (unlinkErr) {
+        console.warn(`[EduMind API] Could not delete disk file ${fullPath}:`, unlinkErr.message);
       }
     }
 
@@ -216,8 +215,9 @@ export async function downloadSource(req, res, next) {
     if (source?.user_id !== req.user.id || !await canAccessWorkspace(source.workspace_id, req.user.id)) {
       return resourceNotFound(res);
     }
-    const root = path.resolve(process.env.UPLOAD_DIR || 'uploads');
-    const filename = path.basename(source.file_path);
+    const fullPath = sourceFilePath(source);
+    if (!fullPath) return resourceNotFound(res);
+    const filename = path.basename(fullPath);
     const preview = /\.(pdf|png|jpe?g|gif|webp|mp4|mov|avi|mkv|txt|md)$/i.test(filename);
     if (!preview) res.attachment(filename);
     res.set({
@@ -225,7 +225,7 @@ export async function downloadSource(req, res, next) {
       'Content-Security-Policy': "sandbox; default-src 'none'",
       'Cache-Control': 'private, no-store'
     });
-    res.sendFile(filename, { root }, err => {
+    res.sendFile(fullPath, err => {
       if (!err) return;
       if (err.status === 404 && !res.headersSent) return resourceNotFound(res);
       next(err);
