@@ -6,8 +6,11 @@ import {
   uploadFiles,
   createNote,
   getAllSources,
+  downloadSource,
   deleteSource
 } from '../controllers/fileController.js';
+
+import { canAccessWorkspace, resourceNotFound } from '../utils/ownership.js';
 
 const router = express.Router();
 
@@ -37,9 +40,21 @@ const upload = multer({
 });
 
 // Routes
-router.post('/upload', upload.array('files', 15), uploadFiles);
+async function checkUploadWorkspace(req, res, next) {
+  try {
+    const workspaceId = req.query.workspaceId || 'ws_default';
+    if (!await canAccessWorkspace(workspaceId, req.user.id)) return resourceNotFound(res);
+    req.uploadWorkspaceId = workspaceId;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+router.post('/upload', checkUploadWorkspace, upload.array('files', 15), uploadFiles);
 router.post('/note', createNote);
 router.get('/', getAllSources);
+router.get('/:id/content', downloadSource);
 router.delete('/:id', deleteSource);
 
 export default router;

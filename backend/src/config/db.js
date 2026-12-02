@@ -1,4 +1,7 @@
+import { defaultSscDashboard, examPrepWorkspace, sscStarterRows, supportedExam } from '../utils/examCatalog.js';
+import { subjectCodes } from '../utils/questionIdentifiers.js';
 import mysql from 'mysql2/promise';
+import { randomUUID } from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -7,10 +10,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Local fallback store paths (Dedicated Physical Databases)
-const dataDir = path.resolve(__dirname, '../../data');
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
-}
+const dataDir = process.env.EDUMIND_DATA_DIR ? path.resolve(process.env.EDUMIND_DATA_DIR) : path.resolve(__dirname, '../../data');
 
 // 1. Landing Page & Central Studio Database File
 export const landingDbFile = path.join(dataDir, 'landing_studio_db.json');
@@ -48,7 +48,13 @@ const initialExamPrepStore = {
   description: 'Dedicated database for Official Exam Prep Hub, Curated GATE Question Bank, and Mock Assessments',
   users: [],
   exam_prep_questions: [],
+  exam_prep_subject_codes: [],
+  exam_prep_topics: [],
   exam_prep_tests: [],
+  exam_prep_library: [],
+  exam_dashboard_content: [],
+  question_reports: [],
+  practice_activity: [],
   exam_attempts: [],
   chat_messages: []
 };
@@ -57,17 +63,17 @@ const initialExamPrepStore = {
  * Migration & Initialization: Split legacy db.json into two dedicated databases
  */
 function ensureDatabasesInitialized() {
-  let legacyData = null;
-  if (fs.existsSync(legacyFile)) {
-    try {
-      legacyData = JSON.parse(fs.readFileSync(legacyFile, 'utf8'));
-    } catch (e) {
-      console.warn('[EduMind DB] Could not parse legacy db.json:', e.message);
-    }
-  }
+  fs.mkdirSync(dataDir, { recursive: true });
+  const needsLanding = !fs.existsSync(landingDbFile);
+  const needsPrep = !fs.existsSync(examPrepDbFile);
+  if (!needsLanding && !needsPrep) return;
+
+  const legacyData = fs.existsSync(legacyFile)
+    ? JSON.parse(fs.readFileSync(legacyFile, 'utf8'))
+    : null;
 
   // Initialize Landing Page Database
-  if (!fs.existsSync(landingDbFile)) {
+  if (needsLanding) {
     if (legacyData) {
       const landingData = {
         database_name: 'LandingStudioDB',
@@ -80,18 +86,18 @@ function ensureDatabasesInitialized() {
           a => a.category !== 'examprep' && a.workspace_id !== 'ws_gate_prep'
         ),
         chat_messages: (legacyData.chat_messages || []).filter(
-          c => c.workspace_id !== 'ws_gate_prep'
+          c => !supportedExam(examPrepWorkspace(c.workspace_id))
         )
       };
-      fs.writeFileSync(landingDbFile, JSON.stringify(landingData, null, 2), 'utf8');
+      writeLandingStore(landingData);
       console.log('[EduMind DB] Migrated landing page data to landing_studio_db.json');
     } else {
-      fs.writeFileSync(landingDbFile, JSON.stringify(initialLandingStore, null, 2), 'utf8');
+      writeLandingStore(initialLandingStore);
     }
   }
 
   // Initialize Exam Prep Dashboard Database
-  if (!fs.existsSync(examPrepDbFile)) {
+  if (needsPrep) {
     if (legacyData) {
       const examPrepData = {
         database_name: 'ExamPrepDB',
@@ -99,315 +105,299 @@ function ensureDatabasesInitialized() {
         users: legacyData.users || [],
         exam_prep_questions: legacyData.exam_prep_questions || [],
         exam_prep_tests: legacyData.exam_prep_tests || [],
+        exam_prep_library: legacyData.exam_prep_library || [],
         exam_attempts: (legacyData.exam_attempts || []).filter(
           a => a.category === 'examprep' || a.workspace_id === 'ws_gate_prep'
         ),
         chat_messages: (legacyData.chat_messages || []).filter(
-          c => c.workspace_id === 'ws_gate_prep'
+          c => supportedExam(examPrepWorkspace(c.workspace_id))
         )
       };
-      fs.writeFileSync(examPrepDbFile, JSON.stringify(examPrepData, null, 2), 'utf8');
+      writeExamPrepStore(examPrepData);
       console.log('[EduMind DB] Migrated exam prep data to exam_prep_db.json');
     } else {
-      fs.writeFileSync(examPrepDbFile, JSON.stringify(initialExamPrepStore, null, 2), 'utf8');
+      writeExamPrepStore(initialExamPrepStore);
     }
   }
 }
 
-ensureDatabasesInitialized();
-
-// Database Accessors for Landing Page
-export function readLandingStore() {
-  try {
-    const raw = fs.readFileSync(landingDbFile, 'utf8');
-    const data = JSON.parse(raw);
-    if (!data.users) data.users = [];
-    if (!data.workspaces) data.workspaces = initialLandingStore.workspaces;
-    if (!data.sources) data.sources = [];
-    if (!data.quizzes) data.quizzes = [];
-    if (!data.exam_attempts) data.exam_attempts = [];
-    if (!data.chat_messages) data.chat_messages = [];
-    return data;
-  } catch (err) {
-    console.error('[EduMind Landing DB] Error reading store, returning initial:', err.message);
-    return { ...initialLandingStore };
+function readStore(file, defaults) {
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Invalid JSON database: ' + file);
   }
+  for (const [key, value] of Object.entries(defaults)) {
+    if (!Array.isArray(value)) continue;
+    data[key] ??= structuredClone(value);
+    if (!Array.isArray(data[key])) throw new Error('Invalid JSON database collection: ' + key);
+  }
+  return data;
+}
+
+function writeStore(file, data) {
+  const temporary = file + '.' + randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(temporary, JSON.stringify(data, null, 2), { encoding: 'utf8', flag: 'wx' });
+    fs.renameSync(temporary, file);
+  } catch (err) {
+    try {
+      fs.unlinkSync(temporary);
+    } catch (cleanupErr) {
+      if (cleanupErr.code !== 'ENOENT') console.warn('[EduMind DB] Could not remove temporary JSON file:', cleanupErr.message);
+    }
+    throw err;
+  }
+}
+
+export function readLandingStore() {
+  return readStore(landingDbFile, initialLandingStore);
 }
 
 export function writeLandingStore(data) {
-  try {
-    fs.writeFileSync(landingDbFile, JSON.stringify(data, null, 2), 'utf8');
-  } catch (err) {
-    console.error('[EduMind Landing DB] Error writing store:', err);
-  }
+  writeStore(landingDbFile, data);
 }
 
-// Database Accessors for Exam Prep Dashboard
 export function readExamPrepStore() {
-  try {
-    const raw = fs.readFileSync(examPrepDbFile, 'utf8');
-    const data = JSON.parse(raw);
-    if (!data.users) data.users = [];
-    if (!data.exam_prep_questions) data.exam_prep_questions = [];
-    if (!data.exam_prep_tests) data.exam_prep_tests = [];
-    if (!data.exam_attempts) data.exam_attempts = [];
-    if (!data.chat_messages) data.chat_messages = [];
-    return data;
-  } catch (err) {
-    console.error('[EduMind Exam Prep DB] Error reading store, returning initial:', err.message);
-    return { ...initialExamPrepStore };
-  }
+  return readStore(examPrepDbFile, initialExamPrepStore);
 }
 
 export function writeExamPrepStore(data) {
-  try {
-    fs.writeFileSync(examPrepDbFile, JSON.stringify(data, null, 2), 'utf8');
-  } catch (err) {
-    console.error('[EduMind Exam Prep DB] Error writing store:', err);
-  }
+  writeStore(examPrepDbFile, data);
 }
 
-// Backward-compatibility accessors
-export function readFallback() {
-  return readLandingStore();
-}
+export const readFallback = readLandingStore;
+export const writeFallback = writeLandingStore;
 
-export function writeFallback(data) {
-  return writeLandingStore(data);
-}
+let pool;
+let storageMode;
+let initialization;
 
-let pool = null;
-let useFallback = false;
+const unavailableCodes = new Set([
+  'ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH',
+  'ER_ACCESS_DENIED_ERROR', 'ER_CON_COUNT_ERROR', 'PROTOCOL_CONNECTION_LOST'
+]);
 
-/**
- * Initialize Database Connection
- */
-export async function initDB() {
-  const host = process.env.DB_HOST || 'localhost';
-  const user = process.env.DB_USER || 'root';
-  const password = process.env.DB_PASSWORD || '';
-  const database = process.env.DB_NAME || 'edumind_db';
-  const port = Number(process.env.DB_PORT) || 3306;
-
-  try {
-    const adminConn = await mysql.createConnection({
-      host,
-      user,
-      password,
-      port,
-      connectTimeout: 3000
-    });
-
-    await adminConn.query(`CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
-    await adminConn.end();
-
-    pool = mysql.createPool({
-      host,
-      user,
-      password,
-      database,
-      port,
-      waitForConnections: true,
-      connectionLimit: 10,
-      queueLimit: 0,
-      connectTimeout: 3000
-    });
-
-    // 1. Workspaces (Landing Page)
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS workspaces (
-        id VARCHAR(64) PRIMARY KEY,
-        user_id VARCHAR(64) DEFAULT NULL,
-        name VARCHAR(150) NOT NULL,
-        description TEXT,
-        color VARCHAR(50) DEFAULT 'indigo',
-        icon VARCHAR(50) DEFAULT 'book',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        INDEX idx_workspace_user (user_id)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    `);
-
-    // Ensure default workspace exists
-    const [existingWs] = await pool.query('SELECT id FROM workspaces LIMIT 1');
-    if (!existingWs || existingWs.length === 0) {
-      await pool.query(
-        'INSERT INTO workspaces (id, name, description, color, icon) VALUES (?, ?, ?, ?, ?)',
-        ['ws_default', 'General Study Workspace', 'Default study space for documents, notes, and assessments', 'indigo', 'book']
-      );
+function startJson() {
+  ensureDatabasesInitialized();
+  readLandingStore();
+  const prep = readExamPrepStore();
+  if (!prep.exam_dashboard_content.some(item => item.exam_id === 'ssc_chsl')) {
+    prep.exam_dashboard_content.push({ exam_id: 'ssc_chsl', ...defaultSscDashboard });
+    if (!prep.exam_prep_questions.some(question => question.exam_id === 'ssc_chsl')) {
+      for (const row of sscStarterRows) {
+        const [id, exam_id, subject_id, subject_name, topic, difficulty, question_type, marks, negative_marks,
+          question_text, option_a, option_b, option_c, option_d, correct_answer, explanation] = row;
+        prep.exam_prep_questions.push({ id, exam_id, subject_id, subject_name, topic, difficulty, question_type,
+          marks, negative_marks, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation,
+          created_at: new Date().toISOString() });
+      }
     }
-
-    // 2. Sources (Landing Page)
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS sources (
-        id VARCHAR(64) PRIMARY KEY,
-        workspace_id VARCHAR(64) NOT NULL,
-        user_id VARCHAR(64) DEFAULT NULL,
-        original_name VARCHAR(255) NOT NULL,
-        filename VARCHAR(255) NOT NULL,
-        file_path VARCHAR(500) NOT NULL,
-        file_size BIGINT NOT NULL DEFAULT 0,
-        mime_type VARCHAR(100) NOT NULL,
-        file_type VARCHAR(50) NOT NULL,
-        is_note BOOLEAN DEFAULT FALSE,
-        note_content LONGTEXT,
-        gemini_file_uri VARCHAR(500) DEFAULT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_workspace_sources (workspace_id),
-        INDEX idx_user_sources (user_id)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    `);
-
-    // 3. Quizzes (Landing Page Studio)
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS quizzes (
-        id VARCHAR(64) PRIMARY KEY,
-        workspace_id VARCHAR(64) NOT NULL,
-        user_id VARCHAR(64) DEFAULT NULL,
-        title VARCHAR(255) NOT NULL,
-        difficulty VARCHAR(50) NOT NULL,
-        total_questions INT NOT NULL DEFAULT 10,
-        questions_json LONGTEXT NOT NULL,
-        source_files_json TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_workspace_quizzes (workspace_id),
-        INDEX idx_user_quizzes (user_id)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    `);
-
-    // 4. Exam Attempts (Supports Category Column for Strict Separation)
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS exam_attempts (
-        id VARCHAR(64) PRIMARY KEY,
-        workspace_id VARCHAR(64) NOT NULL,
-        category VARCHAR(50) DEFAULT 'studio',
-        user_id VARCHAR(64) DEFAULT NULL,
-        candidate_id VARCHAR(64) DEFAULT NULL,
-        user_email VARCHAR(150) DEFAULT NULL,
-        user_name VARCHAR(150) DEFAULT NULL,
-        quiz_id VARCHAR(64),
-        quiz_title VARCHAR(255) NOT NULL,
-        difficulty VARCHAR(50) NOT NULL,
-        total_questions INT NOT NULL,
-        attempted_count INT NOT NULL,
-        correct_count INT NOT NULL,
-        incorrect_count INT NOT NULL,
-        accuracy_percentage INT NOT NULL,
-        overall_percentage INT NOT NULL,
-        time_taken_seconds INT NOT NULL,
-        quiz_json LONGTEXT NOT NULL,
-        user_answers_json LONGTEXT NOT NULL,
-        question_times_json LONGTEXT NOT NULL,
-        submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_workspace_attempts (workspace_id),
-        INDEX idx_attempt_category (category),
-        INDEX idx_user_attempts (user_id),
-        INDEX idx_candidate_attempts (candidate_id),
-        INDEX idx_submitted_at (submitted_at DESC)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    `);
-
-    // 5. Chat Messages
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS chat_messages (
-        id VARCHAR(64) PRIMARY KEY,
-        workspace_id VARCHAR(64) NOT NULL,
-        user_id VARCHAR(64) DEFAULT NULL,
-        sender VARCHAR(20) NOT NULL,
-        message LONGTEXT NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_workspace_chat (workspace_id),
-        INDEX idx_user_chat (user_id)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    `);
-
-    // 6. Users & Authentication
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS users (
-        id VARCHAR(64) PRIMARY KEY,
-        name VARCHAR(150) NOT NULL,
-        email VARCHAR(150) NOT NULL UNIQUE,
-        password_hash TEXT,
-        candidate_id VARCHAR(50),
-        target_exam VARCHAR(100) DEFAULT 'GATE CS / IT',
-        auth_provider VARCHAR(50) DEFAULT 'local',
-        role VARCHAR(50) DEFAULT 'student',
-        otp_code VARCHAR(10),
-        otp_expires_at TIMESTAMP NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        INDEX idx_user_email (email),
-        INDEX idx_candidate_id (candidate_id)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    `);
-
-    // 7. Exam Prep Question Bank (Exam Prep Dashboard)
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS exam_prep_questions (
-        id VARCHAR(64) PRIMARY KEY,
-        exam_id VARCHAR(50) DEFAULT 'gate_cs',
-        subject_id VARCHAR(64) NOT NULL,
-        subject_name VARCHAR(150) NOT NULL,
-        topic VARCHAR(150),
-        difficulty VARCHAR(50) DEFAULT 'Hard',
-        question_text LONGTEXT NOT NULL,
-        option_a TEXT NOT NULL,
-        option_b TEXT NOT NULL,
-        option_c TEXT NOT NULL,
-        option_d TEXT NOT NULL,
-        correct_answer VARCHAR(10) NOT NULL,
-        explanation LONGTEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_prep_subject (subject_id),
-        INDEX idx_prep_exam (exam_id)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    `);
-
-    // 8. Exam Prep Tests (Exam Prep Dashboard)
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS exam_prep_tests (
-        id VARCHAR(64) PRIMARY KEY,
-        exam_id VARCHAR(50) DEFAULT 'gate_cs',
-        title VARCHAR(255) NOT NULL,
-        subject_ids TEXT,
-        difficulty VARCHAR(50) DEFAULT 'Hard',
-        total_questions INT NOT NULL,
-        time_limit_minutes INT NOT NULL,
-        questions_json LONGTEXT NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_test_exam (exam_id)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    `);
-
-    useFallback = false;
-    console.log(`[EduMind DB] Connected to MySQL (${database}) with separated schema.`);
-  } catch (err) {
-    useFallback = true;
-    console.warn(`\n======================================================`);
-    console.warn(`[EduMind DB] MySQL connection not available (${err.message}).`);
-    console.warn(`[EduMind DB] Dedicated physical JSON databases active:`);
-    console.warn(`  1. Landing Page DB:   ${landingDbFile}`);
-    console.warn(`  2. Exam Prep Page DB: ${examPrepDbFile}`);
-    console.warn(`[EduMind DB] Workspaces, sources, exam prep questions & history are fully separated and persisted.`);
-    console.warn(`======================================================\n`);
+    writeExamPrepStore(prep);
   }
+  storageMode = 'json';
+  console.log('[EduMind DB] Using local JSON storage.');
 }
 
-/**
- * Intelligent DB query runner with dedicated store routing
- */
-export async function query(sql, params = []) {
-  if (!useFallback && pool) {
+async function connectMySQL(options, database) {
+  try {
+    return await mysql.createConnection({ ...options, database });
+  } catch (err) {
+    if (err.code !== 'ER_BAD_DB_ERROR') throw err;
+    const connection = await mysql.createConnection(options);
     try {
-      const [results] = await pool.query(sql, params);
-      return results;
-    } catch (err) {
-      console.error('[EduMind DB] MySQL error, routing to dedicated fallback:', err.message);
+      await connection.query('CREATE DATABASE IF NOT EXISTS ' + mysql.escapeId(database, true) + ' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+      await connection.changeUser({ database });
+      return connection;
+    } catch (setupError) {
+      await connection.end();
+      throw setupError;
     }
   }
+}
 
+async function migrateQuestionColumns(connection) {
+  const [columns] = await connection.query('SHOW COLUMNS FROM exam_prep_questions');
+  const types = new Map(columns.map(column => [column.Field, column.Type]));
+  const additions = {
+    question_type: 'VARCHAR(3) DEFAULT NULL',
+    image_name: 'VARCHAR(50) DEFAULT NULL',
+    marks: 'DECIMAL(4, 2) DEFAULT NULL',
+    negative_marks: 'DECIMAL(4, 2) DEFAULT NULL'
+  };
+  for (const [column, definition] of Object.entries(additions)) {
+    if (types.has(column)) continue;
+    try {
+      await connection.query('ALTER TABLE exam_prep_questions ADD COLUMN ' + column + ' ' + definition);
+    } catch (err) {
+      // Another server may have added the column during startup.
+      if (err.code !== 'ER_DUP_FIELDNAME') throw err;
+    }
+  }
+  const answerLength = /^varchar\((\d+)\)$/i.exec(types.get('correct_answer'))?.[1];
+  if (answerLength && Number(answerLength) < 255) {
+    await connection.query('ALTER TABLE exam_prep_questions MODIFY COLUMN correct_answer VARCHAR(255) NOT NULL');
+  }
+}
+
+async function initializeSscDashboard(connection) {
+  await connection.beginTransaction();
+  try {
+    const { heading, summary, announcement } = defaultSscDashboard;
+    const [inserted] = await connection.query(
+      'INSERT IGNORE INTO exam_dashboard_content (exam_id, heading, summary, announcement) VALUES (?, ?, ?, ?)',
+      ['ssc_chsl', heading, summary, announcement]
+    );
+    if (inserted.affectedRows) {
+      const [existing] = await connection.query('SELECT id FROM exam_prep_questions WHERE exam_id = ? LIMIT 1', ['ssc_chsl']);
+      if (!existing.length) {
+        await connection.query(
+          'INSERT INTO exam_prep_questions (id, exam_id, subject_id, subject_name, topic, difficulty, question_type, marks, negative_marks, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation) VALUES ?',
+          [sscStarterRows]
+        );
+      }
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  }
+}
+
+async function initializeStorage() {
+  const mode = (process.env.DB_MODE || 'auto').trim().toLowerCase();
+  if (!['auto', 'mysql', 'json'].includes(mode)) throw new Error('DB_MODE must be auto, mysql, or json.');
+  if (mode === 'json') return startJson();
+
+  const options = {
+    host: process.env.DB_HOST || 'localhost',
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASSWORD || '',
+    port: Number(process.env.DB_PORT) || 3306,
+    connectTimeout: 3000
+  };
+  const database = process.env.DB_NAME || 'edumind_db';
+  let connection;
+  try {
+    connection = await connectMySQL(options, database);
+  } catch (err) {
+    const unavailable = unavailableCodes.has(err.code) ||
+      (err.errors?.length && err.errors.every(cause => unavailableCodes.has(cause.code)));
+    if (mode !== 'auto' || !unavailable) throw err;
+    console.warn('[EduMind DB] MySQL unavailable at startup:', err.code || err.message);
+    return startJson();
+  }
+
+  try {
+    const schema = fs.readFileSync(new URL('../../schema.sql', import.meta.url), 'utf8');
+    for (const statement of schema.replace(/^--.*$/gm, '').split(';')) {
+      if (statement.trim()) await connection.query(statement);
+    }
+    await migrateQuestionColumns(connection);
+    const [libraryExamColumn] = await connection.query("SHOW COLUMNS FROM exam_prep_library LIKE 'exam_id'");
+    if (!libraryExamColumn.length) {
+      try {
+        await connection.query("ALTER TABLE exam_prep_library ADD COLUMN exam_id VARCHAR(50) NOT NULL DEFAULT 'gate_cs'");
+      } catch (error) {
+        if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+      }
+    }
+    const [practiceColumns] = await connection.query("SHOW COLUMNS FROM practice_activity LIKE 'correct'");
+    if (!practiceColumns.length) {
+      try {
+        await connection.query('ALTER TABLE practice_activity ADD COLUMN correct INT UNSIGNED DEFAULT NULL');
+      } catch (error) {
+        if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+      }
+    }
+    const [practiceExamColumn] = await connection.query("SHOW COLUMNS FROM practice_activity LIKE 'exam_id'");
+    if (!practiceExamColumn.length) {
+      try {
+        await connection.query('ALTER TABLE practice_activity ADD COLUMN exam_id VARCHAR(50) DEFAULT NULL');
+      } catch (error) {
+        if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+      }
+    }
+    const [practiceQuestionColumn] = await connection.query("SHOW COLUMNS FROM practice_activity LIKE 'question_ids_json'");
+    if (!practiceQuestionColumn.length) {
+      try {
+        await connection.query('ALTER TABLE practice_activity ADD COLUMN question_ids_json JSON DEFAULT NULL');
+      } catch (error) {
+        if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+      }
+    }
+    await initializeSscDashboard(connection);
+    await connection.query(
+      'INSERT INTO workspaces (id, name, description, color, icon) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id',
+      ['ws_default', 'General Study Workspace', 'Default study space for documents, notes, and assessments', 'indigo', 'book']
+    );
+  } finally {
+    await connection.end();
+  }
+  pool = mysql.createPool({ ...options, database, waitForConnections: true, connectionLimit: 10 });
+  storageMode = 'mysql';
+  console.log('[EduMind DB] Using MySQL database ' + database + '.');
+}
+
+export function initDB() {
+  initialization ??= initializeStorage();
+  return initialization;
+}
+
+export function getStorageMode() {
+  return storageMode;
+}
+
+export async function getQuestionSubjectCodes(subjectIds) {
+  const codes = new Map(Object.entries(subjectCodes));
+  const customIds = [...new Set(subjectIds)].filter(id => id && !codes.has(id)).sort();
+  if (!customIds.length) return codes;
+
+  const store = storageMode === 'json' ? readExamPrepStore() : null;
+  const load = () => query('SELECT subject_id, code FROM exam_prep_subject_codes');
+  const addCodes = rows => rows.forEach(row => codes.set(row.subject_id, String(row.code).padStart(2, '0')));
+  addCodes(store ? store.exam_prep_subject_codes : await load());
+  let changed = false;
+  for (const subjectId of customIds) {
+    while (!codes.has(subjectId)) {
+      const assigned = new Set(codes.values());
+      let code = 15;
+      while (code <= 99 && assigned.has(String(code))) code++;
+      if (code > 99) throw new Error('All two-digit subject codes are already assigned.');
+      if (store) {
+        store.exam_prep_subject_codes.push({ subject_id: subjectId, code });
+        codes.set(subjectId, String(code));
+        changed = true;
+      } else {
+        const result = await query('INSERT IGNORE INTO exam_prep_subject_codes (subject_id, code) VALUES (?, ?)', [subjectId, code]);
+        if (result.affectedRows) codes.set(subjectId, String(code));
+        else addCodes(await load());
+      }
+    }
+  }
+  if (changed) writeExamPrepStore(store);
+  return codes;
+}
+
+export async function query(sql, params = []) {
+  if (storageMode === 'mysql') {
+    const [results] = await pool.query(sql, params);
+    return results;
+  }
+  if (storageMode !== 'json') throw new Error('Database has not been initialized.');
   const lowerSql = sql.trim().toLowerCase();
-
+  if (lowerSql === 'select * from exam_prep_topics where exam_id = ?') {
+    return readExamPrepStore().exam_prep_topics.filter(topic => topic.exam_id === params[0]);
+  }
+  if (lowerSql.startsWith('insert ignore into exam_prep_topics ')) {
+    const [exam_id, subject_id, topic_key, name] = params;
+    const store = readExamPrepStore();
+    if (store.exam_prep_topics.some(topic => topic.exam_id === exam_id && topic.subject_id === subject_id && topic.topic_key === topic_key)) {
+      return { affectedRows: 0 };
+    }
+    store.exam_prep_topics.push({ exam_id, subject_id, topic_key, name });
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
+  }
   // =========================================================================
   // 1. USERS & CANDIDATE AUTHENTICATION (Shared Universal Identity)
   // =========================================================================
@@ -436,7 +426,7 @@ export async function query(sql, params = []) {
       candidate_id: candidate_id || null,
       target_exam: target_exam || 'GATE CS / IT',
       auth_provider: auth_provider || 'local',
-      role: email && email.includes('admin') ? 'admin' : 'student',
+      role: 'student',
       otp_code: null,
       otp_expires_at: null,
       created_at: new Date().toISOString(),
@@ -446,6 +436,11 @@ export async function query(sql, params = []) {
     // Save into Landing DB and sync to Exam Prep DB
     const landingStore = readLandingStore();
     if (!landingStore.users) landingStore.users = [];
+    if (landingStore.users.some(user => user.email.toLowerCase() === userRecord.email)) {
+      const err = new Error('An account already exists for this email.');
+      err.code = 'ER_DUP_ENTRY';
+      throw err;
+    }
     landingStore.users.push(userRecord);
     writeLandingStore(landingStore);
 
@@ -456,29 +451,26 @@ export async function query(sql, params = []) {
 
     return { affectedRows: 1, insertId: id };
   }
-  if (lowerSql.startsWith('update users set name = ?, candidate_id = ?, target_exam = ? where id = ?')) {
-    const [name, candidate_id, target_exam, id] = params;
-    const landingStore = readLandingStore();
-    const user = (landingStore.users || []).find(u => u.id === id);
-    if (user) {
-      if (name) user.name = name.trim();
-      if (candidate_id) user.candidate_id = candidate_id.trim();
-      if (target_exam) user.target_exam = target_exam.trim();
-      user.updated_at = new Date().toISOString();
-      writeLandingStore(landingStore);
-
-      const examPrepStore = readExamPrepStore();
-      const epUser = (examPrepStore.users || []).find(u => u.id === id);
-      if (epUser) {
-        if (name) epUser.name = name.trim();
-        if (candidate_id) epUser.candidate_id = candidate_id.trim();
-        if (target_exam) epUser.target_exam = target_exam.trim();
-        epUser.updated_at = new Date().toISOString();
-        writeExamPrepStore(examPrepStore);
-      }
-      return { affectedRows: 1 };
+  if (lowerSql.startsWith('update users set name = ?, candidate_id = ?, target_exam = ?, email = ? where id = ?')) {
+    const [name, candidate_id, target_exam, email, id] = params;
+    const landing = readLandingStore();
+    const user = landing.users.find(row => row.id === id);
+    if (!user) return { affectedRows: 0 };
+    if (landing.users.some(row => row.id !== id && row.email.toLowerCase() === email)) {
+      const error = new Error('Duplicate email');
+      error.code = 'ER_DUP_ENTRY';
+      throw error;
     }
-    return { affectedRows: 0 };
+    const fields = { name, candidate_id, target_exam, email, updated_at: new Date().toISOString() };
+    Object.assign(user, fields);
+    writeLandingStore(landing);
+    const prep = readExamPrepStore();
+    const copy = prep.users.find(row => row.id === id);
+    if (copy) {
+      Object.assign(copy, fields);
+      writeExamPrepStore(prep);
+    }
+    return { affectedRows: 1 };
   }
   if (lowerSql.startsWith('delete from users where id =')) {
     const id = params[0];
@@ -498,6 +490,22 @@ export async function query(sql, params = []) {
 
     return { affectedRows: 1 };
   }
+  if (lowerSql.startsWith('update users set auth_provider = ?, password_hash = null where id = ? and auth_provider = ?')) {
+    const [provider, id, previousProvider] = params;
+    const landing = readLandingStore();
+    const user = landing.users.find(row => row.id === id && row.auth_provider === previousProvider);
+    if (!user) return { affectedRows: 0 };
+    Object.assign(user, { auth_provider: provider, password_hash: null });
+    writeLandingStore(landing);
+    const prep = readExamPrepStore();
+    const prepUser = prep.users.find(row => row.id === id);
+    if (prepUser) {
+      Object.assign(prepUser, { auth_provider: provider, password_hash: null });
+      writeExamPrepStore(prep);
+    }
+    return { affectedRows: 1 };
+  }
+
   if (lowerSql.includes('update users set otp_code = ?, otp_expires_at = ? where email = ?')) {
     const [otp_code, otp_expires_at, email] = params;
     const cleanEmail = (email || '').trim().toLowerCase();
@@ -512,11 +520,10 @@ export async function query(sql, params = []) {
     }
     return { affectedRows: 0 };
   }
-  if (lowerSql.includes('update users set password_hash = ?, otp_code = null, otp_expires_at = null where email = ?')) {
-    const [password_hash, email] = params;
-    const cleanEmail = (email || '').trim().toLowerCase();
+  if (lowerSql.includes('update users set password_hash = ?, otp_code = null, otp_expires_at = null where id = ?')) {
+    const [password_hash, id] = params;
     const landingStore = readLandingStore();
-    const user = (landingStore.users || []).find(u => u.email.toLowerCase() === cleanEmail);
+    const user = landingStore.users.find(u => u.id === id);
     if (user) {
       user.password_hash = password_hash;
       user.otp_code = null;
@@ -525,7 +532,7 @@ export async function query(sql, params = []) {
       writeLandingStore(landingStore);
 
       const examPrepStore = readExamPrepStore();
-      const epUser = (examPrepStore.users || []).find(u => u.email.toLowerCase() === cleanEmail);
+      const epUser = examPrepStore.users.find(u => u.id === id);
       if (epUser) {
         epUser.password_hash = password_hash;
         epUser.otp_code = null;
@@ -544,6 +551,7 @@ export async function query(sql, params = []) {
   if (lowerSql.startsWith('select * from workspaces')) {
     const store = readLandingStore();
     let list = store.workspaces || [];
+    if (lowerSql.includes('where id =')) return list.filter(w => w.id === params[0]);
     if (lowerSql.includes('user_id =') || lowerSql.includes('user_id is null')) {
       const p = params[0];
       if (p) {
@@ -744,49 +752,15 @@ export async function query(sql, params = []) {
   }
 
   if (lowerSql.startsWith('select * from exam_attempts')) {
-    const isPrepQuery =
-      lowerSql.includes("category = 'examprep'") ||
-      lowerSql.includes("workspace_id = 'ws_gate_prep'") ||
-      (params.includes('examprep') || params.includes('ws_gate_prep'));
-
-    const isStudioQuery =
-      lowerSql.includes("category = 'studio'") ||
-      (lowerSql.includes('workspace_id =') && !isPrepQuery);
-
-    let list = [];
-
-    if (isPrepQuery) {
-      const examPrepStore = readExamPrepStore();
-      list = [...(examPrepStore.exam_attempts || [])];
-    } else if (isStudioQuery) {
-      const landingStore = readLandingStore();
-      list = [...(landingStore.exam_attempts || [])];
-    } else {
-      // Generic query: aggregate attempts from both dedicated databases
-      const landingStore = readLandingStore();
-      const examPrepStore = readExamPrepStore();
-      list = [...(landingStore.exam_attempts || []), ...(examPrepStore.exam_attempts || [])];
+    const landing = readLandingStore();
+    const prep = readExamPrepStore();
+    let attempts = [...landing.exam_attempts, ...prep.exam_attempts];
+    if (lowerSql.includes('where user_id = ?')) {
+      attempts = attempts.filter(attempt => attempt.user_id === params[0]);
     }
-
-    // Filter by candidate_id or user_id if provided
-    if (lowerSql.includes('user_id =') || lowerSql.includes('candidate_id =')) {
-      const p1 = params[0];
-      const p2 = params[1] || p1;
-      list = list.filter(a =>
-        (a.user_id && (a.user_id === p1 || a.user_id === p2)) ||
-        (a.candidate_id && (a.candidate_id === p1 || a.candidate_id === p2))
-      );
-    } else if (lowerSql.includes('workspace_id =')) {
-      const wsId = params[0];
-      if (wsId) {
-        list = list.filter(a => a.workspace_id === wsId);
-      }
-      if (lowerSql.includes('user_id is null')) {
-        list = list.filter(a => !a.user_id && !a.candidate_id);
-      }
-    }
-
-    return list.sort((a, b) => new Date(b.submitted_at) - new Date(a.submitted_at));
+    // A previous version could copy an attempt into both stores.
+    const uniqueAttempts = new Map(attempts.map(attempt => [attempt.id, attempt]));
+    return [...uniqueAttempts.values()].sort((a, b) => new Date(b.submitted_at) - new Date(a.submitted_at));
   }
 
   if (lowerSql.startsWith('insert into exam_attempts')) {
@@ -866,12 +840,14 @@ export async function query(sql, params = []) {
       // Save strictly into Exam Prep Database
       const examPrepStore = readExamPrepStore();
       if (!examPrepStore.exam_attempts) examPrepStore.exam_attempts = [];
+      if (examPrepStore.exam_attempts.some(existing => existing.id === attempt.id)) return { affectedRows: 0, insertId: attempt.id };
       examPrepStore.exam_attempts.unshift(attempt);
       writeExamPrepStore(examPrepStore);
     } else {
       // Save strictly into Landing Studio Database
       const landingStore = readLandingStore();
       if (!landingStore.exam_attempts) landingStore.exam_attempts = [];
+      if (landingStore.exam_attempts.some(existing => existing.id === attempt.id)) return { affectedRows: 0, insertId: attempt.id };
       landingStore.exam_attempts.unshift(attempt);
       writeLandingStore(landingStore);
     }
@@ -898,7 +874,7 @@ export async function query(sql, params = []) {
   // =========================================================================
   if (lowerSql.startsWith('select * from chat_messages where workspace_id =')) {
     const wsId = params[0];
-    const isPrepChat = wsId === 'ws_gate_prep';
+    const isPrepChat = supportedExam(examPrepWorkspace(wsId));
     const store = isPrepChat ? readExamPrepStore() : readLandingStore();
 
     let list = (store.chat_messages || []).filter(c => c.workspace_id === wsId);
@@ -939,7 +915,7 @@ export async function query(sql, params = []) {
       };
     }
 
-    const isPrepChat = msg.workspace_id === 'ws_gate_prep';
+    const isPrepChat = supportedExam(examPrepWorkspace(msg.workspace_id));
     const store = isPrepChat ? readExamPrepStore() : readLandingStore();
     if (!store.chat_messages) store.chat_messages = [];
     store.chat_messages.push(msg);
@@ -955,7 +931,7 @@ export async function query(sql, params = []) {
 
   if (lowerSql.startsWith('delete from chat_messages where workspace_id =')) {
     const wsId = params[0];
-    const isPrepChat = wsId === 'ws_gate_prep';
+    const isPrepChat = supportedExam(examPrepWorkspace(wsId));
     const store = isPrepChat ? readExamPrepStore() : readLandingStore();
 
     if (lowerSql.includes('user_id =')) {
@@ -1002,128 +978,111 @@ export async function query(sql, params = []) {
 
   if (lowerSql.startsWith('insert into exam_prep_questions')) {
     const store = readExamPrepStore();
-    const [
-      id, exam_id, subject_id, subject_name, topic, difficulty,
-      question_text, option_a, option_b, option_c, option_d,
-      correct_answer, explanation
-    ] = params;
-
-    const record = {
-      id,
-      exam_id: exam_id || 'gate_cs',
-      subject_id,
-      subject_name,
-      topic: topic || '',
-      difficulty: difficulty || 'Hard',
-      question_text,
-      option_a,
-      option_b,
-      option_c,
-      option_d,
-      correct_answer,
-      explanation: explanation || '',
-      created_at: new Date().toISOString()
-    };
-
-    if (!store.exam_prep_questions) store.exam_prep_questions = [];
-    const idx = store.exam_prep_questions.findIndex(q => q.id === id);
-    if (idx >= 0) {
-      store.exam_prep_questions[idx] = record;
-    } else {
-      store.exam_prep_questions.push(record);
+    const [rows] = params;
+    const created_at = new Date().toISOString();
+    for (const [id, exam_id, subject_id, subject_name, topic, difficulty,
+      question_type, marks, negative_marks, question_text, option_a, option_b, option_c, option_d,
+      correct_answer, explanation, image_name] of rows) {
+      store.exam_prep_questions.push({
+        id, exam_id, subject_id, subject_name, topic, difficulty,
+        question_type, marks, negative_marks, question_text, option_a, option_b, option_c, option_d,
+        correct_answer, explanation, image_name, created_at
+      });
     }
     writeExamPrepStore(store);
-    return { affectedRows: 1, insertId: id };
+    return { affectedRows: rows.length };
   }
 
-  if (lowerSql.startsWith('delete from exam_prep_questions where id =')) {
+  const scopedQuestionDelete = lowerSql.startsWith('delete from exam_prep_questions where exam_id = ? and id in (');
+  if (scopedQuestionDelete || lowerSql.startsWith('delete from exam_prep_questions where id =')) {
     const store = readExamPrepStore();
-    const id = params[0];
-    store.exam_prep_questions = (store.exam_prep_questions || []).filter(q => q.id !== id);
-    writeExamPrepStore(store);
-    return { affectedRows: 1 };
+    const ids = new Set(scopedQuestionDelete ? params.slice(1) : params);
+    const retained = store.exam_prep_questions.filter(question => !ids.has(question.id) ||
+      (scopedQuestionDelete && question.exam_id !== params[0]));
+    const affectedRows = store.exam_prep_questions.length - retained.length;
+    if (affectedRows) {
+      store.exam_prep_questions = retained;
+      writeExamPrepStore(store);
+    }
+    return { affectedRows };
   }
 
   if (lowerSql.startsWith('update exam_prep_questions set')) {
     const store = readExamPrepStore();
-    if (lowerSql.includes('question_type =') && lowerSql.includes('marks =')) {
-      const [
-        subject_id, subject_name, topic, difficulty,
-        question_type, marks, negative_marks,
-        question_text, option_a, option_b, option_c, option_d,
-        correct_answer, explanation, id
-      ] = params;
-      const q = (store.exam_prep_questions || []).find(item => item.id === id);
-      if (q) {
-        if (subject_id) q.subject_id = subject_id;
-        if (subject_name) q.subject_name = subject_name;
-        if (topic !== undefined) q.topic = topic;
-        if (difficulty) q.difficulty = difficulty;
-        if (question_type) q.question_type = question_type.toUpperCase();
-        if (marks !== undefined) q.marks = Number(marks);
-        if (negative_marks !== undefined) q.negative_marks = Number(negative_marks);
-        if (question_text) q.question_text = question_text;
-        q.option_a = option_a || '';
-        q.option_b = option_b || '';
-        q.option_c = option_c || '';
-        q.option_d = option_d || '';
-        if (correct_answer) q.correct_answer = correct_answer;
-        if (explanation !== undefined) q.explanation = explanation;
-        q.updated_at = new Date().toISOString();
-        writeExamPrepStore(store);
-        return { affectedRows: 1 };
-      }
-    } else if (lowerSql.includes('marks =') && lowerSql.includes('negative_marks =')) {
-      const [
-        subject_id, subject_name, topic, difficulty,
-        marks, negative_marks,
-        question_text, option_a, option_b, option_c, option_d,
-        correct_answer, explanation, id
-      ] = params;
-      const q = (store.exam_prep_questions || []).find(item => item.id === id);
-      if (q) {
-        if (subject_id) q.subject_id = subject_id;
-        if (subject_name) q.subject_name = subject_name;
-        if (topic !== undefined) q.topic = topic;
-        if (difficulty) q.difficulty = difficulty;
-        if (marks !== undefined) q.marks = Number(marks);
-        if (negative_marks !== undefined) q.negative_marks = Number(negative_marks);
-        if (question_text) q.question_text = question_text;
-        if (option_a) q.option_a = option_a;
-        if (option_b) q.option_b = option_b;
-        if (option_c) q.option_c = option_c;
-        if (option_d) q.option_d = option_d;
-        if (correct_answer) q.correct_answer = correct_answer;
-        if (explanation !== undefined) q.explanation = explanation;
-        q.updated_at = new Date().toISOString();
-        writeExamPrepStore(store);
-        return { affectedRows: 1 };
-      }
+    const question = store.exam_prep_questions.find(item => item.id === params.at(-1));
+    if (!question) return { affectedRows: 0 };
+
+    if (lowerSql.startsWith('update exam_prep_questions set explanation = ?')) {
+      question.explanation = params[0];
     } else {
-      const [
-        subject_id, subject_name, topic, difficulty,
-        question_text, option_a, option_b, option_c, option_d,
-        correct_answer, explanation, id
-      ] = params;
-      const q = (store.exam_prep_questions || []).find(item => item.id === id);
-      if (q) {
-        if (subject_id) q.subject_id = subject_id;
-        if (subject_name) q.subject_name = subject_name;
-        if (topic !== undefined) q.topic = topic;
-        if (difficulty) q.difficulty = difficulty;
-        if (question_text) q.question_text = question_text;
-        if (option_a) q.option_a = option_a;
-        if (option_b) q.option_b = option_b;
-        if (option_c) q.option_c = option_c;
-        if (option_d) q.option_d = option_d;
-        if (correct_answer) q.correct_answer = correct_answer;
-        if (explanation !== undefined) q.explanation = explanation;
-        q.updated_at = new Date().toISOString();
-        writeExamPrepStore(store);
-        return { affectedRows: 1 };
-      }
+      const [subject_id, subject_name, topic, difficulty, question_type, marks, negative_marks,
+        question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, image_name] = params;
+      Object.assign(question, {
+        subject_id, subject_name, topic, difficulty, question_type, marks, negative_marks,
+        question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, image_name
+      });
     }
-    return { affectedRows: 0 };
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
+  }
+
+  if (lowerSql.startsWith('select * from practice_activity where user_id =')) {
+    return readExamPrepStore().practice_activity.filter(row => row.user_id === params[0])
+      .sort((a, b) => b.completed_at.localeCompare(a.completed_at));
+  }
+
+  if (lowerSql.startsWith('insert into practice_activity')) {
+    const store = readExamPrepStore();
+    const [user_id, id, attempted, correct, exam_id, completed_at, question_ids_json] = params;
+    if (store.practice_activity.some(row => row.user_id === user_id && row.id === id)) {
+      throw Object.assign(new Error('Practice activity already exists.'), { code: 'ER_DUP_ENTRY' });
+    }
+    store.practice_activity.unshift({ user_id, id, attempted, correct, exam_id, completed_at: completed_at.toISOString(), question_ids_json });
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
+  }
+
+  if (lowerSql.startsWith('update practice_activity set correct')) {
+    const store = readExamPrepStore();
+    const [correct, examId, questionIds, userId, id, attempted] = params;
+    const activity = store.practice_activity.find(row =>
+      row.user_id === userId && row.id === id && row.attempted === attempted);
+    if (!activity) return { affectedRows: 0 };
+    activity.correct ??= correct;
+    activity.exam_id ??= examId;
+    activity.question_ids_json ??= questionIds;
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
+  }
+
+  if (lowerSql.startsWith('insert into question_reports')) {
+    const store = readExamPrepStore();
+    const [id, question_id, reason, details, subject_id, subject_name, topic, question_text, image_name, active_key] = params;
+    if (store.question_reports.some(report => report.active_key === active_key)) {
+      throw Object.assign(new Error('An open report already exists.'), { code: 'ER_DUP_ENTRY' });
+    }
+    store.question_reports.unshift({
+      id, question_id, reason, details, subject_id, subject_name, topic, question_text, image_name, active_key,
+      created_at: new Date().toISOString(), resolved_at: null
+    });
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
+  }
+
+  if (lowerSql.startsWith('select * from question_reports')) {
+    return readExamPrepStore().question_reports.sort((a, b) =>
+      b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+  }
+
+  if (lowerSql.startsWith('update question_reports set resolved_at')) {
+    const store = readExamPrepStore();
+    const report = store.question_reports.find(item => item.id === params[0]);
+    if (!report) return { affectedRows: 0 };
+    if (report.resolved_at) return { affectedRows: 1 };
+    report.resolved_at = new Date().toISOString();
+    report.active_key = null;
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
   }
 
   // =========================================================================
@@ -1171,11 +1130,59 @@ export async function query(sql, params = []) {
     return { affectedRows: 1 };
   }
 
-  return [];
+  if (lowerSql.startsWith('select * from exam_dashboard_content')) {
+    return readExamPrepStore().exam_dashboard_content.filter(item => item.exam_id === params[0]);
+  }
+
+  if (lowerSql.startsWith('insert into exam_dashboard_content')) {
+    const store = readExamPrepStore();
+    const [exam_id, heading, summary, announcement] = params;
+    store.exam_dashboard_content = [
+      ...store.exam_dashboard_content.filter(item => item.exam_id !== exam_id), { exam_id, heading, summary, announcement }
+    ];
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
+  }
+
+  if (lowerSql.startsWith('select * from exam_prep_library')) {
+    const { exam_prep_library: resources } = readExamPrepStore();
+    return lowerSql.includes('where id =')
+      ? resources.filter(resource => resource.id === params[0])
+      : resources.filter(resource => !lowerSql.includes('where exam_id =') || (resource.exam_id || 'gate_cs') === params[0])
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  }
+
+  if (lowerSql.startsWith('insert into exam_prep_library') || lowerSql.startsWith('update exam_prep_library')) {
+    const store = readExamPrepStore();
+    const [kind, title, subject, description, content, file_name, id, exam_id] = params;
+    const fields = { id, kind, title, subject, description, content, file_name };
+    if (lowerSql.startsWith('insert')) {
+      store.exam_prep_library.push({ ...fields, exam_id, created_at: new Date().toISOString() });
+    } else {
+      const resource = store.exam_prep_library.find(item => item.id === id);
+      if (!resource) return { affectedRows: 0 };
+      Object.assign(resource, fields);
+    }
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
+  }
+
+  if (lowerSql.startsWith('delete from exam_prep_library where id =')) {
+    const store = readExamPrepStore();
+    const index = store.exam_prep_library.findIndex(resource => resource.id === params[0]);
+    if (index < 0) return { affectedRows: 0 };
+    store.exam_prep_library.splice(index, 1);
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
+  }
+
+  throw new Error('Query is not supported by JSON storage: ' + lowerSql.split(/\s+/).slice(0, 4).join(' '));
 }
 
 export default {
   initDB,
+  getStorageMode,
+  getQuestionSubjectCodes,
   query,
   readLandingStore,
   writeLandingStore,

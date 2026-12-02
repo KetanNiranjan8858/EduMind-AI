@@ -1,5 +1,55 @@
+import { SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
+import { imageUrl } from './examPrepMediaController.js';
+import { questionMetadata } from '../utils/questionMetadata.js';
+import { resourceNotFound } from '../utils/ownership.js';
+import { confirmAdminPassword } from '../utils/session.js';
+import { questionIdentifiers, subjectCodes } from '../utils/questionIdentifiers.js';
+import { hasResponse } from '../utils/examScoring.js';
+import { getPracticeActivity, isBankQuestionId } from './practiceActivityController.js';
+import { isExamPrep } from './historyController.js';
+
+function shuffle(questions) {
+  for (let index = questions.length - 1; index > 0; index--) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    [questions[index], questions[swap]] = [questions[swap], questions[index]];
+  }
+  return questions;
+}
+
+async function attemptedBankQuestions(userId, examId, recentIds) {
+  const [attempts, practice] = await Promise.all([
+    db.query('SELECT * FROM exam_attempts WHERE user_id = ? ORDER BY submitted_at DESC', [userId]),
+    getPracticeActivity(userId)
+  ]);
+  const ids = new Set(recentIds);
+  for (const run of practice) {
+    if (run.examId === examId) for (const id of run.questionIds || []) ids.add(id);
+  }
+  for (const attempt of attempts) {
+    const quiz = typeof attempt.quiz_json === 'string' ? JSON.parse(attempt.quiz_json) : attempt.quiz_json;
+    if ((quiz?.track || 'gate_cs') !== examId || !Array.isArray(quiz?.questions) ||
+      !isExamPrep({ category: attempt.category, workspaceId: attempt.workspace_id, quiz, title: attempt.quiz_title })) continue;
+    const answers = typeof attempt.user_answers_json === 'string' ? JSON.parse(attempt.user_answers_json) : attempt.user_answers_json;
+    quiz.questions.forEach((question, index) => {
+      const id = question.dbQuestionId ?? question.id;
+      if (isBankQuestionId(id) && hasResponse(answers?.[question.id ?? index + 1])) ids.add(id);
+    });
+  }
+  return ids;
+}
+
+function readTestPayload(test) {
+  const stored = typeof test.questions_json === 'string' ? JSON.parse(test.questions_json) : test.questions_json;
+  return Array.isArray(stored) ? { ownerId: null, questions: stored } : (stored || { ownerId: null, questions: [] });
+}
+
+function currentChallengeWeek(now = Date.now()) {
+  const date = new Date(now + (5 * 60 + 30) * 60_000);
+  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+  return date.toISOString().slice(0, 10);
+}
 
 export const GATE_SUBJECTS_METADATA = [
   { id: 'all', name: 'All Subjects (Full GATE Syllabus)', shortName: 'Full Syllabus', icon: 'layers', color: 'rose' },
@@ -23,6 +73,9 @@ export async function getExamPrepQuestions(req, res) {
   try {
     const { subjectId, examId = 'gate_cs', difficulty, limit } = req.query;
 
+    if (!supportedExam(examId) || [subjectId, difficulty, limit].some(value => value !== undefined && typeof value !== 'string')) {
+      return res.status(400).json({ success: false, message: 'Invalid question library filters.' });
+    }
     let rows = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
 
     if (subjectId && subjectId !== 'all') {
@@ -31,23 +84,28 @@ export async function getExamPrepQuestions(req, res) {
     }
 
     if (difficulty && difficulty !== 'all') {
-      rows = rows.filter(q => q.difficulty.toLowerCase() === difficulty.toLowerCase());
+      rows = rows.filter(q => q.difficulty?.toLowerCase() === difficulty.toLowerCase());
     }
 
+    rows.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
     if (limit) {
       const numLimit = Math.max(1, parseInt(limit, 10) || 100);
       rows = rows.slice(0, numLimit);
     }
 
     // Format for client
+    const codes = await db.getQuestionSubjectCodes(rows.map(question => question.subject_id));
     const formatted = rows.map(q => ({
       id: q.id,
       examId: q.exam_id,
       subjectId: q.subject_id,
       subjectName: q.subject_name,
+      ...questionIdentifiers(q, codes),
       topic: q.topic,
       difficulty: q.difficulty,
+      ...questionMetadata(q),
       question: q.question_text,
+      imageUrl: imageUrl(q.image_name),
       options: {
         A: q.option_a,
         B: q.option_b,
@@ -76,20 +134,23 @@ export async function getExamPrepQuestions(req, res) {
  */
 export async function getExamPrepSubjects(req, res) {
   try {
-    const questions = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', ['gate_cs']);
+    const { examId = 'gate_cs' } = req.query;
+    if (!supportedExam(examId)) return res.status(400).json({ success: false, message: 'Unknown exam.' });
+    const questions = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
 
     const countsBySubject = {};
     for (const q of questions) {
       countsBySubject[q.subject_id] = (countsBySubject[q.subject_id] || 0) + 1;
     }
 
-    const subjects = GATE_SUBJECTS_METADATA.map(sub => {
+    const subjects = (examId === 'ssc_chsl' ? SSC_CHSL_SUBJECTS : GATE_SUBJECTS_METADATA).map(sub => {
       const questionCount = sub.id === 'all'
         ? questions.length
         : (countsBySubject[sub.id] || 0);
 
       return {
         ...sub,
+        subjectCode: subjectCodes[sub.id],
         questionCount
       };
     });
@@ -113,11 +174,38 @@ export async function generateExamPrepTest(req, res) {
   try {
     const {
       subjectIds = ['all'],
-      difficulty = 'Hard',
+      difficulty = 'Mixed',
       questionCount = 20,
       timeLimitMinutes = null,
-      examId = 'gate_cs'
+      examId = 'gate_cs',
+      publish = false,
+      weeklyQuestionIds,
+      recentAttemptedIds = [],
+      repeatMode
     } = req.body;
+    if (!supportedExam(examId) || !Array.isArray(subjectIds)) {
+      return res.status(400).json({ success: false, message: 'Choose a valid exam and subject list.' });
+    }
+    const level = ['Easy', 'Medium', 'Hard', 'Mixed'].find(name => name.toLowerCase() === String(difficulty).toLowerCase());
+    if (!level) return res.status(400).json({ success: false, message: 'Choose Easy, Medium, Hard, or Mixed.' });
+    const weekly = weeklyQuestionIds !== undefined;
+    if ((publish === true || weekly) && req.user.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Administrator access is required to publish a mock test.' });
+    }
+    if ((publish === true || weekly) && !(await confirmAdminPassword(req, res))) return;
+    if (weekly && (publish !== true || !Array.isArray(weeklyQuestionIds)
+      || weeklyQuestionIds.length < 1 || weeklyQuestionIds.length > 10
+      || weeklyQuestionIds.some(id => typeof id !== 'string' || !id)
+      || new Set(weeklyQuestionIds).size !== weeklyQuestionIds.length
+      || !Number.isInteger(Number(timeLimitMinutes)) || Number(timeLimitMinutes) < 1 || Number(timeLimitMinutes) > 30)) {
+      return res.status(400).json({ success: false, message: 'Choose 1 to 10 distinct questions and a time limit from 1 to 30 minutes.' });
+    }
+    const ownerId = publish === true ? null : req.user.id;
+    if (ownerId && (!Array.isArray(recentAttemptedIds) || recentAttemptedIds.length > 5000 || !recentAttemptedIds.every(isBankQuestionId) ||
+      (repeatMode !== undefined && !['limited', 'full'].includes(repeatMode)))) {
+      return res.status(400).json({ success: false, message: 'Invalid practice preferences.' });
+    }
+    const weeklyChallenge = weekly ? { week: currentChallengeWeek() } : undefined;
 
     let pool = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
 
@@ -130,28 +218,65 @@ export async function generateExamPrepTest(req, res) {
       return res.status(404).json({ success: false, message: 'No questions found matching criteria.' });
     }
 
-    // Shuffle pool
-    const shuffled = [...pool].sort(() => 0.5 - Math.random());
-    const count = Math.min(Math.max(1, Number(questionCount) || 10), shuffled.length);
-    const selected = shuffled.slice(0, count);
+    let selected;
+    let repeatSummary;
+    if (weekly) {
+      const questionsById = new Map(pool.map(question => [question.id, question]));
+      selected = weeklyQuestionIds.map(id => questionsById.get(id));
+      if (selected.some(question => !question)) {
+        return res.status(400).json({ success: false, message: 'Every selected question must be in the selected exam’s question bank.' });
+      }
+    } else {
+      const candidates = level === 'Mixed'
+        ? [...pool]
+        : pool.filter(question => question.difficulty?.toLowerCase() === level.toLowerCase());
+      if (!candidates.length) {
+        return res.status(404).json({ success: false, message: 'No ' + level + ' questions match this selection. Choose Mixed or another level.' });
+      }
+      const count = Math.min(Math.max(1, Math.trunc(Number(questionCount)) || 10), candidates.length);
+      shuffle(candidates);
+      if (!ownerId) {
+        selected = candidates.slice(0, count);
+      } else {
+        const attempted = await attemptedBankQuestions(ownerId, examId, recentAttemptedIds);
+        const fresh = candidates.filter(question => !attempted.has(question.id));
+        const repeats = candidates.filter(question => attempted.has(question.id));
+        const recommendedCount = Math.min(count, Math.floor(fresh.length * 100 / 70));
+        const requiredRepeats = Math.max(0, count - fresh.length);
+        if (recommendedCount < count && repeatMode !== 'full' && (repeatMode !== 'limited' || !recommendedCount)) {
+          return res.json({ success: true, repeatReview: { questionCount: count, repeatCount: requiredRepeats, recommendedCount } });
+        }
+        const size = repeatMode === 'limited' ? recommendedCount : count;
+        const repeatCount = Math.max(0, size - fresh.length);
+        repeatSummary = { newCount: size - repeatCount, repeatCount };
+        selected = shuffle([...fresh.slice(0, size), ...repeats.slice(0, repeatCount)]);
+      }
+    }
 
-    // Dynamic title and time calculation
+    const count = selected.length;
     const subjectNames = Array.from(new Set(selected.map(q => q.subject_name)));
     const calculatedTime = timeLimitMinutes
       ? Number(timeLimitMinutes)
       : Math.max(15, Math.round(count * 2.5));
 
-    const title = isAll || subjectNames.length > 3
-      ? `GATE CS/IT: Generated Mock Assessment (${count} Questions)`
-      : `GATE CS: ${subjectNames.join(', ')} (${count} Questions)`;
+    const title = examId === 'ssc_chsl' && !weekly ? 'SSC CHSL: ' + (isAll ? 'Tier I Mock' : subjectNames.join(', ')) + ' (' + count + ' Questions)' : weekly ? 'Weekly PYQ Challenge (' + weeklyChallenge.week + ')'
+      : isAll || subjectNames.length > 3
+        ? 'GATE CS/IT: Generated Mock Assessment (' + count + ' Questions)'
+        : 'GATE CS: ' + subjectNames.join(', ') + ' (' + count + ' Questions)';
 
     const testId = `test_${Date.now()}_${uuidv4().slice(0, 8)}`;
 
+    const codes = await db.getQuestionSubjectCodes(selected.map(question => question.subject_id));
     const questionsFormatted = selected.map((q, idx) => ({
       id: idx + 1,
       dbQuestionId: q.id,
       subjectId: q.subject_id,
       subjectName: q.subject_name,
+      ...questionIdentifiers(q, codes),
+      topic: q.topic,
+      difficulty: q.difficulty,
+      ...questionMetadata(q),
+      imageUrl: imageUrl(q.image_name),
       question: q.question_text,
       options: {
         A: q.option_a,
@@ -171,26 +296,30 @@ export async function generateExamPrepTest(req, res) {
           testId,
           examId,
           title,
-          isAll ? 'all' : subjectIds.join(','),
-          difficulty,
+          weekly ? [...new Set(selected.map(question => question.subject_id))].join(',') : isAll ? 'all' : subjectIds.join(','),
+          weekly ? 'Mixed' : level,
           count,
           calculatedTime,
-          JSON.stringify(questionsFormatted)
+          JSON.stringify({ ownerId, questions: questionsFormatted, weeklyChallenge })
         ]
       );
     } catch (dbErr) {
       console.warn('[ExamPrep API] Could not persist generated test to DB:', dbErr.message);
+      return res.status(500).json({ success: false, message: 'Could not save the generated test.' });
     }
 
     const quiz = {
       id: testId,
-      track: 'gate_cs',
-      subject: isAll ? 'GATE CS/IT Full Syllabus' : subjectNames.join(', '),
+      track: examId,
+      isPrivate: Boolean(ownerId),
+      weeklyChallenge,
+      repeatSummary,
+      subject: isAll ? (examId === 'ssc_chsl' ? 'SSC CHSL Tier I' : 'GATE CS/IT Full Syllabus') : subjectNames.join(', '),
       quizTitle: title,
-      difficulty,
+      difficulty: weekly ? 'Mixed' : level,
       totalQuestions: count,
       timeLimitMinutes: calculatedTime,
-      description: `Official benchmark assessment generated from database across ${subjectNames.length} GATE CS/IT subjects. Timed under CBT conditions.`,
+      description: `Official benchmark assessment generated from database across ${subjectNames.length} subjects. Timed under CBT conditions.`,
       topics: Array.from(new Set(selected.map(q => q.topic))).filter(Boolean).slice(0, 8),
       questions: questionsFormatted,
       generatedAt: Date.now()
@@ -213,10 +342,15 @@ export async function generateExamPrepTest(req, res) {
 export async function getExamPrepTests(req, res) {
   try {
     const { examId = 'gate_cs' } = req.query;
+    if (!supportedExam(examId)) return res.status(400).json({ success: false, message: 'Unknown exam.' });
     const tests = await db.query('SELECT * FROM exam_prep_tests WHERE exam_id = ?', [examId]);
+    const visible = tests.map(test => ({ test, ...readTestPayload(test) }))
+      .filter(({ ownerId }) => !ownerId || ownerId === req.userId);
+    const codes = await db.getQuestionSubjectCodes(visible.flatMap(({ questions }) =>
+      (questions || []).filter(question => question.dbQuestionId).map(question => question.subjectId)));
     return res.json({
       success: true,
-      tests: tests.map(t => ({
+      tests: visible.map(({ test: t, questions, ownerId, weeklyChallenge }) => ({
         id: t.id,
         examId: t.exam_id,
         title: t.title,
@@ -224,7 +358,11 @@ export async function getExamPrepTests(req, res) {
         difficulty: t.difficulty,
         totalQuestions: t.total_questions,
         timeLimitMinutes: t.time_limit_minutes,
-        questions: typeof t.questions_json === 'string' ? JSON.parse(t.questions_json) : (t.questions_json || []),
+        questions: (questions || []).map(question => question.dbQuestionId && !question.questionCode ? {
+          ...question, ...questionIdentifiers({ id: question.dbQuestionId, subject_id: question.subjectId }, codes)
+        } : question),
+        isPrivate: Boolean(ownerId),
+        weeklyChallenge,
         createdAt: t.created_at
       }))
     });
@@ -241,6 +379,11 @@ export async function getExamPrepTests(req, res) {
 export async function deleteExamPrepTest(req, res) {
   try {
     const { id } = req.params;
+    const [test] = await db.query('SELECT * FROM exam_prep_tests WHERE id = ?', [id]);
+    if (!test) return resourceNotFound(res);
+    const { ownerId } = readTestPayload(test);
+    if (ownerId ? ownerId !== req.user.id : req.user.role !== 'admin') return resourceNotFound(res);
+    if (!ownerId && !(await confirmAdminPassword(req, res))) return;
     await db.query('DELETE FROM exam_prep_tests WHERE id = ?', [id]);
     return res.json({ success: true, message: 'Mock test deleted successfully' });
   } catch (err) {

@@ -1,14 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-  Brain,
-  Layers,
-  History,
-  Target,
-  User,
-  Sparkles,
-  Shield
-} from 'lucide-react';
-
+import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import SourcePanel from './components/SourcePanel';
 import ChatHub from './components/ChatHub';
 import AIStudio from './components/AIStudio';
@@ -17,13 +7,24 @@ import SourcePreviewModal from './components/SourcePreviewModal';
 import WorkspaceModal from './components/WorkspaceModal';
 import HistoryModal from './components/HistoryModal';
 import LoginModal from './components/LoginModal';
+import { AdminPasswordConfirmation } from './components/admin/AdminPasswordConfirmation';
+import LandingPage from './components/LandingPage';
+import DashboardHeader from './components/DashboardHeader';
+import DashboardAccessGate from './components/DashboardAccessGate';
 import ExamPrepDashboard from './components/ExamPrepDashboard';
+import { examPrepPath, examPrepRoute, getExamTrack, isExamPrepTrack, profileExamTrack } from './data/examTracks';
 import ExamView from './components/ExamView';
+import QuickPracticeView from './components/examprep/QuickPracticeView';
+import StudyTaskAlerts from './components/examprep/StudyTaskAlerts';
 import AnalyticsView from './components/AnalyticsView';
-import { AdminPortal, AdminAccessGate } from './components/admin';
+import StudentProfileDashboard from './components/StudentProfileDashboard';
+import AdminAccessGate from './components/admin/AdminAccessGate';
 import ResizeHandle from './components/ResizeHandle';
+import PanelNavigation from './components/PanelNavigation';
 
 import {
+  authSession,
+  authLogout,
   fetchWorkspaces,
   createWorkspace,
   updateWorkspace,
@@ -34,57 +35,91 @@ import {
   deleteSource,
   generateQuiz,
   fetchExamHistory,
+  fetchPracticeActivity,
+  savePracticeActivity,
+  fetchExamPrepQuestions,
   saveExamAttempt,
   deleteExamAttempt
 } from './utils/api';
 import { calculateScore } from './utils/helpers';
+import useStudyTasks from './utils/useStudyTasks';
+import { practiceRunsToSync, recordDailyActivity } from './utils/dailyActivity';
+import { buildPrepPerformance, summarizePaper } from './utils/prepPerformance';
+import { clearRouteSnapshots, readRouteSnapshot, saveRouteSnapshot } from './utils/routeSnapshots';
+import { emptyStudyProgress, loadStudyProgress, previousWeeklyBest, recordStudyResult, studyQuestionKey, updateBookmark, weeklyScores } from './utils/studyProgress';
+
+const AdminPortal = lazy(() => import('./components/admin/AdminPortal'));
+
+const emptyQuestions = [];
+const profilePath = '/profile';
+const studioPath = '/studio';
+
+const studioPanels = [
+  { id: 'sources', label: 'Sources' },
+  { id: 'chat', label: 'Tutor chat' },
+  { id: 'assessments', label: 'Assessments' }
+];
+
+function pageMode(location = window.location) {
+  const path = location.pathname.toLowerCase().replace(/\/$/, '') || '/';
+  if (path === profilePath) return 'profile';
+  if (path === '/admin') return 'admin';
+  if (examPrepRoute(path)) return 'examprep';
+  if (path === '/exam') return 'exam';
+  if (path === '/practice-session') return 'quick-practice';
+  if (path === '/results') return 'analytics';
+  if (path === studioPath) return 'studio';
+  if (path !== '/') return 'not-found';
+  const mode = new URLSearchParams(location.search).get('mode');
+  if (mode === 'admin' || mode === 'studio') return mode;
+  if (mode === 'cbt' || mode === 'exam') return 'exam';
+  if (mode === 'examprep' || mode === 'prep') return 'examprep';
+  return 'landing';
+}
+
+function readRouteLocation() {
+  const { pathname, search, hash } = window.location;
+  return { path: pathname + search + hash, search, entry: window.history.state || {} };
+}
+
+function prepRouteContext() {
+  return examPrepRoute(window.location.pathname.toLowerCase()) || window.history.state?.prep || {};
+}
 
 export default function App() {
-  // Mode: 'studio' | 'exam' | 'analytics' | 'examprep' | 'admin'
-  const [viewMode, setViewMode] = useState(() => {
-    const path = window.location.pathname.toLowerCase();
-    const urlParams = new URLSearchParams(window.location.search);
-    if (path === '/admin' || urlParams.get('mode') === 'admin') {
-      return 'admin';
-    }
-    if (path === '/examprep' || urlParams.get('mode') === 'examprep' || urlParams.get('mode') === 'prep') {
-      return 'examprep';
-    }
-    if (urlParams.get('mode') === 'cbt' || urlParams.get('mode') === 'exam') {
-      return 'exam';
-    }
-    return 'studio';
-  });
+  const [viewMode, setViewMode] = useState(pageMode);
+
+  const [routeLocation, setRouteLocation] = useState(readRouteLocation);
+  const [prepExamId, setPrepExamId] = useState(() => prepRouteContext().examId || 'gate_cs');
+  const [prepSection, setPrepSection] = useState(() => prepRouteContext().section || 'overview');
 
   // User Authentication State
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('edumind_user');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [currentUser, setCurrentUser] = useState(null);
+  const accountRef = useRef(null);
+  accountRef.current = currentUser?.id || null;
+  const [sessionReady, setSessionReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    localStorage.removeItem('edumind_user');
+    authSession().then(user => {
+      if (active && !accountRef.current) setCurrentUser(user);
+    }).catch(err => console.warn(err.message)).finally(() => {
+      if (active) setSessionReady(true);
+    });
+    return () => { active = false; };
+  }, []);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [loginPromptMessage, setLoginPromptMessage] = useState('');
 
   // Workspace State
   const [workspaces, setWorkspaces] = useState([]);
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => {
-    return localStorage.getItem('edumind_active_workspace_id') || 'ws_default';
-  });
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState('ws_default');
+  const [loadedWorkspaceAccount, setLoadedWorkspaceAccount] = useState(null);
   const [isWorkspaceModalOpen, setIsWorkspaceModalOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
 
   // Pinned Workspaces State
-  const [pinnedIds, setPinnedIds] = useState(() => {
-    try {
-      const saved = localStorage.getItem('edumind_pinned_workspaces');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [pinnedIds, setPinnedIds] = useState([]);
 
   // Dynamic window width for real-time main content calculation
   const [windowWidth, setWindowWidth] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1280));
@@ -96,6 +131,7 @@ export default function App() {
   }, []);
 
   const [isResizing, setIsResizing] = useState(false);
+  const [studioPanel, setStudioPanel] = useState('chat');
 
   // Draggable sidebar widths with localStorage persistence
   const [leftSidebarWidth, setLeftSidebarWidth] = useState(() => {
@@ -119,7 +155,7 @@ export default function App() {
   });
 
   // Calculate dynamic main content width in real time
-  const mainContentWidth = Math.max(300, windowWidth - leftSidebarWidth - rightSidebarWidth - 16);
+  const mainContentWidth = windowWidth < 1100 ? windowWidth - 16 : windowWidth - Math.min(leftSidebarWidth, windowWidth * 0.30) - Math.min(rightSidebarWidth, windowWidth * 0.30) - 56;
 
   const handleLeftSidebarResize = useCallback((clientX) => {
     const minWidth = 220;
@@ -179,131 +215,239 @@ export default function App() {
   const [generatingQuiz, setGeneratingQuiz] = useState(false);
   const [studioExamHistory, setStudioExamHistory] = useState([]);
   const [examPrepHistory, setExamPrepHistory] = useState([]);
-  const [examOrigin, setExamOrigin] = useState(() => {
-    try {
-      return localStorage.getItem('edumind_exam_origin') || 'studio';
-    } catch {
-      return 'studio';
-    }
-  });
+  const [practiceActivity, setPracticeActivity] = useState([]);
 
   // Modals
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
   const [previewSource, setPreviewSource] = useState(null);
 
-  // Recent Quizzes in Studio (Persisted per workspace and user in localStorage)
-  const [recentQuizzes, setRecentQuizzes] = useState(() => {
-    try {
-      const userKey = currentUser?.id || 'guest';
-      const saved = localStorage.getItem(`edumind_recent_quizzes_${userKey}_${activeWorkspaceId}`);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [recentQuizzes, setRecentQuizzes] = useState([]);
+  const [activeQuiz, setActiveQuiz] = useState(null);
+  const [snapshotRevision, setSnapshotRevision] = useState(0);
+  const [latestResults, setLatestResults] = useState({});
+  const [questionBanks, setQuestionBanks] = useState({});
+  const latestResult = latestResults[prepExamId];
+  const prepQuestions = questionBanks[prepExamId] || emptyQuestions;
+  const [studyProgress, setStudyProgress] = useState(emptyStudyProgress);
+  const studyProgressRef = useRef(emptyStudyProgress);
+  const [loadedExamAccount, setLoadedExamAccount] = useState(null);
+  const accountKey = currentUser?.id || 'guest';
+  const routeSnapshot = useMemo(() => accountKey === 'guest' ? undefined : readRouteSnapshot(accountKey, routeLocation.entry.snapshotId),
+    [accountKey, routeLocation.entry.snapshotId, snapshotRevision]);
+  const examResultData = routeSnapshot?.mode === 'analytics' ? routeSnapshot.data : null;
+  const practiceQuiz = routeSnapshot?.mode === 'quick-practice' ? routeSnapshot.data : null;
+  const examOrigin = routeSnapshot?.origin || 'studio';
+  const studyTasks = useStudyTasks(accountKey, sessionReady && Boolean(currentUser));
+  const quizStorageKey = 'edumind_active_exam_' + accountKey;
+  const originStorageKey = 'edumind_exam_origin_' + accountKey;
+  const resultStorageKey = 'edumind_latest_exam_prep_result_' + accountKey;
+  const sscResultStorageKey = 'edumind_latest_ssc_chsl_result_' + accountKey;
+  const studyStorageKey = 'edumind_study_progress_' + accountKey;
 
-  // Active Exam State (Bridged via localStorage)
-  const [activeQuiz, setActiveQuiz] = useState(() => {
-    try {
-      const saved = localStorage.getItem('edumind_active_exam');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
-
-  // Submitted Exam Results
-  const [examResultData, setExamResultData] = useState(() => {
-    try {
-      const saved = localStorage.getItem('edumind_exam_results');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
-
-  // Listen for Cross-Tab localStorage handoff events
   useEffect(() => {
-    function handleStorageChange(e) {
-      if (e.key === 'edumind_active_exam' && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          setActiveQuiz(parsed);
-          const urlParams = new URLSearchParams(window.location.search);
-          if (urlParams.get('mode') === 'cbt') {
-            setViewMode('exam');
-          }
-        } catch {}
+    if (!sessionReady || !currentUser) return;
+    const readExam = () => {
+      try {
+        setActiveQuiz(JSON.parse(localStorage.getItem(quizStorageKey)));
+        setLatestResults({ gate_cs: JSON.parse(localStorage.getItem(resultStorageKey)), ssc_chsl: JSON.parse(localStorage.getItem(sscResultStorageKey)) });
+      } catch {
+        setActiveQuiz(null);
+        setLatestResults({});
       }
-    }
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
+      setLoadedExamAccount(accountKey);
+    };
+    readExam();
+    const handleChange = event => {
+      if (event.key === quizStorageKey || event.key === resultStorageKey || event.key === sscResultStorageKey) readExam();
+    };
+    window.addEventListener('storage', handleChange);
+    return () => window.removeEventListener('storage', handleChange);
+  }, [sessionReady, currentUser?.id, accountKey, quizStorageKey, resultStorageKey, sscResultStorageKey]);
 
-  // Sync browser URL with viewMode (supporting /admin route)
   useEffect(() => {
-    const currentPath = window.location.pathname.toLowerCase();
-    if (viewMode === 'admin') {
-      if (currentPath !== '/admin') {
-        window.history.pushState({ mode: 'admin' }, '', '/admin');
-      }
-    } else if (viewMode === 'studio') {
-      if (currentPath === '/admin') {
-        window.history.pushState({ mode: 'studio' }, '', '/');
+    if (!sessionReady || !currentUser) return;
+    function readProgress() {
+      const saved = loadStudyProgress(studyStorageKey);
+      studyProgressRef.current = saved;
+      setStudyProgress(saved);
+    }
+    function handleChange(event) {
+      if (event.key === studyStorageKey) readProgress();
+    }
+    readProgress();
+    window.addEventListener('storage', handleChange);
+    return () => window.removeEventListener('storage', handleChange);
+  }, [sessionReady, currentUser?.id, studyStorageKey]);
+
+  const showPrepAnalytics = viewMode === 'analytics' && examOrigin === 'examprep';
+  const loadPrepBank = showPrepAnalytics || viewMode === 'examprep';
+  useEffect(() => {
+    if (!currentUser || !sessionReady || !loadPrepBank) return;
+    let active = true;
+    fetchExamPrepQuestions({ examId: prepExamId }).then(result => {
+      if (active) setQuestionBanks(banks => ({ ...banks, [prepExamId]: result.questions || [] }));
+    }).catch(() => {
+      if (active) setQuestionBanks(banks => ({ ...banks, [prepExamId]: banks[prepExamId] || null }));
+    });
+    return () => { active = false; };
+  }, [currentUser?.id, sessionReady, loadPrepBank, prepExamId]);
+
+  const trackHistory = useMemo(
+    () => examPrepHistory.filter(attempt => getExamTrack(attempt.quiz?.track).id === prepExamId),
+    [examPrepHistory, prepExamId]
+  );
+  const dashboardProgress = useMemo(() => {
+    const matchesExam = run => getExamTrack(run.examId).id === prepExamId;
+    const runsById = new Map(studyProgress.topicRuns?.map(run => [run.id, run]));
+    const matchesDaily = run => matchesExam(run.examId ? run : runsById.get(run.id) || run);
+    return {
+      ...studyProgress,
+      weekly: weeklyScores(studyProgress, prepExamId),
+      dailyRuns: studyProgress.dailyRuns?.filter(matchesDaily),
+      topicRuns: studyProgress.topicRuns?.filter(matchesExam),
+      review: Object.fromEntries(Object.entries(studyProgress.review).filter(([, entry]) => {
+        const question = entry.question;
+        const examId = question?.examId || (question?.subjectId?.startsWith('ssc_') ? 'ssc_chsl' : 'gate_cs');
+        return examId === prepExamId;
+      }))
+    };
+  }, [studyProgress, prepExamId]);
+  const trackPracticeActivity = useMemo(() => {
+    const localRuns = new Map(studyProgress.topicRuns?.map(run => [run.id, run]));
+    return practiceActivity.filter(run => getExamTrack(run.examId || localRuns.get(run.id)?.examId).id === prepExamId);
+  }, [practiceActivity, studyProgress.topicRuns, prepExamId]);
+  const prepPerformance = useMemo(() => buildPrepPerformance(trackHistory, {
+    ...dashboardProgress,
+    papers: studyProgress.papers?.filter(paper => getExamTrack(paper.examId).id === prepExamId),
+  }, latestResult, prepQuestions), [trackHistory, dashboardProgress, studyProgress.papers, latestResult, prepQuestions, prepExamId]);
+
+  useEffect(() => {
+    if (!currentUser || !sessionReady || loadedExamAccount !== accountKey) return;
+    let active = true;
+
+    async function syncActivity() {
+      try {
+        const { activity } = await fetchPracticeActivity();
+        if (!active) return;
+        setPracticeActivity(activity);
+        const missing = practiceRunsToSync(activity, studyProgress);
+        if (!missing.length) return;
+        await Promise.allSettled(missing.map(savePracticeActivity));
+        if (!active) return;
+        const refreshed = await fetchPracticeActivity();
+        if (active) setPracticeActivity(refreshed.activity);
+      } catch {
+        // The dashboard can still show the attempts saved in this browser.
       }
     }
-  }, [viewMode]);
+
+    syncActivity();
+    window.addEventListener('online', syncActivity);
+    return () => { active = false; window.removeEventListener('online', syncActivity); };
+  }, [currentUser?.id, sessionReady, loadedExamAccount, accountKey, studyProgress.dailyRuns, studyProgress.topicRuns]);
+
+  function saveStudyProgress(progress) {
+    studyProgressRef.current = progress;
+    setStudyProgress(progress);
+    try { localStorage.setItem(studyStorageKey, JSON.stringify(progress)); } catch {}
+  }
+
+  function toggleStudyBookmark(question) {
+    saveStudyProgress(updateBookmark(studyProgressRef.current, question));
+  }
+
+  function recordPrepResult(data, countSubjectPractice) {
+    const previous = studyProgressRef.current;
+    const completedAt = Date.now();
+    const runId = data.quiz.sessionId || globalThis.crypto?.randomUUID?.() || completedAt + '-' + Math.random().toString(36).slice(2);
+    const result = { ...data, topicRunId: runId, topicCompletedAt: completedAt };
+    const { progress, recovered, attemptedCount, correctCount } = recordStudyResult(previous, result, countSubjectPractice, completedAt);
+    const week = data.quiz.weeklyChallenge?.week;
+    const examId = getExamTrack(data.quiz.track).id;
+    const weekly = weeklyScores(previous, examId);
+    const sameExamAttempts = examPrepHistory.filter(attempt => getExamTrack(attempt.quiz?.track).id === examId);
+    const earlierBest = week ? previousWeeklyBest(week, weekly, sameExamAttempts) : null;
+    const thisWeekBest = week ? Math.max(weekly[week] ?? -1, ...sameExamAttempts
+      .filter(attempt => attempt.quiz?.weeklyChallenge?.week === week)
+      .map(attempt => Number(attempt.overall_percentage) || 0)) : -1;
+    const best = Math.max(earlierBest ?? -1, thisWeekBest);
+    const summary = summarizePaper(result, runId, completedAt);
+    const paper = summary && { ...summary, examId };
+    const last = latestResult && summarizePaper(latestResult, latestResult.quiz?.sessionId || latestResult.topicRunId || 'legacy-latest', latestResult.topicCompletedAt || 0);
+    const papers = previous.papers?.length ? previous.papers : last ? [{ ...last, examId: getExamTrack(latestResult.quiz?.track).id }] : [];
+    saveStudyProgress({
+      ...progress,
+      papers: paper ? [paper, ...papers.filter(item => getExamTrack(item.examId).id === examId && item.id !== paper.id).slice(0, 1),
+        ...papers.filter(item => getExamTrack(item.examId).id !== examId)] : papers,
+      dailyRuns: recordDailyActivity(previous, result.quiz, runId, attemptedCount, correctCount, completedAt)
+    });
+    return { ...result, studyFeedback: { recovered, previousBest: best >= 0 ? best : null } };
+  }
 
   // Handle browser back/forward buttons
   useEffect(() => {
     function handlePopState() {
-      const path = window.location.pathname.toLowerCase();
-      const urlParams = new URLSearchParams(window.location.search);
-      if (path === '/admin' || urlParams.get('mode') === 'admin') {
-        setViewMode('admin');
-      } else if (path === '/examprep' || urlParams.get('mode') === 'examprep' || urlParams.get('mode') === 'prep') {
-        setViewMode('examprep');
-      } else if (urlParams.get('mode') === 'cbt' || urlParams.get('mode') === 'exam') {
-        setViewMode('exam');
-      } else {
-        setViewMode('studio');
+      const mode = pageMode();
+      if (['examprep', 'exam', 'quick-practice', 'analytics', 'profile'].includes(mode)) {
+        const route = prepRouteContext();
+        setPrepExamId(route?.examId || 'gate_cs');
+        setPrepSection(route?.section || 'overview');
       }
+      setRouteLocation(readRouteLocation());
+      setViewMode(mode);
     }
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Load Workspaces on mount and when user login state changes
   useEffect(() => {
-    loadWorkspaces(currentUser?.id);
-  }, [currentUser?.id]);
-
-  // When activeWorkspaceId or currentUser changes, load sources and history
-  useEffect(() => {
-    localStorage.setItem('edumind_active_workspace_id', activeWorkspaceId);
-    loadWorkspaceData(activeWorkspaceId, currentUser?.id);
-
-    // Restore recent quizzes for this workspace & user
+    if (!currentUser) return;
+    let workspaceId = 'ws_default';
+    let pins = [];
     try {
-      const userKey = currentUser?.id || 'guest';
-      const saved = localStorage.getItem(`edumind_recent_quizzes_${userKey}_${activeWorkspaceId}`);
-      setRecentQuizzes(saved ? JSON.parse(saved) : []);
+      workspaceId = localStorage.getItem('edumind_active_workspace_id_' + accountKey) || workspaceId;
+      const stored = JSON.parse(localStorage.getItem('edumind_pinned_workspaces_' + accountKey));
+      if (Array.isArray(stored)) pins = stored;
+    } catch {}
+    setActiveWorkspaceId(workspaceId);
+    setPinnedIds(pins);
+    setLoadedWorkspaceAccount(accountKey);
+  }, [currentUser?.id, accountKey]);
+
+  useEffect(() => {
+    if (!currentUser || loadedWorkspaceAccount !== accountKey) return;
+    let active = true;
+    loadWorkspaces(() => active && accountRef.current === accountKey);
+    return () => { active = false; };
+  }, [currentUser?.id, loadedWorkspaceAccount, accountKey]);
+
+  useEffect(() => {
+    if (!currentUser || loadedWorkspaceAccount !== accountKey) return;
+    let active = true;
+    loadWorkspaceData(activeWorkspaceId, () => active && accountRef.current === accountKey);
+
+    try {
+      localStorage.setItem('edumind_active_workspace_id_' + accountKey, activeWorkspaceId);
+      const saved = localStorage.getItem('edumind_recent_quizzes_' + accountKey + '_' + activeWorkspaceId);
+      setRecentQuizzes(saved ? JSON.parse(saved).filter(quiz => !quiz.isMock) : []);
     } catch {
       setRecentQuizzes([]);
     }
-  }, [activeWorkspaceId, currentUser?.id]);
+    return () => { active = false; };
+  }, [activeWorkspaceId, currentUser?.id, accountKey, loadedWorkspaceAccount]);
 
-  // Sync recentQuizzes to workspace & user key
-  useEffect(() => {
+  function updateRecentQuizzes(next) {
+    setRecentQuizzes(next);
     try {
-      const userKey = currentUser?.id || 'guest';
-      localStorage.setItem(`edumind_recent_quizzes_${userKey}_${activeWorkspaceId}`, JSON.stringify(recentQuizzes));
+      const key = 'edumind_recent_quizzes_' + accountKey + '_' + activeWorkspaceId;
+      localStorage.setItem(key, JSON.stringify(next));
     } catch {}
-  }, [recentQuizzes, activeWorkspaceId, currentUser?.id]);
+  }
 
-  async function loadWorkspaces(userId = currentUser?.id) {
+  async function loadWorkspaces(isActive) {
     try {
-      const res = await fetchWorkspaces(userId);
+      const res = await fetchWorkspaces();
+      if (!isActive()) return;
       if (res.workspaces && res.workspaces.length > 0) {
         setWorkspaces(res.workspaces);
         if (!res.workspaces.some(w => w.id === activeWorkspaceId)) {
@@ -317,25 +461,22 @@ export default function App() {
     }
   }
 
-  async function loadWorkspaceData(wsId, userId = currentUser?.id) {
+  async function loadWorkspaceData(wsId, isActive) {
     try {
       setLoadingSources(true);
       const [srcRes, studioHistRes, prepHistRes] = await Promise.all([
-        fetchSources(wsId, userId),
+        fetchSources(wsId).catch(() => ({ sources: [] })),
         fetchExamHistory({
           workspaceId: wsId,
-          userId: userId,
-          candidateId: currentUser?.candidateId,
           category: 'studio'
         }).catch(() => ({ history: [] })),
         fetchExamHistory({
           workspaceId: 'ws_gate_prep',
-          userId: userId,
-          candidateId: currentUser?.candidateId,
           category: 'examprep'
         }).catch(() => ({ history: [] }))
       ]);
 
+      if (!isActive()) return;
       if (srcRes.sources) {
         setSources(srcRes.sources);
         setSelectedIds(srcRes.sources.map(s => s.id));
@@ -358,7 +499,7 @@ export default function App() {
     } catch (err) {
       console.warn('Error loading workspace data:', err.message);
     } finally {
-      setLoadingSources(false);
+      if (isActive()) setLoadingSources(false);
     }
   }
 
@@ -367,7 +508,7 @@ export default function App() {
     setPinnedIds((prev) => {
       const next = prev.includes(wsId) ? prev.filter((id) => id !== wsId) : [...prev, wsId];
       try {
-        localStorage.setItem('edumind_pinned_workspaces', JSON.stringify(next));
+        localStorage.setItem('edumind_pinned_workspaces_' + accountKey, JSON.stringify(next));
       } catch {}
       return next;
     });
@@ -383,8 +524,9 @@ export default function App() {
   }
 
   async function handleCreateWorkspace(data) {
-    const res = await createWorkspace({ ...data, userId: currentUser?.id });
-    if (res.workspace) {
+    const userId = currentUser?.id;
+    const res = await createWorkspace(data);
+    if (res.workspace && accountRef.current === userId) {
       setWorkspaces(prev => [...prev, res.workspace]);
       setActiveWorkspaceId(res.workspace.id);
     }
@@ -402,7 +544,7 @@ export default function App() {
           setActiveWorkspaceId(remaining[0].id);
         } else {
           try {
-            const res = await createWorkspace({ name: 'General Study Workspace', color: 'indigo', userId: currentUser?.id });
+            const res = await createWorkspace({ name: 'General Study Workspace', color: 'indigo' });
             if (res.workspace) {
               setWorkspaces([res.workspace]);
               setActiveWorkspaceId(res.workspace.id);
@@ -420,10 +562,11 @@ export default function App() {
   }
 
   async function handleUploadFiles(fileList) {
+    if (!requireLogin()) return;
     try {
       setUploading(true);
-      const res = await uploadFiles(fileList, activeWorkspaceId, currentUser?.id);
-      if (res.files) {
+      const res = await uploadFiles(fileList, activeWorkspaceId);
+      if (res.files && accountRef.current === currentUser.id) {
         setSources((prev) => [...res.files, ...prev]);
         setSelectedIds((prev) => [...res.files.map((f) => f.id), ...prev]);
       }
@@ -435,8 +578,8 @@ export default function App() {
   }
 
   async function handleCreateNote({ title, content }) {
-    const res = await createNote({ title, content, workspaceId: activeWorkspaceId, userId: currentUser?.id });
-    if (res.note) {
+    const res = await createNote({ title, content, workspaceId: activeWorkspaceId });
+    if (res.note && accountRef.current === currentUser?.id) {
       setSources((prev) => [res.note, ...prev]);
       setSelectedIds((prev) => [res.note.id, ...prev]);
     }
@@ -480,12 +623,11 @@ export default function App() {
         sourceIds: selectedIds,
         difficulty,
         questionCount,
-        workspaceId: activeWorkspaceId,
-        userId: currentUser?.id
+        workspaceId: activeWorkspaceId
       });
 
-      if (res.quiz) {
-        setRecentQuizzes((prev) => [res.quiz, ...prev]);
+      if (res.quiz && accountRef.current === currentUser.id) {
+        updateRecentQuizzes([res.quiz, ...recentQuizzes]);
       }
     } catch (err) {
       alert(`Quiz generation failed: ${err.message}`);
@@ -496,167 +638,259 @@ export default function App() {
 
   // Launch CBT Exam
   function handleLaunchExam(quiz, origin) {
+    if (quiz?.isMock) {
+      alert('This was an offline demo. Generate a new assessment from your study sources.');
+      return;
+    }
     const detectedOrigin = origin || (
-      quiz?.track === 'gate_cs' || quiz?.subjectId || (quiz?.quizTitle && quiz.quizTitle.toLowerCase().includes('gate'))
+      isExamPrepTrack(quiz?.track) || quiz?.subjectId || (quiz?.quizTitle && quiz.quizTitle.toLowerCase().includes('gate'))
         ? 'examprep'
         : 'studio'
     );
-    setExamOrigin(detectedOrigin);
-    try {
-      localStorage.setItem('edumind_exam_origin', detectedOrigin);
-      localStorage.setItem('edumind_active_exam', JSON.stringify(quiz));
-      setActiveQuiz(quiz);
-      setViewMode('exam');
-    } catch (err) {
-      console.error('Failed to launch exam:', err);
-      setActiveQuiz(quiz);
-      setViewMode('exam');
-    }
-  }
-
-  function handleDeleteRecentQuiz(index) {
-    setRecentQuizzes((prev) => prev.filter((_, idx) => idx !== index));
-  }
-
-  async function handleExamSubmit(submissionData) {
-    try {
-      localStorage.setItem('edumind_exam_results', JSON.stringify(submissionData));
-    } catch {}
-
-    // Calculate score metrics
-    const stats = calculateScore(
-      submissionData.quiz.questions,
-      submissionData.userAnswers,
-      submissionData.questionTimes
-    );
-
-    const isExamPrep =
-      examOrigin === 'examprep' ||
-      submissionData.quiz?.track === 'gate_cs' ||
-      Boolean(submissionData.quiz?.subjectId) ||
-      (submissionData.quiz?.quizTitle && submissionData.quiz.quizTitle.toLowerCase().includes('gate'));
-
-    const targetCategory = isExamPrep ? 'examprep' : 'studio';
-    const targetWorkspaceId = isExamPrep ? 'ws_gate_prep' : activeWorkspaceId;
-
-    // Optimistically update attempt history immediately so UI & metrics reflect the new score
-    const optimisticAttempt = {
-      id: `att_${Date.now()}`,
-      workspace_id: targetWorkspaceId,
-      user_id: currentUser?.id || null,
-      candidate_id: currentUser?.candidateId || null,
-      user_email: currentUser?.email || null,
-      user_name: currentUser?.name || null,
-      quiz_id: submissionData.quiz?.id || `quiz_${Date.now()}`,
-      quiz_title: submissionData.quiz?.quizTitle || submissionData.quiz?.title || 'Practice Assessment',
-      difficulty: submissionData.quiz?.difficulty || 'Hard',
-      total_questions: submissionData.quiz?.questions?.length || stats.totalQuestions,
-      attempted_count: stats.attemptedCount,
-      correct_count: stats.correctCount,
-      incorrect_count: stats.incorrectCount,
-      accuracy_percentage: stats.accuracyPercentage,
-      overall_percentage: stats.overallPercentage,
-      time_taken_seconds: submissionData.timeTakenSeconds,
-      submitted_at: new Date().toISOString(),
-      category: targetCategory,
-      quiz: submissionData.quiz,
-      userAnswers: submissionData.userAnswers,
-      questionTimes: submissionData.questionTimes
+    if (!quiz?.questions?.length) return;
+    if (activeQuiz && !window.confirm('Start a new exam and discard your unfinished attempt?')) return;
+    const duration = Math.max(1, Math.round((Number(quiz.timeLimitMinutes) || quiz.questions.length) * 60));
+    const sessionId = globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2);
+    const session = {
+      ...quiz, sessionId, deadline: Date.now() + duration * 1000,
+      sessionOrigin: detectedOrigin, sessionWorkspaceId: activeWorkspaceId
     };
-
-    if (isExamPrep) {
-      setExamPrepHistory((prev) => [optimisticAttempt, ...(prev || []).filter((a) => a.id !== optimisticAttempt.id)]);
-    } else {
-      setStudioExamHistory((prev) => [optimisticAttempt, ...(prev || []).filter((a) => a.id !== optimisticAttempt.id)]);
-    }
-
-    // Persist attempt in DB history strictly separated by category & workspace
     try {
-      await saveExamAttempt({
-        workspaceId: targetWorkspaceId,
-        userId: currentUser?.id || null,
-        candidateId: currentUser?.candidateId || null,
-        userEmail: currentUser?.email || null,
-        userName: currentUser?.name || null,
-        category: targetCategory,
-        quiz: submissionData.quiz,
-        userAnswers: submissionData.userAnswers,
-        questionTimes: submissionData.questionTimes,
-        timeTakenSeconds: submissionData.timeTakenSeconds,
-        stats
-      });
-
-      if (isExamPrep) {
-        const histRes = await fetchExamHistory({
-          workspaceId: 'ws_gate_prep',
-          userId: currentUser?.id,
-          candidateId: currentUser?.candidateId,
-          category: 'examprep'
-        });
-        if (histRes.history) setExamPrepHistory(histRes.history);
-      } else {
-        const histRes = await fetchExamHistory({
-          workspaceId: activeWorkspaceId,
-          userId: currentUser?.id,
-          candidateId: currentUser?.candidateId,
-          category: 'studio'
-        });
-        if (histRes.history) setStudioExamHistory(histRes.history);
-      }
-    } catch (err) {
-      console.warn('Failed to persist exam attempt to DB:', err);
-    }
-
-    setExamResultData(submissionData);
-    setViewMode('analytics');
-  }
-
-  function handleReturnToStudio() {
-    const urlParams = new URLSearchParams(window.location.search);
-    if (
-      urlParams.get('mode') === 'cbt' ||
-      urlParams.get('mode') === 'exam' ||
-      urlParams.get('mode') === 'examprep' ||
-      urlParams.get('mode') === 'admin' ||
-      window.location.pathname.toLowerCase() === '/admin'
-    ) {
-      window.history.replaceState({}, document.title, '/');
-    }
-    if (examOrigin === 'examprep') {
-      setViewMode('examprep');
-    } else {
-      setViewMode('studio');
-    }
-  }
-
-  function handleRetakeExam() {
-    if (examResultData?.quiz) {
-      setActiveQuiz(examResultData.quiz);
-      setViewMode('exam');
-    } else if (activeQuiz) {
-      setViewMode('exam');
-    }
-  }
-
-  function handleReviewPastAttempt(attempt) {
-    const origin = attempt.category || (attempt.quiz?.track === 'gate_cs' ? 'examprep' : 'studio');
-    setExamOrigin(origin);
-    try {
-      localStorage.setItem('edumind_exam_origin', origin);
+      if (activeQuiz) removeDraft(activeQuiz);
+      localStorage.setItem(originStorageKey, detectedOrigin);
+      localStorage.setItem(quizStorageKey, JSON.stringify(session));
     } catch {}
-    const data = {
+    const examId = detectedOrigin === 'examprep' ? getExamTrack(quiz.track).id : prepExamId;
+    if (detectedOrigin === 'examprep') setPrepExamId(examId);
+    setActiveQuiz(session);
+    navigateTo('/exam', 'exam', false, returnEntry(examId));
+  }
+
+  function removeDraft(quiz) {
+    localStorage.removeItem('edumind_cbt_session_' + accountKey + '_' + (quiz.sessionId || quiz.generatedAt || 'active'));
+  }
+
+  function getExamOrigin(quiz) {
+    if (quiz?.sessionOrigin) return quiz.sessionOrigin;
+    try { return localStorage.getItem(originStorageKey) || 'studio'; }
+    catch { return 'studio'; }
+  }
+
+  function showPrepResult(data, remember = false) {
+    const examId = getExamTrack(data.quiz?.track).id;
+    setPrepExamId(examId);
+    if (remember) rememberPrepResult(data);
+    return openSnapshot('analytics', data, 'examprep', examId);
+  }
+
+  function rememberPrepResult(data) {
+    const examId = getExamTrack(data.quiz?.track).id;
+    setLatestResults(previous => ({ ...previous, [examId]: data }));
+    try { localStorage.setItem(examId === 'ssc_chsl' ? sscResultStorageKey : resultStorageKey, JSON.stringify(data)); } catch {}
+  }
+
+  function handleStartPractice(questions, quizTitle = 'Quick Practice', study) {
+    if (!questions.length) return;
+    openSnapshot('quick-practice', { quizTitle, track: prepExamId, practice: true, study,
+      questions: questions.map((question, index) => ({
+        ...question, dbQuestionId: question.dbQuestionId ?? (typeof question.id === 'string' ? question.id : undefined), id: index + 1
+      })) }, 'examprep', prepExamId);
+  }
+
+  function attemptResult(attempt) {
+    return {
       quiz: attempt.quiz,
       userAnswers: attempt.userAnswers,
       questionTimes: attempt.questionTimes,
-      timeTakenSeconds: attempt.time_taken_seconds
+      timeTakenSeconds: attempt.time_taken_seconds,
+      timedOut: attempt.quiz?.timedOut,
+      studyFeedback: attempt.quiz?.weeklyChallenge?.week ? {
+        previousBest: previousWeeklyBest(attempt.quiz.weeklyChallenge.week, weeklyScores(studyProgress, getExamTrack(attempt.quiz.track).id),
+          examPrepHistory.filter(item => getExamTrack(item.quiz?.track).id === getExamTrack(attempt.quiz.track).id))
+      } : undefined
     };
-    setExamResultData(data);
-    setViewMode('analytics');
+  }
+
+  const mostRecentPrepResult = latestResult || (trackHistory[0]?.quiz?.questions?.length ? attemptResult(trackHistory[0]) : null);
+
+  function getMistakes(data) {
+    if (!data?.quiz?.questions?.length) return [];
+    return calculateScore(data.quiz.questions, data.userAnswers).reviewBreakdown
+      .flatMap((item, index) => item.isCorrect ? [] : [data.quiz.questions[index]]);
+  }
+
+  function reviewMistakes(data) {
+    const questions = getMistakes(data);
+    handleStartPractice(questions, 'Review Mistakes', { retryKeys: questions.map(studyQuestionKey) });
+  }
+
+  function resumeExam() {
+    const examId = getExamOrigin(activeQuiz) === 'examprep' ? getExamTrack(activeQuiz.track).id : prepExamId;
+    navigateTo('/exam', 'exam', false, returnEntry(examId));
+  }
+
+  function handleDeleteRecentQuiz(index) {
+    updateRecentQuizzes(recentQuizzes.filter((_, idx) => idx !== index));
+  }
+
+  async function handleExamSubmit(submissionData, background = false) {
+    const { quiz, timedOut } = submissionData;
+    const targetCategory = getExamOrigin(quiz);
+    const isExamPrep = targetCategory === 'examprep';
+    const targetWorkspaceId = isExamPrep ? 'ws_gate_prep' : quiz.sessionWorkspaceId || activeWorkspaceId;
+    let data = { ...submissionData, quiz: { ...quiz, timedOut } };
+    let snapshotId;
+
+    try {
+      removeDraft(quiz);
+      const stored = JSON.parse(localStorage.getItem(quizStorageKey));
+      if (stored?.sessionId === quiz.sessionId) localStorage.removeItem(quizStorageKey);
+    } catch {}
+    setActiveQuiz(previous => previous?.sessionId === quiz.sessionId ? null : previous);
+    if (isExamPrep) {
+      data = recordPrepResult(data, !currentUser);
+      if (background) rememberPrepResult(data);
+      else snapshotId = showPrepResult(data, true);
+    } else if (!background) {
+      snapshotId = openSnapshot('analytics', data, 'studio', prepExamId);
+    }
+    if (!currentUser) return;
+
+    const stats = calculateScore(quiz.questions, data.userAnswers, data.questionTimes);
+    try {
+      const { attemptId } = await saveExamAttempt({
+        workspaceId: targetWorkspaceId,
+        category: targetCategory,
+        quiz: data.quiz,
+        userAnswers: submissionData.userAnswers,
+        questionTimes: submissionData.questionTimes,
+        timeTakenSeconds: submissionData.timeTakenSeconds
+      });
+
+      if (accountRef.current !== currentUser.id) return;
+      const attempt = {
+        id: attemptId,
+        workspace_id: targetWorkspaceId,
+        user_id: currentUser.id,
+        candidate_id: currentUser.candidateId,
+        user_email: currentUser.email,
+        user_name: currentUser.name,
+        quiz_id: submissionData.quiz.id || attemptId,
+        quiz_title: submissionData.quiz.quizTitle || 'Practice Assessment',
+        difficulty: submissionData.quiz.difficulty || 'Medium',
+        total_questions: stats.totalQuestions,
+        attempted_count: stats.attemptedCount,
+        correct_count: stats.correctCount,
+        incorrect_count: stats.incorrectCount,
+        accuracy_percentage: stats.accuracyPercentage,
+        overall_percentage: stats.overallPercentage,
+        time_taken_seconds: submissionData.timeTakenSeconds,
+        submitted_at: new Date().toISOString(),
+        category: targetCategory,
+        quiz: data.quiz,
+        userAnswers: submissionData.userAnswers,
+        questionTimes: submissionData.questionTimes
+      };
+      const updateHistory = isExamPrep ? setExamPrepHistory : setStudioExamHistory;
+      updateHistory(history => [attempt, ...history.filter(item => item.id !== attempt.id)]);
+    } catch (err) {
+      console.warn('Failed to persist exam attempt:', err.message);
+      if (accountRef.current !== currentUser.id) return;
+      const failed = { ...data, saveFailed: true };
+      if (snapshotId) {
+        const snapshot = readRouteSnapshot(accountKey, snapshotId);
+        if (snapshot) {
+          saveRouteSnapshot(accountKey, snapshotId, { ...snapshot, data: failed });
+          setSnapshotRevision(value => value + 1);
+        }
+      }
+      if (isExamPrep) {
+        const examId = getExamTrack(quiz.track).id;
+        const storageKey = examId === 'ssc_chsl' ? sscResultStorageKey : resultStorageKey;
+        try {
+          const saved = JSON.parse(localStorage.getItem(storageKey));
+          if (saved?.quiz?.sessionId === quiz.sessionId) localStorage.setItem(storageKey, JSON.stringify(failed));
+        } catch {}
+        setLatestResults(previous => previous[examId] === data ? { ...previous, [examId]: failed } : previous);
+      }
+    }
+  }
+
+  function navigateTo(path, mode, replace = false, entry = {}) {
+    if (readRouteLocation().path !== path || entry.snapshotId) {
+      if (replace) window.history.replaceState(entry, '', path);
+      else window.history.pushState(entry, '', path);
+      window.scrollTo(0, 0);
+    }
+    setRouteLocation(readRouteLocation());
+    setViewMode(mode);
+  }
+
+  function returnEntry(examId = prepExamId) {
+    return { canGoBack: true, prep: { examId, section: prepSection } };
+  }
+
+  function openSnapshot(mode, data, origin, examId) {
+    const snapshotId = globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2);
+    saveRouteSnapshot(accountKey, snapshotId, { mode, data, origin });
+    const replace = mode === 'analytics' && ['exam', 'quick-practice'].includes(viewMode);
+    const entry = { ...returnEntry(examId), snapshotId, canGoBack: !replace || Boolean(routeLocation.entry.canGoBack) };
+    navigateTo(mode === 'analytics' ? '/results' : '/practice-session', mode, replace, entry);
+    return snapshotId;
+  }
+
+  function openExamPrep(section = 'overview', examId = prepExamId, search = '') {
+    setPrepExamId(examId);
+    setPrepSection(section);
+    navigateTo(examPrepPath(examId, section) + search, 'examprep');
+  }
+
+  function openProfile() {
+    navigateTo(profilePath, 'profile', false, returnEntry());
+  }
+
+  function leaveProfile() {
+    if (routeLocation.entry.canGoBack) window.history.back();
+    else openExamPrep('overview', profileExamTrack(currentUser?.targetExam)?.id || prepExamId);
+  }
+
+  function openLanding() {
+    navigateTo('/', 'landing');
+  }
+
+  function openStudio() {
+    navigateTo(studioPath, 'studio');
+  }
+
+  function handleReturnToStudio(origin = examOrigin, examId = prepExamId) {
+    if (routeLocation.entry.canGoBack) {
+      window.history.back();
+      return;
+    }
+    const destination = origin === 'examprep' ? 'examprep' : 'studio';
+    if (destination === 'examprep') setPrepExamId(examId);
+    const path = destination === 'examprep' ? examPrepPath(examId, prepSection) : studioPath;
+    navigateTo(path, destination, true);
+  }
+
+  function handleRetakeExam() {
+    const quiz = examResultData?.quiz;
+    if (!quiz) return;
+    if (quiz.practice) handleStartPractice(quiz.questions, quiz.quizTitle);
+    else handleLaunchExam(quiz, examOrigin);
+  }
+
+  function handleReviewPastAttempt(attempt) {
+    const origin = attempt.category || (isExamPrepTrack(attempt.quiz?.track) ? 'examprep' : 'studio');
+    if (origin === 'examprep') {
+      showPrepResult(attemptResult(attempt));
+    } else {
+      openSnapshot('analytics', attemptResult(attempt), origin, prepExamId);
+    }
   }
 
   function handleRetakePastAttempt(attempt) {
-    const origin = attempt.category || (attempt.quiz?.track === 'gate_cs' ? 'examprep' : 'studio');
-    setActiveQuiz(attempt.quiz);
+    const origin = attempt.category || (isExamPrepTrack(attempt.quiz?.track) ? 'examprep' : 'studio');
     handleLaunchExam(attempt.quiz, origin);
   }
 
@@ -672,24 +906,64 @@ export default function App() {
   }
 
   function handleLoginUser(userData) {
+    if (accountRef.current && accountRef.current !== userData.id) resetPrivateState();
+    accountRef.current = userData.id;
+    setSessionReady(true);
     setCurrentUser(userData);
-    localStorage.setItem('edumind_user', JSON.stringify(userData));
-    loadWorkspaces(userData.id);
-    loadWorkspaceData(activeWorkspaceId, userData.id);
+    setIsLoginModalOpen(false);
+    setLoginPromptMessage('');
+    localStorage.setItem('edumind_session_changed', String(Date.now()));
+    if (['admin', 'studio', 'profile', 'exam', 'quick-practice', 'analytics'].includes(viewMode)) return;
+    const requestedExam = examPrepRoute(window.location.pathname.toLowerCase());
+    if (viewMode === 'examprep' && requestedExam && (requestedExam.section !== 'overview' || requestedExam.examId !== 'gate_cs')) return;
+    openExamPrep('overview', profileExamTrack(userData.targetExam)?.id || 'gate_cs');
   }
 
-  function handleLogoutUser() {
+  function requireLogin() {
+    if (currentUser) return true;
+    setLoginPromptMessage('Please sign in to use your study workspace.');
+    setIsLoginModalOpen(true);
+    return false;
+  }
+
+  async function handleLogoutUser() {
+    await authLogout();
+    resetPrivateState();
+    openLanding();
+    localStorage.setItem('edumind_session_changed', String(Date.now()));
+  }
+
+  function resetPrivateState() {
+    accountRef.current = null;
     setCurrentUser(null);
-    localStorage.removeItem('edumind_user');
+    const privatePrefixes = ['edumind_recent_quizzes_' + accountKey + '_', 'edumind_cbt_session_' + accountKey + '_'];
+    for (const key of Object.keys(localStorage)) {
+      if (key === quizStorageKey || key === originStorageKey || key === resultStorageKey || key === sscResultStorageKey || privatePrefixes.some(prefix => key.startsWith(prefix))) {
+        localStorage.removeItem(key);
+      }
+    }
     // Clear all in-memory user data immediately so that nothing persists in the UI
     setSources([]);
     setSelectedIds([]);
     setStudioExamHistory([]);
     setExamPrepHistory([]);
+    setPracticeActivity([]);
     setRecentQuizzes([]);
     setActiveWorkspaceId('ws_default');
-    loadWorkspaces(null);
-    loadWorkspaceData('ws_default', null);
+    setWorkspaces([]);
+    setPinnedIds([]);
+    setLoadedWorkspaceAccount(null);
+    setLoadedExamAccount(null);
+    setIsWorkspaceModalOpen(false);
+    setIsHistoryModalOpen(false);
+    setIsNoteModalOpen(false);
+    setPreviewSource(null);
+    setActiveQuiz(null);
+    clearRouteSnapshots(accountKey);
+    setLatestResults({});
+    studyProgressRef.current = emptyStudyProgress;
+    setStudyProgress(emptyStudyProgress);
+    setLoadingSources(false);
   }
 
   const activeWorkspace = workspaces.find(w => w.id === activeWorkspaceId) || workspaces[0] || {
@@ -698,43 +972,213 @@ export default function App() {
     color: 'indigo'
   };
 
+  useEffect(() => {
+    let active = true;
+    function refreshSession(event) {
+      if (event.type === 'storage' && event.key !== 'edumind_session_changed') return;
+      authSession().then(user => {
+        if (!active || (user?.id === currentUser?.id && user?.role === currentUser?.role
+          && user?.targetExam === currentUser?.targetExam && user?.name === currentUser?.name)) return;
+        const accountChanged = user?.id !== currentUser?.id;
+        if (currentUser?.id && accountChanged) resetPrivateState();
+        accountRef.current = user?.id || null;
+        setCurrentUser(user);
+        if (user && accountChanged && pageMode() === 'examprep') {
+          openExamPrep('overview', profileExamTrack(user.targetExam)?.id || 'gate_cs');
+        }
+      }).catch(err => console.warn(err.message));
+    }
+    window.addEventListener('storage', refreshSession);
+    window.addEventListener('focus', refreshSession);
+    return () => {
+      active = false;
+      window.removeEventListener('storage', refreshSession);
+      window.removeEventListener('focus', refreshSession);
+    };
+  }, [currentUser?.id, currentUser?.role, currentUser?.name, currentUser?.targetExam, accountKey, quizStorageKey, originStorageKey]);
+
+  useEffect(() => {
+    if (!currentUser || !sessionReady || loadedExamAccount !== accountKey || viewMode === 'exam' || !activeQuiz?.deadline || getExamOrigin(activeQuiz) !== 'examprep') return;
+
+    function submitExpiredExam() {
+      if (Date.now() < activeQuiz.deadline) return;
+      let saved = {};
+      try {
+        const stored = JSON.parse(localStorage.getItem(quizStorageKey));
+        if (stored?.sessionId !== activeQuiz.sessionId) return;
+        saved = JSON.parse(localStorage.getItem('edumind_cbt_session_' + accountKey + '_' + activeQuiz.sessionId)) || {};
+      } catch {}
+      const duration = Math.max(1, Math.round((Number(activeQuiz.timeLimitMinutes) || activeQuiz.questions.length) * 60));
+      handleExamSubmit({
+        quiz: activeQuiz, userAnswers: saved.userAnswers || {}, questionTimes: saved.questionTimes || {},
+        timeTakenSeconds: duration, timedOut: true
+      }, true);
+    }
+
+    const timer = window.setInterval(submitExpiredExam, 1000);
+    return () => window.clearInterval(timer);
+  }, [sessionReady, loadedExamAccount, accountKey, viewMode, activeQuiz, quizStorageKey]);
+
+  function withStudyTaskAlerts(page) {
+    return (
+      <>
+        {page}
+        <StudyTaskAlerts alerts={studyTasks.alerts} dismissAlert={studyTasks.dismissAlert} />
+      </>
+    );
+  }
+
+  function routeMessage(title, message, label, onClick) {
+    return <main className="grid min-h-dvh place-items-center bg-cream-100 p-5 text-teal-900">
+      <section className="w-full max-w-md space-y-3 rounded-2xl border border-sand-300 bg-white p-6">
+        <h1 className="text-xl font-bold">{title}</h1>
+        <p className="text-sm text-slate-300">{message}</p>
+        <button type="button" onClick={onClick} className="min-h-10 rounded-lg bg-teal-800 px-3 text-sm font-semibold text-white">{label}</button>
+      </section>
+    </main>;
+  }
+
+  if (viewMode === 'not-found') {
+    return routeMessage('Page not found', 'This address doesn’t match an EduMind page.', 'Back to home', openLanding);
+  }
+
+  if (viewMode === 'landing') {
+    const examTrack = profileExamTrack(currentUser?.targetExam) || getExamTrack('gate_cs');
+    return withStudyTaskAlerts(
+      <>
+        <LandingPage currentUser={currentUser} examTrack={examTrack}
+          onOpenExam={(section = 'overview') => openExamPrep(section, examTrack.id)}
+          onOpenStudio={openStudio}
+          onOpenProfile={openProfile}
+          onOpenAdmin={() => navigateTo('/admin', 'admin')}
+          onSignIn={() => {
+            setLoginPromptMessage('');
+            setIsLoginModalOpen(true);
+          }} />
+        <LoginModal isOpen={isLoginModalOpen}
+          onClose={() => setIsLoginModalOpen(false)}
+          currentUser={currentUser}
+          onLogin={handleLoginUser}
+          onLogout={handleLogoutUser} />
+      </>
+    );
+  }
+
+  if (!sessionReady) {
+    return <main className="p-6 text-sm" aria-busy="true">Loading EduMind AI…</main>;
+  }
+
+  if (!currentUser && viewMode !== 'admin') {
+    const title = viewMode === 'studio' ? 'AI Studio' : viewMode === 'profile' ? 'your profile' : 'Exam Prep';
+    return (
+      <>
+        <DashboardAccessGate title={title} onHome={openLanding} onSignIn={() => setIsLoginModalOpen(true)} />
+        <LoginModal isOpen={isLoginModalOpen} onClose={() => setIsLoginModalOpen(false)}
+          currentUser={currentUser} onLogin={handleLoginUser} />
+      </>
+    );
+  }
+
+  if (currentUser && viewMode !== 'admin' && (loadedExamAccount !== accountKey || loadedWorkspaceAccount !== accountKey)) {
+    return <main className="p-6 text-sm" aria-busy="true">Loading your dashboard…</main>;
+  }
+
   // Route 1: The CBT Exam View (Standalone Tab or mode)
   if (viewMode === 'exam') {
-    return (
+    if (loadedExamAccount !== accountKey) return <main className="p-6 text-sm" aria-busy="true">Restoring exam…</main>;
+    return withStudyTaskAlerts(
       <ExamView
+        key={activeQuiz?.sessionId || activeQuiz?.generatedAt || 'empty'}
         quiz={activeQuiz}
+        accountKey={accountKey}
         onSubmitExam={handleExamSubmit}
-        onExit={handleReturnToStudio}
+        onExit={() => handleReturnToStudio(getExamOrigin(activeQuiz), getExamTrack(activeQuiz?.track).id)}
       />
     );
   }
 
+  if (viewMode === 'quick-practice' && practiceQuiz) {
+    return withStudyTaskAlerts(<QuickPracticeView key={routeLocation.entry.snapshotId} quiz={practiceQuiz}
+      initialDraft={routeSnapshot.draft} onSaveDraft={draft => {
+        saveRouteSnapshot(accountKey, routeLocation.entry.snapshotId, { ...routeSnapshot, draft });
+      }} onExit={() => handleReturnToStudio('examprep')}
+      bookmarked={studyProgress.review} onToggleBookmark={toggleStudyBookmark}
+      onFinish={data => showPrepResult(recordPrepResult(data, true), true)} />);
+  }
+
   // Route 2: The Analytics & Review Dashboard
   if (viewMode === 'analytics' && examResultData) {
-    return (
+    return withStudyTaskAlerts(
       <AnalyticsView
         quiz={examResultData.quiz}
         userAnswers={examResultData.userAnswers}
         questionTimes={examResultData.questionTimes}
         timeTakenSeconds={examResultData.timeTakenSeconds}
-        onReturnToStudio={handleReturnToStudio}
+        saveFailed={examResultData.saveFailed}
+        onReturnToStudio={() => handleReturnToStudio()}
         onRetakeExam={handleRetakeExam}
+        timedOut={examResultData.timedOut}
+        studyFeedback={examResultData.studyFeedback}
+        prepPerformance={showPrepAnalytics ? prepPerformance : undefined}
+        bookmarked={studyProgress.review}
+        onToggleBookmark={examOrigin === 'examprep' ? toggleStudyBookmark : undefined}
+        onReviewMistakes={examOrigin === 'examprep' && getMistakes(examResultData).length ? () => reviewMistakes(examResultData) : undefined}
       />
+    );
+  }
+
+  if (viewMode === 'analytics' || viewMode === 'quick-practice') {
+    const missingResult = viewMode === 'analytics';
+    return routeMessage(missingResult ? 'Result unavailable' : 'Practice session unavailable',
+      missingResult ? 'Open a saved result from Exam Prep or your Studio history.' : 'Open Exam Prep to start a new practice session.',
+      'Open Exam Prep', () => openExamPrep('overview', profileExamTrack(currentUser.targetExam)?.id || prepExamId));
+  }
+
+  if (viewMode === 'profile') {
+    return withStudyTaskAlerts(
+      <>
+        <StudentProfileDashboard key={accountKey} student={currentUser} progress={studyProgress}
+          onBack={leaveProfile} onSignOut={handleLogoutUser}
+          onUpdated={user => { if (accountRef.current === user.id) setCurrentUser(user); }}
+          onOpenExam={examId => { if (accountRef.current === accountKey) openExamPrep('overview', examId); }}
+          onSignIn={() => { setLoginPromptMessage(''); setIsLoginModalOpen(true); }} />
+        <LoginModal isOpen={isLoginModalOpen} onClose={() => setIsLoginModalOpen(false)}
+          currentUser={currentUser} onLogin={handleLoginUser} onLogout={handleLogoutUser}
+          loginPromptMessage={loginPromptMessage} />
+      </>
     );
   }
 
   // Route 3: The Dedicated Exam Prep Dashboard & AI Concept Tutor
   if (viewMode === 'examprep') {
-    return (
-      <>
+    return withStudyTaskAlerts(
+      <AdminPasswordConfirmation key={accountKey} account={currentUser}>
         <ExamPrepDashboard
+          exam={getExamTrack(prepExamId)}
+          key={accountKey + prepExamId}
           currentUser={currentUser}
-          examHistory={examPrepHistory}
+          examHistory={trackHistory}
+          practiceActivity={trackPracticeActivity}
+          section={prepSection}
+          librarySearch={routeLocation.search}
+          onSectionChange={openExamPrep}
+          onOpenAccount={openProfile}
           onLaunchExam={(quiz) => handleLaunchExam(quiz, 'examprep')}
           onReviewAttempt={handleReviewPastAttempt}
-          onReturnToStudio={handleReturnToStudio}
+          onStartPractice={handleStartPractice}
+          studyProgress={dashboardProgress}
+          prepPerformance={prepPerformance}
+          dbQuestions={prepQuestions}
+          questionBankStatus={questionBanks[prepExamId] === undefined ? 'loading' : questionBanks[prepExamId] === null ? 'unavailable' : 'ready'}
+          studyTasks={studyTasks}
+          onToggleBookmark={toggleStudyBookmark}
+          onResumeExam={activeQuiz && getExamOrigin(activeQuiz) === 'examprep' && getExamTrack(activeQuiz.track).id === prepExamId ? resumeExam : undefined}
+          onOpenLatestResult={mostRecentPrepResult ? () => showPrepResult(mostRecentPrepResult) : undefined}
+          onReviewMistakes={getMistakes(mostRecentPrepResult).length ? () => reviewMistakes(mostRecentPrepResult) : undefined}
+          onReturnToStudio={openStudio}
+          onReturnHome={openLanding}
           onRequireLogin={() => {
-            setLoginPromptMessage('Please sign in or register to attempt CBT exams and track scores.');
+            setLoginPromptMessage('Sign in to generate tests, use the AI tutor, and save your progress.');
             setIsLoginModalOpen(true);
           }}
         />
@@ -745,14 +1189,11 @@ export default function App() {
             setLoginPromptMessage('');
           }}
           currentUser={currentUser}
-          onLogin={(userData) => {
-            handleLoginUser(userData);
-            setLoginPromptMessage('');
-          }}
+          onLogin={handleLoginUser}
           onLogout={handleLogoutUser}
           loginPromptMessage={loginPromptMessage}
         />
-      </>
+      </AdminPasswordConfirmation>
     );
   }
 
@@ -761,83 +1202,62 @@ export default function App() {
     const isAdmin = currentUser?.role === 'admin';
     if (!isAdmin) {
       return (
-        <AdminAccessGate
-          currentUser={currentUser}
-          onAdminVerified={(elevatedUser) => {
-            setCurrentUser(elevatedUser);
-          }}
-          onReturnToPrep={() => setViewMode('examprep')}
-          onReturnToStudio={handleReturnToStudio}
-        />
+        <>
+          <AdminAccessGate
+            currentUser={currentUser}
+            onSignIn={() => setIsLoginModalOpen(true)}
+            onReturnToPrep={() => openExamPrep()}
+          />
+          <LoginModal
+            isOpen={isLoginModalOpen}
+            onClose={() => setIsLoginModalOpen(false)}
+            currentUser={currentUser}
+            onLogin={handleLoginUser}
+            onLogout={handleLogoutUser}
+          />
+        </>
       );
     }
     return (
-      <AdminPortal
-        currentUser={currentUser}
-        onReturnToPrep={() => setViewMode('examprep')}
-        onLaunchExam={(quiz) => handleLaunchExam(quiz, 'examprep')}
-      />
+      <Suspense fallback={<main className="p-4 text-sm text-slate-300" role="status">Loading Admin…</main>}>
+        <AdminPasswordConfirmation key={accountKey} account={currentUser}>
+          <AdminPortal
+            currentUser={currentUser}
+            onReturnToPrep={() => openExamPrep()}
+            onPreviewLibrary={examId => openExamPrep('library', examId)}
+            onPreviewDashboard={examId => openExamPrep('overview', examId)}
+            onLaunchExam={(quiz) => handleLaunchExam(quiz, 'examprep')}
+          />
+        </AdminPasswordConfirmation>
+      </Suspense>
     );
   }
 
   const selectedSourcesList = (sources || []).filter((s) => s && (selectedIds || []).includes(s.id));
 
   // Route 5: Central Studio (3-Panel Layout)
-  return (
-    <div className="h-screen flex flex-col bg-[#F4EFE6] text-[#1C1917] overflow-hidden font-sans">
-      {/* Top Application Bar matching the theme screenshot */}
-      <header className="h-14 bg-[#F4EFE6] px-5 flex items-center justify-between shrink-0 z-30">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-[#173F3D] flex items-center justify-center text-white shadow-sm">
-            <Brain className="w-5 h-5 text-[#FAF7F2]" />
-          </div>
-          <div className="flex items-center gap-2.5">
-            <span className="font-bold text-base tracking-tight text-[#1C1917]">
-              EduMind AI
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E8DFCF] text-[#173F3D] border border-[#DCD2C0]">
-              LMS & CBT Engine
-            </span>
-          </div>
-        </div>
+  const studioExamId = profileExamTrack(currentUser?.targetExam)?.id || 'gate_cs';
+  return withStudyTaskAlerts(
+    <div className="studio-workspace h-dvh flex flex-col overflow-hidden font-sans">
+      <DashboardHeader studio onHome={openLanding} user={currentUser} onAccount={openProfile}
+        switchPath={examPrepPath(studioExamId)} onSwitch={() => openExamPrep('overview', studioExamId)}
+        onSignIn={() => { setLoginPromptMessage(''); setIsLoginModalOpen(true); }} />
 
-        {/* Global Controls: Exam Prep & Login Button */}
-        <div className="flex items-center gap-2.5">
-          {/* Exam Prep Option */}
-          <button
-            type="button"
-            onClick={() => setViewMode('examprep')}
-            className="px-3.5 py-1.5 bg-white hover:bg-[#FAF7F2] text-[#1C1917] border border-[#DCD2C0] rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer group"
-            title="Open Exam Preparation Hub & Curated CBT Library"
-          >
-            <Target className="w-3.5 h-3.5 text-[#173F3D] group-hover:rotate-45 transition-transform" />
-            <span>Exam Prep</span>
-          </button>
+      <PanelNavigation
+        label="Study Studio panels"
+        prefix="studio"
+        className="studio-panel-tabs"
+        panels={studioPanels}
+        activePanel={studioPanel}
+        onChange={setStudioPanel}
+      />
 
-          {/* Login / Profile Button */}
-          <button
-            type="button"
-            onClick={() => {
-              setLoginPromptMessage('');
-              setIsLoginModalOpen(true);
-            }}
-            className="px-3.5 py-1.5 bg-white hover:bg-[#FAF7F2] text-[#1C1917] border border-[#DCD2C0] rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm transition-all cursor-pointer"
-            title={currentUser ? `Signed in as ${currentUser.name}` : 'Sign in as candidate'}
-          >
-            <div className="w-5 h-5 rounded-full bg-[#173F3D] text-[#FAF7F2] flex items-center justify-center font-bold text-[10px]">
-              {currentUser ? currentUser.name.charAt(0).toUpperCase() : <User className="w-3 h-3 text-[#FAF7F2]" />}
-            </div>
-            <span className="max-w-[120px] truncate">{currentUser ? currentUser.name : 'Login'}</span>
-          </button>
-        </div>
-      </header>
-
-      {/* 3-Panel Floating Workspace Cards on Warm Cream Canvas */}
-      <div className="flex-1 flex overflow-hidden px-3 pb-3 gap-2 bg-[#F4EFE6]">
+      <div className="min-h-0 flex-1 flex overflow-hidden px-2 sm:px-3 pb-3 gap-2">
         {/* Left Panel: Workspace List & History Just Above Sources & Notes */}
-        <aside
-          style={{ width: `${leftSidebarWidth}px` }}
-          className="shrink-0 h-full rounded-2xl overflow-hidden bg-white border border-[#E6DFD3] shadow-[0_2px_12px_rgba(40,30,20,0.04)] flex flex-col"
+        <aside aria-label="Studio sources"
+          id="studio-sources"
+          style={{ '--studio-panel-width': `${leftSidebarWidth}px` }}
+          className={`${studioPanel === 'sources' ? 'flex' : 'hidden'} studio-panel min-[1100px]:flex w-full min-[1100px]:w-[min(var(--studio-panel-width),30vw)] shrink-0 h-full rounded-2xl overflow-hidden bg-white border flex-col`}
         >
           <SourcePanel
             workspaces={workspaces}
@@ -847,8 +1267,8 @@ export default function App() {
             examHistoryCount={studioExamHistory.length}
             onSelectWorkspace={(id) => setActiveWorkspaceId(id)}
             onTogglePin={handleTogglePin}
-            onUpdateWorkspaceName={handleUpdateWorkspaceName}
-            onOpenWorkspaceModal={() => setIsWorkspaceModalOpen(true)}
+            onUpdateWorkspaceName={currentUser && activeWorkspace.user_id === currentUser.id ? handleUpdateWorkspaceName : undefined}
+            onOpenWorkspaceModal={() => requireLogin() && setIsWorkspaceModalOpen(true)}
             onDeleteWorkspace={handleDeleteWorkspace}
             onOpenHistoryModal={() => setIsHistoryModalOpen(true)}
             sources={sources}
@@ -856,7 +1276,7 @@ export default function App() {
             loading={loadingSources}
             uploading={uploading}
             onUploadFiles={handleUploadFiles}
-            onOpenNoteModal={() => setIsNoteModalOpen(true)}
+            onOpenNoteModal={() => requireLogin() && setIsNoteModalOpen(true)}
             onToggleSelect={handleToggleSelect}
             onSelectAll={handleSelectAll}
             onClearSelection={handleClearSelection}
@@ -867,6 +1287,7 @@ export default function App() {
 
         {/* Draggable Resize Handle between Left Sidebar and Main Content */}
         <ResizeHandle
+          className="!hidden min-[1100px]:!flex"
           onResize={handleLeftSidebarResize}
           onReset={handleLeftSidebarReset}
           onDragStart={() => setIsResizing(true)}
@@ -874,18 +1295,21 @@ export default function App() {
         />
 
         {/* Center Panel: Central Chat Hub / Study Workspace */}
-        <main
-          className={`flex-1 h-full min-w-0 rounded-2xl overflow-hidden bg-white border border-[#E6DFD3] shadow-[0_2px_12px_rgba(40,30,20,0.04)] flex flex-col ${
+        <main aria-label="Studio tutor chat"
+          id="studio-chat"
+          className={`${studioPanel === 'chat' ? 'flex' : 'hidden'} studio-panel min-[1100px]:flex flex-1 h-full min-w-0 rounded-2xl overflow-hidden bg-white border flex-col ${
             isResizing ? 'transition-none pointer-events-none' : ''
           }`}
         >
           <ChatHub
+            key={accountKey}
+            onRequireLogin={requireLogin}
             selectedSources={selectedSourcesList}
             allSources={sources}
             workspaceId={activeWorkspaceId}
             workspaceName={activeWorkspace.name}
             userId={currentUser?.id}
-            onUpdateWorkspaceName={handleUpdateWorkspaceName}
+            onUpdateWorkspaceName={currentUser && activeWorkspace.user_id === currentUser.id ? handleUpdateWorkspaceName : undefined}
             contentWidth={mainContentWidth}
             isResizing={isResizing}
           />
@@ -893,6 +1317,7 @@ export default function App() {
 
         {/* Draggable Resize Handle between Main Content and Right AI Studio */}
         <ResizeHandle
+          className="!hidden min-[1100px]:!flex"
           onResize={handleRightSidebarResize}
           onReset={handleRightSidebarReset}
           onDragStart={() => setIsResizing(true)}
@@ -900,9 +1325,10 @@ export default function App() {
         />
 
         {/* Right Panel: The AI Studio & Recent Outputs */}
-        <aside
-          style={{ width: `${rightSidebarWidth}px` }}
-          className="shrink-0 h-full rounded-2xl overflow-hidden bg-white border border-[#E6DFD3] shadow-[0_2px_12px_rgba(40,30,20,0.04)] flex flex-col"
+        <aside aria-label="Studio assessments"
+          id="studio-assessments"
+          style={{ '--studio-panel-width': `${rightSidebarWidth}px` }}
+          className={`${studioPanel === 'assessments' ? 'flex' : 'hidden'} studio-panel min-[1100px]:flex w-full min-[1100px]:w-[min(var(--studio-panel-width),30vw)] shrink-0 h-full rounded-2xl overflow-hidden bg-white border flex-col`}
         >
           <AIStudio
             currentUser={currentUser}
@@ -960,10 +1386,7 @@ export default function App() {
           setLoginPromptMessage('');
         }}
         currentUser={currentUser}
-        onLogin={(userData) => {
-          handleLoginUser(userData);
-          setLoginPromptMessage('');
-        }}
+        onLogin={handleLoginUser}
         onLogout={handleLogoutUser}
         loginPromptMessage={loginPromptMessage}
       />

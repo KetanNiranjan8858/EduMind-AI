@@ -1,21 +1,25 @@
 import React, { useState } from 'react';
 import { X, Upload, FileText, AlertCircle, CheckCircle2, Loader2, Sparkles, BookOpen } from 'lucide-react';
 import { bulkCreateAdminQuestions } from '../../utils/api';
+import { useAdminPasswordConfirmation } from './AdminPasswordConfirmation';
 
 export default function BulkUploadModal({
   isOpen,
   onClose,
-  onUploadSuccess
+  onUploadSuccess,
+  examId = 'gate_cs'
 }) {
+  const confirmAdminChange = useAdminPasswordConfirmation();
   const [jsonText, setJsonText] = useState('');
-  const [examId, setExamId] = useState('gate_cs');
   const [uploading, setUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [successCount, setSuccessCount] = useState(null);
 
   if (!isOpen) return null;
 
-  const sampleJSON = `[
+  const sampleJSON = examId === 'ssc_chsl' ? JSON.stringify([{
+    subjectId: 'ssc_quant', topic: 'Percentages', difficulty: 'Easy', question: 'What is 15% of 240?',
+    options: { A: '24', B: '30', C: '36', D: '42' }, correctAnswer: 'C', explanation: '0.15 × 240 = 36.'
+  }], null, 2) : `[
   {
     "subjectId": "math",
     "subjectName": "Engineering & Discrete Mathematics",
@@ -36,7 +40,6 @@ export default function BulkUploadModal({
   async function handleBulkSubmit(e) {
     e.preventDefault();
     setErrorMsg('');
-    setSuccessCount(null);
 
     let parsed = null;
     try {
@@ -53,14 +56,11 @@ export default function BulkUploadModal({
 
     setUploading(true);
     try {
-      const res = await bulkCreateAdminQuestions(parsed, examId);
-      setSuccessCount(res.addedCount || parsed.length);
-      setTimeout(() => {
-        onUploadSuccess();
-        onClose();
-      }, 1200);
+      const res = await confirmAdminChange(`Import ${parsed.length} ${parsed.length === 1 ? 'question' : 'questions'}?`, password => bulkCreateAdminQuestions(parsed, examId, password));
+      onUploadSuccess(res.addedCount ?? parsed.length);
+      onClose();
     } catch (err) {
-      setErrorMsg(err.message || 'Failed to bulk upload questions');
+      if (err.name !== 'AbortError') setErrorMsg(err.message || 'Failed to bulk upload questions');
     } finally {
       setUploading(false);
     }
@@ -113,13 +113,6 @@ export default function BulkUploadModal({
             </div>
           )}
 
-          {successCount !== null && (
-            <div className="p-3.5 rounded-xl bg-[#E5ECEB] border border-[#C9DCDA] text-[#173F3D] font-bold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Successfully imported {successCount} questions into Exam Prep DB!</span>
-            </div>
-          )}
-
           {/* Quick Upload or Paste */}
           <div className="flex items-center justify-between">
             <label className="font-bold text-[#1C1917]">
@@ -138,7 +131,7 @@ export default function BulkUploadModal({
             rows={10}
             value={jsonText}
             onChange={(e) => setJsonText(e.target.value)}
-            placeholder={`[\n  {\n    "subjectId": "os",\n    "topic": "Process Synchronization",\n    "difficulty": "Hard",\n    "question": "...",\n    "options": { "A": "...", "B": "...", "C": "...", "D": "..." },\n    "correctAnswer": "A",\n    "explanation": "..."\n  }\n]`}
+            placeholder={sampleJSON}
             className="w-full bg-[#FAF7F2] border border-[#E6DFD3] rounded-xl p-3 font-mono text-[11px] text-[#1C1917] focus:outline-none focus:border-[#173F3D] leading-relaxed"
             required
           />
@@ -150,7 +143,7 @@ export default function BulkUploadModal({
               <input type="file" accept=".json" onChange={handleFileChange} className="hidden" />
             </label>
             <span className="text-[11px] text-[#78716C]">
-              Supports standard GATE schema format
+              Exam Prep question format
             </span>
           </div>
 

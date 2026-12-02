@@ -1,360 +1,251 @@
+import { createHash } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
+import { OAuth2Client } from 'google-auth-library';
 import db from '../config/db.js';
-import { hashPassword, verifyPassword, generateOTP, isValidGmail } from '../utils/security.js';
-import { sendOtpEmail } from '../utils/mailer.js';
+import { generateOTP, hashPassword, isValidGmail, verifyPassword } from '../utils/security.js';
+import { emailConfigured, sendOtpEmail } from '../utils/mailer.js';
+import { endSession, revokeUserSessions, startSession, userProfile } from '../utils/session.js';
 
-/**
- * 1. Sign Up (Candidate Registration)
- */
-export async function signup(req, res) {
+const google = new OAuth2Client();
+const resets = new Map();
+const resetRequests = new Map();
+const resetLifetime = 10 * 60 * 1000;
+
+const normalizeEmail = email => isValidGmail(email) ? email.trim().toLowerCase() : null;
+const localAdminEmail = /^[a-z0-9][a-z0-9._-]*@edumind\.test$/;
+const validPassword = value => typeof value === 'string' && value.length >= 6 && value.length <= 256;
+
+function replyWithSession(req, res, user, status = 200) {
+  startSession(req, res, user.id);
+  return res.status(status).json({ success: true, user: userProfile(user) });
+}
+
+async function findUser(email) {
+  const [user] = await db.query('SELECT * FROM users WHERE email = ?', [email]);
+  return user;
+}
+
+async function createAccount({ email, name, passwordHash, authProvider, candidateId, targetExam }) {
+  const id = 'usr_' + uuidv4();
+  const user = {
+    id,
+    name: name.trim().slice(0, 150),
+    email,
+    password_hash: passwordHash,
+    candidate_id: (typeof candidateId === 'string' && candidateId.trim().slice(0, 48)) || 'EDM-' + uuidv4().slice(0, 12).toUpperCase(),
+    target_exam: (typeof targetExam === 'string' && targetExam.trim().slice(0, 50)) || 'GATE CS / IT',
+    auth_provider: authProvider
+  };
+  await db.query(
+    'INSERT INTO users (id, name, email, password_hash, candidate_id, target_exam, auth_provider) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [id, user.name, email, passwordHash, user.candidate_id, user.target_exam, authProvider]
+  );
+  return user;
+}
+
+export async function signup(req, res, next) {
   try {
     const { name, email, password, candidateId, targetExam } = req.body;
-
-    if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: 'Full name is required.' });
+    const cleanEmail = normalizeEmail(email);
+    if (!cleanEmail || typeof name !== 'string' || !name.trim() || !validPassword(password)) {
+      return res.status(400).json({ success: false, message: 'Enter a name, valid Gmail address, and a password of 6–256 characters.' });
     }
-
-    if (!email || !isValidGmail(email)) {
-      return res.status(400).json({
-        success: false,
-        message: 'A valid Gmail address (@gmail.com) is required.'
-      });
+    if (await findUser(cleanEmail)) {
+      return res.status(409).json({ success: false, message: 'An account already exists for this email.' });
     }
-
-    if (!password || password.length < 6) {
-      return res.status(400).json({
-        success: false,
-        message: 'Password must be at least 6 characters long.'
-      });
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-
-    // Check if user already exists
-    const existing = await db.query('SELECT * FROM users WHERE email = ?', [cleanEmail]);
-    if (existing && existing.length > 0) {
-      return res.status(409).json({
-        success: false,
-        message: 'An account with this Gmail address already exists. Please sign in.'
-      });
-    }
-
-    const id = `usr_${Date.now()}_${uuidv4().slice(0, 8)}`;
-    const passwordHash = hashPassword(password);
-    const finalCandidateId = candidateId && candidateId.trim()
-      ? candidateId.trim()
-      : `EDU-${Math.floor(100000 + Math.random() * 900000)}`;
-    const finalTargetExam = targetExam && targetExam.trim()
-      ? targetExam.trim()
-      : 'GATE CS / IT';
-
-    await db.query(
-      'INSERT INTO users (id, name, email, password_hash, candidate_id, target_exam, auth_provider) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, name.trim(), cleanEmail, passwordHash, finalCandidateId, finalTargetExam, 'local']
-    );
-
-    const role = cleanEmail.includes('admin') || cleanEmail === 'ketanniranjan996@gmail.com' ? 'admin' : 'student';
-
-    const userProfile = {
-      id,
-      name: name.trim(),
-      email: cleanEmail,
-      candidateId: finalCandidateId,
-      targetExam: finalTargetExam,
-      authProvider: 'local',
-      role
-    };
-
-    return res.status(201).json({
-      success: true,
-      message: 'Account created successfully!',
-      user: userProfile
-    });
+    const user = await createAccount({ email: cleanEmail, name, passwordHash: hashPassword(password), authProvider: 'local', candidateId, targetExam });
+    return replyWithSession(req, res, user, 201);
   } catch (err) {
-    console.error('[Auth API] Signup error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to create account.', error: err.message });
+    if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ success: false, message: 'An account already exists for this email.' });
+    next(err);
   }
 }
 
-/**
- * 2. Login (Password Protected)
- */
-export async function login(req, res) {
+export async function login(req, res, next) {
   try {
     const { email, password } = req.body;
-
-    if (!email || !isValidGmail(email)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please enter a valid Gmail address (@gmail.com).'
-      });
+    const address = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const isLocalAdmin = localAdminEmail.test(address);
+    const user = (isLocalAdmin || normalizeEmail(address)) && validPassword(password) ? await findUser(address) : null;
+    if (!user || (isLocalAdmin && userProfile(user).role !== 'admin') ||
+        user.auth_provider?.startsWith('google') || !verifyPassword(password, user.password_hash)) {
+      return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
-
-    if (!password) {
-      return res.status(400).json({ success: false, message: 'Password is required.' });
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-    const rows = await db.query('SELECT * FROM users WHERE email = ?', [cleanEmail]);
-    const user = rows && rows[0];
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'No account found with this Gmail address. Please create an account.'
-      });
-    }
-
-    if (user.auth_provider === 'google' && !user.password_hash) {
-      return res.status(400).json({
-        success: false,
-        message: 'This account was registered with Google. Please use "Continue with Google".'
-      });
-    }
-
-    const isValid = verifyPassword(password, user.password_hash);
-    if (!isValid) {
-      return res.status(401).json({
-        success: false,
-        message: 'Incorrect password. If you forgot your password, please use the Forgot Password link.'
-      });
-    }
-
-    const userRole = user.role || (cleanEmail === 'ketanniranjan996@gmail.com' || cleanEmail.includes('admin') ? 'admin' : 'student');
-
-    const userProfile = {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      candidateId: user.candidate_id,
-      targetExam: user.target_exam,
-      authProvider: user.auth_provider || 'local',
-      role: userRole
-    };
-
-    return res.json({
-      success: true,
-      message: 'Logged in successfully!',
-      user: userProfile
-    });
+    return replyWithSession(req, res, user);
   } catch (err) {
-    console.error('[Auth API] Login error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to log in.', error: err.message });
+    next(err);
   }
 }
 
-/**
- * 3. Google Sign-In / Login with Gmail
- */
-export async function googleLogin(req, res) {
+export function googleConfig(req, res) {
+  res.json({ clientId: process.env.GOOGLE_CLIENT_ID || null });
+}
+
+export async function googleLogin(req, res, next) {
+  const audience = process.env.GOOGLE_CLIENT_ID;
+  if (!audience) return res.status(503).json({ success: false, message: 'Google sign-in is unavailable.' });
+
+  const { credential, candidateId, targetExam } = req.body;
+  if (typeof credential !== 'string' || credential.length > 8192) {
+    return res.status(400).json({ success: false, message: 'A Google ID token is required.' });
+  }
+
+  let claims;
   try {
-    const { name, email, candidateId, targetExam } = req.body;
+    claims = (await google.verifyIdToken({ idToken: credential, audience })).getPayload();
+  } catch {
+    return res.status(401).json({ success: false, message: 'Google could not verify this sign-in.' });
+  }
+  const email = normalizeEmail(claims?.email);
+  if (!email || claims.email_verified !== true || typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 255) {
+    return res.status(401).json({ success: false, message: 'A verified Google account is required.' });
+  }
 
-    if (!email || !isValidGmail(email)) {
-      return res.status(400).json({
-        success: false,
-        message: 'A valid Gmail address (@gmail.com) is required for Google Sign-In.'
-      });
+  try {
+    const authProvider = 'google:' + createHash('sha256').update(claims.sub).digest('base64url');
+    let user = await findUser(email);
+    if (user?.auth_provider === 'google') {
+      await db.query('UPDATE users SET auth_provider = ?, password_hash = NULL WHERE id = ? AND auth_provider = ?', [authProvider, user.id, 'google']);
+      user = await findUser(email);
+    }
+    if (user && user.auth_provider !== authProvider) {
+      return res.status(409).json({ success: false, message: 'This email is already associated with another sign-in method.' });
+    }
+    user ||= await createAccount({ email, name: claims.name?.trim() || email.split('@')[0], passwordHash: null, authProvider, candidateId, targetExam });
+    return replyWithSession(req, res, user);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateOwnProfile(req, res, next) {
+  const allowed = ['name', 'candidateId', 'targetExam', 'email', 'currentPassword'];
+  if (!req.body || Object.keys(req.body).some(key => !allowed.includes(key))) {
+    return res.status(400).json({ success: false, message: 'Only profile fields can be changed here.' });
+  }
+
+  try {
+    const [user] = await db.query('SELECT * FROM users WHERE id = ?', [req.user.id]);
+    if (!user) return res.status(401).json({ success: false, message: 'Please sign in again.' });
+    const values = [
+      ['name', user.name, 150], ['candidateId', user.candidate_id || '', 50], ['targetExam', user.target_exam || '', 100]
+    ].map(([key, current, max]) => {
+      const value = req.body[key] ?? current;
+      return typeof value === 'string' && value.trim().length <= max ? value.trim() : null;
+    });
+    const [name, candidateId, targetExam] = values;
+    if (!name || candidateId === null || targetExam === null) {
+      return res.status(400).json({ success: false, message: 'Enter a valid name, candidate ID, and target exam.' });
     }
 
-    const cleanEmail = email.trim().toLowerCase();
-    const rows = await db.query('SELECT * FROM users WHERE email = ?', [cleanEmail]);
-    let user = rows && rows[0];
-
-    if (user) {
-      const userRole = user.role || (cleanEmail === 'ketanniranjan996@gmail.com' || cleanEmail.includes('admin') ? 'admin' : 'student');
-      // User already exists, log in
-      return res.json({
-        success: true,
-        message: 'Logged in with Google successfully!',
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          candidateId: user.candidate_id,
-          targetExam: user.target_exam,
-          authProvider: user.auth_provider,
-          role: userRole
-        }
-      });
-    }
-
-    // New Google User
-    const id = `usr_g_${Date.now()}_${uuidv4().slice(0, 8)}`;
-    const finalCandidateId = candidateId && candidateId.trim()
-      ? candidateId.trim()
-      : `EDU-G-${Math.floor(100000 + Math.random() * 900000)}`;
-    const finalTargetExam = targetExam && targetExam.trim()
-      ? targetExam.trim()
-      : 'GATE CS / IT';
-    const finalName = name && name.trim() ? name.trim() : cleanEmail.split('@')[0];
-    const userRole = cleanEmail === 'ketanniranjan996@gmail.com' || cleanEmail.includes('admin') ? 'admin' : 'student';
-
-    await db.query(
-      'INSERT INTO users (id, name, email, password_hash, candidate_id, target_exam, auth_provider) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, finalName, cleanEmail, null, finalCandidateId, finalTargetExam, 'google']
-    );
-
-    return res.status(201).json({
-      success: true,
-      message: 'Google account created and signed in!',
-      user: {
-        id,
-        name: finalName,
-        email: cleanEmail,
-        candidateId: finalCandidateId,
-        targetExam: finalTargetExam,
-        authProvider: 'google',
-        role: userRole
+    const requestedEmail = req.body.email;
+    let email = user.email;
+    if (requestedEmail !== undefined && requestedEmail !== email) {
+      const address = normalizeEmail(requestedEmail);
+      if (!address || userProfile(user).authProvider !== 'local' || userProfile(user).role === 'admin') {
+        return res.status(400).json({ success: false, message: 'Only student password accounts can change to another Gmail address.' });
       }
-    });
+      if (!validPassword(req.body.currentPassword) || !verifyPassword(req.body.currentPassword, user.password_hash)) {
+        return res.status(403).json({ success: false, message: 'Enter your current password to change your email.' });
+      }
+      email = address;
+    }
+
+    await db.query('UPDATE users SET name = ?, candidate_id = ?, target_exam = ?, email = ? WHERE id = ?', [
+      name, candidateId, targetExam, email, user.id
+    ]);
+    const updated = { ...user, name, candidate_id: candidateId, target_exam: targetExam, email };
+    if (email !== user.email) {
+      revokePasswordReset(user.email);
+      revokeUserSessions(user.id);
+      return replyWithSession(req, res, updated);
+    }
+    return res.json({ success: true, user: userProfile(updated) });
   } catch (err) {
-    console.error('[Auth API] Google login error:', err);
-    return res.status(500).json({ success: false, message: 'Google sign-in failed.', error: err.message });
+    if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ success: false, message: 'That email is already in use.' });
+    next(err);
   }
 }
 
-/**
- * 4. Forgot Password - Request OTP to Registered Gmail
- */
-export async function forgotPassword(req, res) {
+export function getSession(req, res) {
+  res.set('Cache-Control', 'no-store').json({ success: true, user: req.user });
+}
+
+export function logout(req, res) {
+  endSession(req, res);
+  res.status(204).end();
+}
+
+export async function forgotPassword(req, res, next) {
+  const email = normalizeEmail(req.body.email);
+  if (!email) return res.status(400).json({ success: false, message: 'Enter a valid Gmail address.' });
+  if (!emailConfigured()) return res.status(503).json({ success: false, message: 'Password reset email is unavailable.' });
+
+  const now = Date.now();
+  for (const [key, reset] of resets) if (reset.expiresAt <= now) resets.delete(key);
+  for (const [key, expiresAt] of resetRequests) if (expiresAt <= now) resetRequests.delete(key);
+  if (resetRequests.has(email)) {
+    return res.status(429).json({ success: false, message: 'Wait a minute before requesting another code.' });
+  }
+  resetRequests.set(email, now + 60_000);
+  const reply = { success: true, message: 'If this address has a password account, a verification code will be sent.', expiresInMinutes: 10 };
+
   try {
-    const { email } = req.body;
-
-    if (!email || !isValidGmail(email)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please enter a valid registered Gmail address (@gmail.com).'
-      });
+    const user = await findUser(email);
+    if (user?.password_hash && !user.auth_provider?.startsWith('google')) {
+      const otp = generateOTP();
+      const reset = { id: user.id, otp, expiresAt: now + resetLifetime, remaining: 5 };
+      resets.set(email, reset);
+      try {
+        await sendOtpEmail({ toEmail: email, otp });
+      } catch {
+        if (resets.get(email) === reset) resets.delete(email);
+        console.error('[EduMind Mailer] Password reset email delivery failed.');
+      }
     }
-
-    const cleanEmail = email.trim().toLowerCase();
-    const rows = await db.query('SELECT * FROM users WHERE email = ?', [cleanEmail]);
-    const user = rows && rows[0];
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'No registered candidate account found with this Gmail address.'
-      });
-    }
-
-    // Generate 6-digit OTP valid for 10 minutes
-    const otp = generateOTP();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-
-    await db.query(
-      'UPDATE users SET otp_code = ?, otp_expires_at = ? WHERE email = ?',
-      [otp, expiresAt, cleanEmail]
-    );
-
-    // Send email
-    const mailResult = await sendOtpEmail({
-      toEmail: cleanEmail,
-      otp,
-      candidateName: user.name
-    });
-
-    return res.json({
-      success: true,
-      message: `A 6-digit verification code has been sent to ${cleanEmail}.`,
-      previewOtp: otp, // surfaced for immediate seamless testing
-      expiresInMinutes: 10,
-      mode: mailResult.mode
-    });
+    return res.json(reply);
   } catch (err) {
-    console.error('[Auth API] Forgot password error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to process forgot password request.', error: err.message });
+    next(err);
   }
 }
 
-/**
- * 5. Verify OTP
- */
-export async function verifyOtp(req, res) {
-  try {
-    const { email, otp } = req.body;
-
-    if (!email || !otp) {
-      return res.status(400).json({ success: false, message: 'Email and 6-digit OTP code are required.' });
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-    const rows = await db.query('SELECT * FROM users WHERE email = ?', [cleanEmail]);
-    const user = rows && rows[0];
-
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'Account not found.' });
-    }
-
-    if (!user.otp_code || user.otp_code !== otp.trim()) {
-      return res.status(400).json({ success: false, message: 'Incorrect OTP code. Please check and try again.' });
-    }
-
-    if (new Date() > new Date(user.otp_expires_at)) {
-      return res.status(400).json({ success: false, message: 'This OTP has expired. Please request a new verification code.' });
-    }
-
-    return res.json({
-      success: true,
-      message: 'OTP verified successfully. You may now reset your password.'
-    });
-  } catch (err) {
-    console.error('[Auth API] Verify OTP error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to verify OTP.', error: err.message });
-  }
+export function revokePasswordReset(email) {
+  resets.delete(email);
 }
 
-/**
- * 6. Reset Password with Verified OTP
- */
-export async function resetPassword(req, res) {
+function checkReset(email, otp) {
+  const reset = resets.get(email);
+  if (!reset || reset.expiresAt <= Date.now()) {
+    resets.delete(email);
+    return null;
+  }
+  if (reset.otp === otp) return reset;
+  reset.remaining -= 1;
+  if (reset.remaining <= 0) resets.delete(email);
+  return null;
+}
+
+export function verifyOtp(req, res) {
+  if (!checkReset(normalizeEmail(req.body.email), req.body.otp)) {
+    return res.status(400).json({ success: false, message: 'The verification code is invalid or expired.' });
+  }
+  res.json({ success: true, message: 'Verification code accepted.' });
+}
+
+export async function resetPassword(req, res, next) {
+  const email = normalizeEmail(req.body.email);
+  const { otp, newPassword } = req.body;
+  if (!validPassword(newPassword)) return res.status(400).json({ success: false, message: 'Enter a password of 6–256 characters.' });
+  const reset = checkReset(email, otp);
+  if (!reset) return res.status(400).json({ success: false, message: 'The verification code is invalid or expired.' });
+  resets.delete(email);
+
   try {
-    const { email, otp, newPassword } = req.body;
-
-    if (!email || !otp || !newPassword) {
-      return res.status(400).json({
-        success: false,
-        message: 'Email, OTP, and new password are required.'
-      });
-    }
-
-    if (newPassword.length < 6) {
-      return res.status(400).json({
-        success: false,
-        message: 'New password must be at least 6 characters long.'
-      });
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-    const rows = await db.query('SELECT * FROM users WHERE email = ?', [cleanEmail]);
-    const user = rows && rows[0];
-
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'Account not found.' });
-    }
-
-    if (!user.otp_code || user.otp_code !== otp.trim()) {
-      return res.status(400).json({ success: false, message: 'Invalid OTP code.' });
-    }
-
-    if (new Date() > new Date(user.otp_expires_at)) {
-      return res.status(400).json({ success: false, message: 'OTP has expired. Please request a new one.' });
-    }
-
-    const passwordHash = hashPassword(newPassword);
-
-    await db.query(
-      'UPDATE users SET password_hash = ?, otp_code = NULL, otp_expires_at = NULL WHERE email = ?',
-      [passwordHash, cleanEmail]
-    );
-
-    return res.json({
-      success: true,
-      message: 'Password reset successfully! You can now log in with your new password.'
-    });
+    const result = await db.query('UPDATE users SET password_hash = ?, otp_code = NULL, otp_expires_at = NULL WHERE id = ?', [hashPassword(newPassword), reset.id]);
+    if (!result?.affectedRows) return res.status(400).json({ success: false, message: 'Request a new verification code.' });
+    revokeUserSessions(reset.id);
+    return res.json({ success: true, message: 'Password reset successfully. You can now sign in.' });
   } catch (err) {
-    console.error('[Auth API] Reset password error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to reset password.', error: err.message });
+    next(err);
   }
 }

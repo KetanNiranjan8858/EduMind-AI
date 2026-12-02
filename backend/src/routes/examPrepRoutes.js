@@ -1,3 +1,4 @@
+import { getExamDashboard } from '../controllers/examDashboardController.js';
 import express from 'express';
 import {
   getExamPrepQuestions,
@@ -7,13 +8,25 @@ import {
   deleteExamPrepTest
 } from '../controllers/examPrepController.js';
 
-const router = express.Router();
+import { getQuestionImage, getLibraryResources, getLibraryFile } from '../controllers/examPrepMediaController.js';
+import { listPracticeActivity, savePracticeActivity } from '../controllers/practiceActivityController.js';
+import { createQuestionReport } from '../controllers/questionReportController.js';
+import { requireUser } from '../utils/session.js';
 
+const router = express.Router();
+router.get('/dashboards/:examId', getExamDashboard);
+
+router.get('/images/:file', getQuestionImage);
+router.get('/library', getLibraryResources);
+router.get('/library/:id/file', getLibraryFile);
 router.get('/questions', getExamPrepQuestions);
+router.post('/questions/:id/reports', createQuestionReport);
 router.get('/subjects', getExamPrepSubjects);
-router.post('/generate', generateExamPrepTest);
-router.post('/tests/generate', generateExamPrepTest);
+router.get('/practice-activity', requireUser, listPracticeActivity);
+router.post('/practice-activity', requireUser, savePracticeActivity);
+router.post('/generate', requireUser, generateExamPrepTest);
+router.post('/tests/generate', requireUser, generateExamPrepTest);
 router.get('/tests', getExamPrepTests);
-router.delete('/tests/:id', deleteExamPrepTest);
+router.delete('/tests/:id', requireUser, deleteExamPrepTest);
 
 export default router;

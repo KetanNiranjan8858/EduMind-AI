@@ -77,13 +77,16 @@ Edit `backend/.env` with your settings:
 PORT=5000
 GEMINI_API_KEY=your_gemini_api_key_here
 
-# MySQL Configuration (Optional: automatically uses resilient local store if MySQL is not running)
+# Database mode: auto, mysql, or json
+DB_MODE=auto
 DB_HOST=localhost
 DB_USER=root
 DB_PASSWORD=
 DB_NAME=edumind_db
 DB_PORT=3306
 ```
+
+The backend selects one storage mode at startup. `auto` uses MySQL when it can connect and otherwise opens the local JSON files. Use `mysql` to require MySQL or `json` to keep using local data across restarts. A MySQL schema error stops startup, and a failed query returns an error in the active store. The app applies `backend/schema.sql` and adds missing question columns on startup. Existing JSON and MySQL records remain in their respective stores.
 
 ### 3. Start Development Servers
 From the root workspace:
@@ -97,3 +100,23 @@ npm run frontend   # Runs on http://localhost:3000
 ```
 
 Open `http://localhost:3000` in your browser. You can immediately click **"Try Demo CBT Exam"** in the top navigation bar to test the full CBT engine and analytics!
+
+## Account setup
+
+- Sign in to use personal workspaces, sources, AI chat, and saved exam history. Guests can browse the question bank and published practice tests.
+- Admin access is granted to specific account IDs. Use the setup steps below to authorize your account.
+- Set `GOOGLE_CLIENT_ID` to a Google OAuth web client ID and allow the frontend's origin in Google Cloud. Existing password accounts keep using password sign-in.
+- To send password reset codes, configure `EMAIL_USER` and `EMAIL_PASS` with a Gmail address and its app password.
+- Serve the frontend and API on the same origin. Vite's development proxy handles this locally. In production, use HTTPS, set `NODE_ENV=production`, and preserve the original Host header at the reverse proxy. Sessions expire after 12 hours and are cleared on backend restart.
+
+
+## Exam Prep Admin and Study Library
+
+1. Register or sign in to the account you want to use as an administrator. Open **Exam Prep → My account** and copy **Account ID**.
+2. In `backend/.env`, set `ADMIN_USER_IDS` to that value. Preserve any existing IDs and separate multiple IDs with commas.
+3. Restart the backend and open [Exam Prep Admin](http://localhost:3000/admin) with that account. The **Admin** button also appears in Exam Prep for authorized accounts.
+4. In **Question Bank**, use **Type question**, **Import JSON**, or **From image**. To transcribe a photo, choose an image or use the device camera, then select **Extract text with Gemini**. Review the extracted draft and answer before saving. The **Keep this image on the saved question** checkbox attaches the original diagram or photo to the question and future tests. Extraction requires a configured `GEMINI_API_KEY`.
+5. In **Students**, select a student to edit their name, candidate ID, target exam, or password-account email. Google-linked email addresses are managed by Google.
+6. In **Admin → Library**, use **Add resource** to publish typed notes, a notes PDF, or a PYQ book PDF. Use **Edit** to update resource details or replace an attachment. Students can read notes and download PDFs from the [Study Library](http://localhost:3000/examprep/library).
+
+The import dialog includes a sample JSON array. MCQ uses an answer such as `"B"`, MSQ uses comma-separated choices such as `"A,C"`, and NAT uses a numerical answer string such as `"12.5"`. Include `questionType` explicitly for mixed-format imports.

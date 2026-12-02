@@ -1,6 +1,5 @@
 import express from 'express';
-import cors from 'cors';
-import dotenv from 'dotenv';
+import 'dotenv/config';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -13,8 +12,8 @@ import historyRoutes from './routes/historyRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import examPrepRoutes from './routes/examPrepRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import { readSession, requireAdmin, requireUser, sameOriginWrites } from './utils/session.js';
 
-dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,41 +28,50 @@ if (!fs.existsSync(uploadDir)) {
 }
 
 // Middleware
-app.use(cors({
-  origin: '*',
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
-}));
+app.use(sameOriginWrites);
+app.use(readSession);
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
-// Static route to serve uploaded files safely
-app.use('/uploads', express.static(uploadDir));
-
 // API Routes
 app.use('/api/auth', authRoutes);
-app.use('/api/workspaces', workspaceRoutes);
-app.use('/api/files', fileRoutes);
-app.use('/api/ai', aiRoutes);
-app.use('/api/history', historyRoutes);
+app.use('/api/workspaces', requireUser, workspaceRoutes);
+app.use('/api/files', requireUser, fileRoutes);
+app.use('/api/ai', requireUser, aiRoutes);
+app.use('/api/history', requireUser, historyRoutes);
 app.use('/api/examprep', examPrepRoutes);
-app.use('/api/admin', adminRoutes);
+app.use('/api/admin', requireUser, requireAdmin, adminRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'healthy',
     service: 'EduMind AI API',
+    storage: db.getStorageMode(),
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'your_gemini_api_key_here'),
     timestamp: new Date().toISOString()
   });
 });
 
+app.use('/api', (_req, res) => res.status(404).json({ success: false, message: 'API route not found.' }));
+
 // Global error handler
 app.use((err, req, res, next) => {
-  console.error('[EduMind Express Error]', err);
+  if (res.headersSent) return next(err);
+  if (err.type === 'entity.parse.failed' || err instanceof URIError) {
+    return res.status(400).json({ success: false, message: 'Invalid request format.' });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ success: false, message: 'Request exceeds the size limit.' });
+  }
+  console.error('[EduMind Express Error]', err.message);
   res.status(500).json({
     success: false,
-    message: err.message || 'Internal Server Error'
+    message: 'Internal Server Error'
   });
 });
 
@@ -80,4 +88,7 @@ async function startServer() {
   });
 }
 
-startServer();
+startServer().catch(err => {
+  console.error('[EduMind Startup] Could not initialize the database:', err.message);
+  process.exitCode = 1;
+});

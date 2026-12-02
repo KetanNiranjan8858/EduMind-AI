@@ -18,6 +18,7 @@ import { sendChatMessage, fetchChatHistory, clearChatHistory } from '../utils/ap
 import FormattedChatMessage from './FormattedChatMessage';
 
 export default function ChatHub({
+  onRequireLogin,
   selectedSources = [],
   allSources = [],
   workspaceId = 'ws_default',
@@ -60,13 +61,9 @@ export default function ChatHub({
   const defaultWelcome = {
     id: 'welcome',
     sender: 'ai',
-    text: `### Welcome to ${workspaceName} 🎓
+    text: `### Welcome to ${workspaceName}
 
-This central workspace allows you to converse with Google Gemini 2.5 Flash grounded strictly in your study materials.
-
-- **Select sources** from the left panel to constrain AI answers.
-- Ask for formula derivations, concept summaries, or practice explanations.
-- Choose a difficulty and click **Generate Assessment** to create exams.`
+Add study materials in **Sources**, then ask for a summary, explanation, or formula. Use **Assessments** to turn selected sources into a practice test.`
   };
 
   const [messages, setMessages] = useState([defaultWelcome]);
@@ -77,10 +74,11 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
 
   // Load chat history when workspace or user changes
   useEffect(() => {
+    if (!userId) return;
     async function loadHistory() {
       try {
         setLoadingHistory(true);
-        const res = await fetchChatHistory(workspaceId, userId);
+        const res = await fetchChatHistory(workspaceId);
         if (res.messages && res.messages.length > 0) {
           setMessages(res.messages);
         } else {
@@ -100,6 +98,7 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
   }, [messages, loading]);
 
   async function handleSend(queryToSend) {
+    if (onRequireLogin && !onRequireLogin()) return;
     const text = (queryToSend || inputQuery).trim();
     if (!text || loading) return;
 
@@ -119,8 +118,7 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
         sourceIds,
         messages: messages.map((m) => ({ sender: m.sender, text: m.text })),
         userQuery: text,
-        workspaceId,
-        userId
+        workspaceId
       });
 
       const aiMsg = {
@@ -151,9 +149,10 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
   }
 
   async function handleClearHistory() {
+    if (onRequireLogin && !onRequireLogin()) return;
     if (!window.confirm('Clear all conversation history in this workspace?')) return;
     try {
-      await clearChatHistory(workspaceId, userId);
+      await clearChatHistory(workspaceId);
       setMessages([
         {
           id: `cleared-${Date.now()}`,
@@ -167,29 +166,24 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
   }
 
   const promptSuggestions = [
-    'Summarize key principles from the selected notes',
-    'List all critical formulas and their definitions',
-    'What are the common tricky exam questions on this?',
-    'Explain the core mechanism step-by-step'
+    ['Summarize notes', 'Summarize key principles from the selected notes'],
+    ['List formulas', 'List all critical formulas and their definitions'],
+    ['Practice questions', 'What are the common tricky exam questions on this?']
   ];
 
   return (
     <div className={`h-full flex flex-col bg-white overflow-hidden ${isResizing ? 'transition-none select-none' : ''}`}>
       {/* Top Header */}
-      <div className={`border-b border-[#E6DFD3] bg-white flex items-center justify-between ${
+      <div className={`studio-section-heading border-b border-[#E2DAF2] flex items-center justify-between gap-2 ${
         isCompact ? 'px-3 py-2.5' : 'px-5 py-3'
       }`}>
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-[#FAF7F2] text-[#173F3D] border border-[#E6DFD3] flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-[#F7F3FF] text-[#5143A4] border border-[#E2DAF2] flex items-center justify-center shrink-0">
             <Bot className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              {!isCompact && (
-                <h2 className="text-sm font-bold text-[#1C1917] whitespace-nowrap">
-                  Central Study Workspace
-                </h2>
-              )}
+              <h2 className="text-sm font-bold text-[#251E41] whitespace-nowrap">Tutor chat</h2>
               {isEditingName ? (
                 <div className="flex items-center gap-1">
                   <input
@@ -197,13 +191,13 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
                     value={editedName}
                     onChange={(e) => setEditedName(e.target.value)}
                     onKeyDown={handleNameKeyDown}
-                    className="px-2 py-0.5 text-xs bg-[#FAF7F2] text-[#1C1917] rounded-md border border-[#173F3D] focus:outline-none"
+                    className="px-2 py-0.5 text-xs bg-[#F7F3FF] text-[#251E41] rounded-md border border-[#5143A4] focus:outline-none"
                     autoFocus
                   />
                   <button
                     type="button"
                     onClick={handleSaveWorkspaceName}
-                    className="p-1 bg-[#173F3D] hover:bg-[#102B2A] text-white rounded text-xs"
+                    className="p-1 bg-[#5143A4] hover:bg-[#3D2E86] text-white rounded text-xs"
                     title="Save name"
                   >
                     <Check className="w-3 h-3" />
@@ -214,22 +208,24 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
                       setIsEditingName(false);
                       setEditedName(workspaceName);
                     }}
-                    className="p-1 bg-white hover:bg-[#FAF7F2] text-[#78716C] rounded text-xs"
+                    className="p-1 bg-white hover:bg-[#F7F3FF] text-[#675F7C] rounded text-xs"
                     title="Cancel"
                   >
                     <X className="w-3 h-3" />
                   </button>
                 </div>
-              ) : (
+              ) : onUpdateWorkspaceName ? (
                 <button
                   type="button"
                   onClick={() => setIsEditingName(true)}
-                  className="group px-2.5 py-0.5 text-[11px] font-semibold bg-[#E8DFCF] hover:bg-[#DCD2C0] text-[#173F3D] rounded-md border border-[#DCD2C0] flex items-center gap-1.5 transition-colors cursor-pointer max-w-[160px] sm:max-w-xs truncate"
+                  className="group px-2.5 py-0.5 text-[11px] font-semibold bg-[#E7DFF8] hover:bg-[#D0C6E9] text-[#5143A4] rounded-md border border-[#D0C6E9] flex items-center gap-1.5 transition-colors cursor-pointer max-w-[160px] sm:max-w-xs truncate"
                   title="Click to edit workspace name"
                 >
                   <span className="truncate">{workspaceName}</span>
-                  <Edit2 className="w-2.5 h-2.5 text-[#173F3D]/70 group-hover:text-[#173F3D] transition-colors shrink-0" />
+                  <Edit2 className="w-2.5 h-2.5 text-[#5143A4]/70 group-hover:text-[#5143A4] transition-colors shrink-0" />
                 </button>
+              ) : (
+                <span className="truncate text-xs font-semibold text-[#5143A4]">{workspaceName}</span>
               )}
             </div>
           </div>
@@ -238,19 +234,19 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
         <div className="flex items-center gap-2 shrink-0">
           {/* Live Drag & Layout HUD Indicator */}
           {isResizing ? (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#173F3D]/10 border border-[#173F3D]/30 text-[10px] font-mono text-[#173F3D] shadow-2xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#173F3D] animate-pulse" />
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#5143A4]/10 border border-[#5143A4]/30 text-[10px] font-mono text-[#5143A4] shadow-2xs">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#5143A4] animate-pulse" />
               <span>{Math.round(contentWidth)}px • {isCompact ? 'Compact' : isSpacious ? 'Spacious' : 'Standard'}</span>
             </div>
           ) : selectedSources.length > 0 ? (
-            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF7F2] text-[#173F3D] border border-[#E6DFD3]">
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F7F3FF] text-[#5143A4] border border-[#E2DAF2]">
               {selectedSources.length} source{selectedSources.length > 1 ? 's' : ''} grounded
             </span>
           ) : null}
 
           <button
             onClick={handleClearHistory}
-            className="p-1.5 text-[#78716C] hover:text-rose-500 hover:bg-[#FAF7F2] rounded-lg transition-colors text-xs flex items-center gap-1 cursor-pointer"
+            className="p-1.5 text-[#675F7C] hover:text-rose-500 hover:bg-[#F7F3FF] rounded-lg transition-colors text-xs flex items-center gap-1 cursor-pointer"
             title="Clear Chat History"
           >
             <Trash2 className="w-4 h-4" />
@@ -263,8 +259,8 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
         isCompact ? 'p-3.5 space-y-3.5' : isSpacious ? 'p-8 space-y-6' : 'p-6 space-y-5'
       }`}>
         {loadingHistory ? (
-          <div className="flex items-center justify-center h-48 text-[#78716C] text-xs gap-2">
-            <Loader2 className="w-4 h-4 animate-spin text-[#173F3D]" />
+          <div className="flex items-center justify-center h-48 text-[#675F7C] text-xs gap-2">
+            <Loader2 className="w-4 h-4 animate-spin text-[#5143A4]" />
             <span>Loading workspace chat...</span>
           </div>
         ) : (
@@ -280,8 +276,8 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
                   isCompact ? 'w-6 h-6 text-[10px]' : 'w-7 h-7 text-xs'
                 } ${
                   msg.sender === 'user'
-                    ? 'bg-[#173F3D] text-white'
-                    : 'bg-[#FAF7F2] text-[#173F3D] border border-[#E6DFD3]'
+                    ? 'bg-[#5143A4] text-white'
+                    : 'bg-[#F7F3FF] text-[#5143A4] border border-[#E2DAF2]'
                 }`}
               >
                 {msg.sender === 'user' ? <User className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
@@ -290,10 +286,10 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
               <div
                 className={`text-xs sm:text-sm leading-relaxed ${
                   msg.sender === 'user'
-                    ? `bg-[#173F3D] text-white px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl shadow-sm ${
+                    ? `bg-[#5143A4] text-white px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl shadow-sm ${
                         isCompact ? 'max-w-[85%]' : isSpacious ? 'max-w-2xl' : 'max-w-xl'
                       }`
-                    : 'text-[#1C1917] flex-1 pt-0.5 min-w-0'
+                    : 'text-[#251E41] flex-1 pt-0.5 min-w-0'
                 }`}
               >
                 {msg.sender === 'user' ? (
@@ -310,11 +306,11 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
           <div className={`flex gap-3.5 w-full mx-auto ${
             isCompact ? 'max-w-full' : isSpacious ? 'max-w-5xl' : 'max-w-3xl'
           }`}>
-            <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 bg-[#FAF7F2] text-[#173F3D] border border-[#E6DFD3] mt-0.5">
+            <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 bg-[#F7F3FF] text-[#5143A4] border border-[#E2DAF2] mt-0.5">
               <Bot className="w-3.5 h-3.5 animate-spin" />
             </div>
-            <div className="py-1 text-xs text-[#78716C] flex items-center gap-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#173F3D] animate-pulse" />
+            <div className="py-1 text-xs text-[#675F7C] flex items-center gap-2">
+              <Sparkles className="w-3.5 h-3.5 text-[#5143A4] animate-pulse" />
               <span>Analyzing selected materials and generating response...</span>
             </div>
           </div>
@@ -324,41 +320,42 @@ This central workspace allows you to converse with Google Gemini 2.5 Flash groun
       </div>
 
       {/* Quick Prompts matching screenshot */}
-      <div className="px-5 py-2.5 border-t border-[#E6DFD3] bg-[#FAF7F2]/40 flex items-center gap-2 overflow-x-auto scrollbar-none">
-        <span className="text-[11px] text-[#78716C] shrink-0 font-semibold">Quick Prompts:</span>
-        {promptSuggestions.map((prompt, i) => (
+      <div className="px-5 py-2.5 border-t border-[#E2DAF2] bg-[#F7F3FF]/40 flex items-center gap-2 overflow-x-auto scrollbar-none">
+        <span className="text-[11px] text-[#675F7C] shrink-0 font-semibold">Quick Prompts:</span>
+        {promptSuggestions.map(([label, prompt]) => (
           <button
-            key={i}
+            key={label}
             onClick={() => handleSend(prompt)}
-            className="text-[#1C1917] hover:text-[#173F3D] bg-[#E8DFCF] hover:bg-[#DCD2C0] border border-[#DCD2C0] rounded-full shrink-0 transition-colors cursor-pointer text-[11px] px-3.5 py-1 font-medium shadow-2xs"
+            className="text-[#251E41] hover:text-[#5143A4] bg-[#E7DFF8] hover:bg-[#D0C6E9] border border-[#D0C6E9] rounded-full shrink-0 transition-colors cursor-pointer text-[11px] px-3.5 py-1 font-medium shadow-2xs"
           >
-            {prompt}
+            {label}
           </button>
         ))}
       </div>
 
       {/* Input Area (Clean Floating Bar on White) */}
-      <div className={`bg-white border-t border-[#E6DFD3] ${isCompact ? 'p-2.5' : 'p-3.5'}`}>
-        <div className={`relative flex items-center mx-auto w-full transition-all bg-[#FAF7F2] border border-[#E6DFD3] rounded-2xl shadow-xs ${
+      <div className={`bg-white border-t border-[#E2DAF2] ${isCompact ? 'p-2.5' : 'p-3.5'}`}>
+        <div className={`relative flex items-center mx-auto w-full transition-all bg-[#F7F3FF] border border-[#E2DAF2] rounded-2xl shadow-xs ${
           isCompact ? 'max-w-full' : isSpacious ? 'max-w-5xl' : 'max-w-4xl'
         }`}>
           <textarea
+            aria-label="Ask the study assistant"
             value={inputQuery}
             onChange={(e) => setInputQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={
               selectedSources.length > 0
                 ? `Ask anything about ${selectedSources.length} source(s) in ${workspaceName}...`
-                : `Ask a question or select files from the left panel...`
+                : 'Ask a question or select study sources…'
             }
             rows={1}
-            className="w-full pl-4 pr-12 py-3 bg-transparent text-[#1C1917] placeholder-[#78716C] focus:outline-none text-xs sm:text-sm font-sans resize-none"
+            className="w-full pl-4 pr-12 py-3 bg-transparent text-[#251E41] placeholder-[#675F7C] focus:outline-none text-xs sm:text-sm font-sans resize-none"
           />
           <button
             type="button"
             onClick={() => handleSend()}
             disabled={loading || !inputQuery.trim()}
-            className="absolute right-2.5 p-2 bg-[#173F3D] hover:bg-[#102B2A] text-white disabled:opacity-40 rounded-xl transition-all cursor-pointer shadow-2xs"
+            className="absolute right-2.5 p-2 bg-[#5143A4] hover:bg-[#3D2E86] text-white disabled:opacity-40 rounded-xl transition-all cursor-pointer shadow-2xs"
             title="Send query"
           >
             <Send className="w-4 h-4" />

@@ -2,19 +2,14 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Users,
   Search,
-  Award,
   Target,
-  Clock,
   Eye,
-  Trash2,
-  Edit,
   Loader2,
-  Calendar,
   ShieldCheck,
-  CheckCircle2,
   BarChart2
 } from 'lucide-react';
-import { fetchAdminStudents, deleteAdminStudent } from '../../utils/api';
+import { fetchAdminStudents } from '../../utils/api';
+import { examTracks, profileExamTrack } from '../../data/examTracks';
 import StudentDetailModal from './StudentDetailModal';
 
 export default function AdminStudentManager() {
@@ -26,6 +21,7 @@ export default function AdminStudentManager() {
     systemAvgAccuracy: 0,
     totalQuestionsInBank: 0
   });
+  const [examFilter, setExamFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -48,27 +44,13 @@ export default function AdminStudentManager() {
   }
 
   const filteredStudents = useMemo(() => {
-    if (!searchQuery.trim()) return students;
     const q = searchQuery.trim().toLowerCase();
-    return students.filter(
-      (s) =>
-        s.name?.toLowerCase().includes(q) ||
-        s.email?.toLowerCase().includes(q) ||
-        s.candidateId?.toLowerCase().includes(q) ||
-        s.targetExam?.toLowerCase().includes(q)
-    );
-  }, [students, searchQuery]);
-
-  async function handleDeleteStudent(id, name, e) {
-    if (e) e.stopPropagation();
-    if (!window.confirm(`Delete candidate "${name}" and all their test history permanently?`)) return;
-    try {
-      await deleteAdminStudent(id);
-      setStudents((prev) => prev.filter((s) => s.id !== id));
-    } catch (err) {
-      alert('Failed to delete student: ' + err.message);
-    }
-  }
+    return students.filter(student => {
+      if (examFilter !== 'all' && (profileExamTrack(student.targetExam)?.id || 'other') !== examFilter) return false;
+      return !q || [student.name, student.email, student.candidateId, student.targetExam]
+        .some(value => value?.toLowerCase().includes(q));
+    });
+  }, [students, searchQuery, examFilter]);
 
   function handleOpenStudent(id) {
     setSelectedStudentId(id);
@@ -156,6 +138,15 @@ export default function AdminStudentManager() {
           )}
         </div>
 
+        <label className="flex items-center gap-2 text-xs font-semibold">
+          Filter by exam
+          <select className="min-h-9 rounded-lg border border-sand-300 bg-white px-2.5 text-sm" value={examFilter}
+            onChange={event => setExamFilter(event.target.value)}>
+            <option value="all">All exams</option>
+            {examTracks.map(exam => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
+            <option value="other">Other exams</option>
+          </select>
+        </label>
         <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
           <span>{filteredStudents.length} Students Listed</span>
         </div>
@@ -170,7 +161,7 @@ export default function AdminStudentManager() {
           </div>
         ) : filteredStudents.length === 0 ? (
           <div className="py-16 text-center text-slate-500 text-xs">
-            No students found matching "{searchQuery}".
+            No students match these filters.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -254,15 +245,7 @@ export default function AdminStudentManager() {
                           className="px-2.5 py-1 bg-brand-500/10 hover:bg-brand-500/20 text-brand-300 border border-brand-500/30 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>Drilldown</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => handleDeleteStudent(student.id, student.name, e)}
-                          className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
-                          title="Delete Student"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>View profile</span>
                         </button>
                       </div>
                     </td>
@@ -279,8 +262,6 @@ export default function AdminStudentManager() {
         isOpen={isDetailOpen}
         onClose={() => setIsDetailOpen(false)}
         studentId={selectedStudentId}
-        onStudentUpdated={loadStudents}
-        onStudentDeleted={loadStudents}
       />
     </div>
   );

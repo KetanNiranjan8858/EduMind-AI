@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   User,
@@ -24,10 +24,29 @@ import {
   authSignup,
   authLogin,
   authGoogleLogin,
+  authGoogleConfig,
   authForgotPassword,
-  authVerifyOtp,
   authResetPassword
 } from '../utils/api';
+
+let googleScript;
+
+function loadGoogleIdentity() {
+  if (window.google?.accounts?.id) return Promise.resolve();
+  googleScript ||= new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.onload = resolve;
+    script.onerror = () => {
+      script.remove();
+      googleScript = null;
+      reject(new Error('Could not load Google Identity Services.'));
+    };
+    document.head.appendChild(script);
+  });
+  return googleScript;
+}
 
 export default function LoginModal({
   isOpen,
@@ -67,7 +86,8 @@ export default function LoginModal({
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
-  const [previewOtp, setPreviewOtp] = useState('');
+  const googleButton = useRef(null);
+  const googleCallback = useRef(null);
   const [resendCooldown, setResendCooldown] = useState(0);
 
   // Reset errors when switching tabs or views
@@ -86,17 +106,45 @@ export default function LoginModal({
     return () => clearInterval(timer);
   }, [resendCooldown]);
 
+  googleCallback.current = handleGoogleAuth;
+
+  useEffect(() => {
+    if (!isOpen || isForgotPassword || currentUser) return;
+    let active = true;
+    authGoogleConfig().then(async clientId => {
+      if (!clientId || !active) return;
+      await loadGoogleIdentity();
+      if (!active || !googleButton.current) return;
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: response => {
+          if (active) googleCallback.current(response.credential);
+        }
+      });
+      googleButton.current.replaceChildren();
+      window.google.accounts.id.renderButton(googleButton.current, {
+        theme: 'outline',
+        size: 'large',
+        text: authTab === 'signup' ? 'signup_with' : 'continue_with'
+      });
+    }).catch(() => {
+      if (active) setErrorMessage('Google sign-in could not load. You can sign in with a password.');
+    });
+    return () => { active = false; };
+  }, [isOpen, isForgotPassword, currentUser, authTab]);
+
   if (!isOpen) return null;
 
-  function validateGmail(val) {
+  function validateEmail(val, allowLocalAdmin = false) {
     const trimmed = (val || '').trim();
     if (!trimmed) {
-      setEmailError('Gmail address is required.');
+      setEmailError(allowLocalAdmin ? 'Email address is required.' : 'Gmail address is required.');
       return false;
     }
     const isGmail = /^[a-zA-Z0-9._%+-]+@(gmail|googlemail)\.com$/i.test(trimmed);
-    if (!isGmail) {
-      setEmailError('Only valid Gmail addresses (@gmail.com) are allowed.');
+    const isLocalAdmin = allowLocalAdmin && /^[a-z0-9][a-z0-9._-]*@edumind\.test$/i.test(trimmed);
+    if (!isGmail && !isLocalAdmin) {
+      setEmailError(allowLocalAdmin ? 'Enter your Gmail or local admin email address.' : 'Enter a valid Gmail address.');
       return false;
     }
     setEmailError('');
@@ -106,7 +154,7 @@ export default function LoginModal({
   function handleEmailChange(e) {
     const val = e.target.value;
     setEmail(val);
-    if (val.trim()) validateGmail(val);
+    if (val.trim()) validateEmail(val, authTab === 'signin');
     else setEmailError('');
   }
 
@@ -116,7 +164,7 @@ export default function LoginModal({
     setErrorMessage('');
     setSuccessMessage('');
 
-    if (!validateGmail(email)) return;
+    if (!validateEmail(email, true)) return;
     if (!password) {
       setErrorMessage('Password is required.');
       return;
@@ -146,7 +194,7 @@ export default function LoginModal({
       setErrorMessage('Full name is required.');
       return;
     }
-    if (!validateGmail(email)) return;
+    if (!validateEmail(email)) return;
     if (password.length < 6) {
       setErrorMessage('Password must be at least 6 characters.');
       return;
@@ -176,38 +224,13 @@ export default function LoginModal({
     }
   }
 
-  // Handle Google Login / Sign Up
-  async function handleGoogleAuth() {
+  async function handleGoogleAuth(credential) {
     setErrorMessage('');
-    setSuccessMessage('');
-
-    let googleEmail = email.trim();
-    if (!googleEmail || !validateGmail(googleEmail)) {
-      const prompted = window.prompt(
-        'Enter your Gmail address to sign in with Google:',
-        email.trim() || 'candidate@gmail.com'
-      );
-      if (!prompted) return;
-      if (!validateGmail(prompted)) {
-        alert('Please enter a valid @gmail.com address.');
-        return;
-      }
-      googleEmail = prompted.trim();
-      setEmail(googleEmail);
-    }
-
+    setLoading(true);
     try {
-      setLoading(true);
-      const res = await authGoogleLogin({
-        email: googleEmail,
-        name: name.trim() || googleEmail.split('@')[0],
-        candidateId: candidateId.trim(),
-        targetExam
-      });
-      if (res.user) {
-        onLogin(res.user);
-        onClose();
-      }
+      const res = await authGoogleLogin({ credential, candidateId: candidateId.trim(), targetExam });
+      onLogin(res.user);
+      onClose();
     } catch (err) {
       setErrorMessage(err.message || 'Google authentication failed.');
     } finally {
@@ -222,7 +245,7 @@ export default function LoginModal({
     setSuccessMessage('');
 
     const targetEmail = (forgotEmail || email).trim();
-    if (!targetEmail || !validateGmail(targetEmail)) {
+    if (!targetEmail || !validateEmail(targetEmail)) {
       setErrorMessage('Please enter a valid registered Gmail address.');
       return;
     }
@@ -231,9 +254,6 @@ export default function LoginModal({
       setLoading(true);
       const res = await authForgotPassword({ email: targetEmail });
       setSuccessMessage(res.message);
-      if (res.previewOtp) {
-        setPreviewOtp(res.previewOtp);
-      }
       setForgotEmail(targetEmail);
       setForgotStep(2);
       setResendCooldown(60);
@@ -287,7 +307,6 @@ export default function LoginModal({
     setOtp('');
     setNewPassword('');
     setConfirmNewPassword('');
-    setPreviewOtp('');
     setErrorMessage('');
     setSuccessMessage('');
   }
@@ -342,10 +361,10 @@ export default function LoginModal({
             <div className="p-4 rounded-xl bg-dark-950 border border-slate-800 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Candidate Name:</span>
-                <strong className="text-white font-medium">{currentUser.name}</strong>
+                <strong className="text-slate-100 font-medium">{currentUser.name}</strong>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Verified Gmail:</span>
+                <span className="text-slate-400">Account email:</span>
                 <span className="text-slate-200 font-mono flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                   {currentUser.email}
@@ -354,6 +373,10 @@ export default function LoginModal({
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Roll / Candidate ID:</span>
                 <span className="text-brand-300 font-mono font-bold">{currentUser.candidateId}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="shrink-0 text-slate-300">Account ID</span>
+                <code className="ml-3 select-all break-all text-right font-mono text-teal-900">{currentUser.id}</code>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Target Track:</span>
@@ -378,9 +401,13 @@ export default function LoginModal({
             <div className="flex items-center justify-between pt-2">
               <button
                 type="button"
-                onClick={() => {
-                  onLogout();
-                  onClose();
+                onClick={async () => {
+                  try {
+                    await onLogout();
+                    onClose();
+                  } catch (err) {
+                    setErrorMessage(err.message);
+                  }
                 }}
                 className="px-4 py-2 text-xs font-semibold text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 rounded-xl flex items-center gap-1.5 transition-colors"
               >
@@ -473,26 +500,9 @@ export default function LoginModal({
               <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
                 <div className="p-3 bg-dark-950 border border-slate-800 rounded-xl space-y-1">
                   <div className="flex items-center justify-between text-xs text-slate-300">
-                    <span>Code sent to:</span>
+                    <span>Check your inbox:</span>
                     <strong className="text-white font-mono">{forgotEmail}</strong>
                   </div>
-                  {previewOtp && (
-                    <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
-                      <span className="text-amber-400 flex items-center gap-1">
-                        <span>🔑 Quick OTP:</span>
-                        <code className="font-mono font-bold text-white bg-dark-850 px-1.5 py-0.5 rounded border border-amber-400/40">
-                          {previewOtp}
-                        </code>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setOtp(previewOtp)}
-                        className="text-[11px] text-brand-300 hover:underline"
-                      >
-                        Auto-fill
-                      </button>
-                    </div>
-                  )}
                 </div>
 
                 {/* OTP Input */}
@@ -677,8 +687,7 @@ export default function LoginModal({
                   {/* Gmail Field */}
                   <div>
                     <label className="block text-xs font-medium text-slate-300 mb-1.5 flex items-center justify-between">
-                      <span>Gmail Address <span className="text-rose-400">*</span></span>
-                      <span className="text-[10px] text-brand-300 font-mono">@gmail.com</span>
+                      <span>Email address <span className="text-rose-400">*</span></span>
                     </label>
                     <div className="relative">
                       <Mail className={`w-4 h-4 absolute left-3.5 top-3 transition-colors ${emailError ? 'text-rose-400' : 'text-slate-500'}`} />
@@ -686,7 +695,7 @@ export default function LoginModal({
                         type="email"
                         value={email}
                         onChange={handleEmailChange}
-                        placeholder="e.g. ketan@gmail.com"
+                        placeholder="Enter your email address"
                         required
                         className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-dark-950 border text-slate-100 placeholder:text-slate-600 focus:outline-none text-xs transition-colors ${
                           emailError ? 'border-rose-500 focus:border-rose-400' : 'border-slate-800 focus:border-brand-500'
@@ -757,22 +766,7 @@ export default function LoginModal({
                     </span>
                   </div>
 
-                  {/* Google Login Button */}
-                  <button
-                    type="button"
-                    onClick={handleGoogleAuth}
-                    disabled={loading}
-                    className="w-full py-2.5 bg-dark-950 hover:bg-slate-800 text-slate-200 border border-slate-700/80 rounded-xl text-xs font-semibold flex items-center justify-center gap-2.5 transition-all shadow-sm cursor-pointer"
-                  >
-                    {/* Official Google G Logo SVG */}
-                    <svg className="w-4 h-4" viewBox="0 0 24 24">
-                      <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.65v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.14z"/>
-                      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/>
-                      <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 10.03 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
-                      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
-                    </svg>
-                    <span>Continue with Google</span>
-                  </button>
+                  <div ref={googleButton} className="flex justify-center" />
                 </form>
               )}
 
@@ -905,6 +899,7 @@ export default function LoginModal({
                           className="w-full pl-8 pr-2 py-2 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 focus:outline-none focus:border-brand-500 text-xs transition-colors"
                         >
                           <option value="GATE CS / IT">GATE CS / IT</option>
+                          <option value="SSC CHSL">SSC CHSL</option>
                           <option value="TCS NQT Prep">TCS NQT</option>
                           <option value="University Semester">Semester Finals</option>
                           <option value="Campus Placement">Placements</option>
@@ -938,21 +933,7 @@ export default function LoginModal({
                     </span>
                   </div>
 
-                  {/* Sign Up with Google */}
-                  <button
-                    type="button"
-                    onClick={handleGoogleAuth}
-                    disabled={loading}
-                    className="w-full py-2 bg-dark-950 hover:bg-slate-800 text-slate-200 border border-slate-700/80 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer"
-                  >
-                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24">
-                      <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.65v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.14z"/>
-                      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/>
-                      <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 10.03 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
-                      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
-                    </svg>
-                    <span>Sign up with Google</span>
-                  </button>
+                  <div ref={googleButton} className="flex justify-center" />
                 </form>
               )}
             </div>

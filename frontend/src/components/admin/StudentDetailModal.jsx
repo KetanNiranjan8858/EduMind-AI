@@ -9,30 +9,23 @@ import {
   CheckCircle2,
   XCircle,
   BarChart3,
-  Edit2,
-  Trash2,
   Loader2,
   Calendar,
   Layers,
   BookOpen
 } from 'lucide-react';
-import { fetchStudentPerformance, updateAdminStudent, deleteAdminStudent } from '../../utils/api';
+import { fetchStudentPerformance } from '../../utils/api';
+import StudentProfileFields from '../StudentProfileFields';
+import DailyQuestionActivity from '../examprep/DailyQuestionActivity';
 import { formatTime } from '../../utils/helpers';
 
 export default function StudentDetailModal({
   isOpen,
   onClose,
-  studentId,
-  onStudentUpdated,
-  onStudentDeleted
+  studentId
 }) {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
-  const [isEditing, setIsEditing] = useState(false);
-  const [editName, setEditName] = useState('');
-  const [editCandidateId, setEditCandidateId] = useState('');
-  const [editTargetExam, setEditTargetExam] = useState('');
-  const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
@@ -46,9 +39,6 @@ export default function StudentDetailModal({
     try {
       const res = await fetchStudentPerformance(studentId);
       setData(res);
-      setEditName(res.student?.name || '');
-      setEditCandidateId(res.student?.candidateId || '');
-      setEditTargetExam(res.student?.targetExam || 'GATE CS / IT');
     } catch (err) {
       setErrorMsg(err.message || 'Failed to load student performance.');
     } finally {
@@ -57,38 +47,6 @@ export default function StudentDetailModal({
   }
 
   if (!isOpen) return null;
-
-  async function handleSaveProfile(e) {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await updateAdminStudent(studentId, {
-        name: editName,
-        candidateId: editCandidateId,
-        targetExam: editTargetExam
-      });
-      setIsEditing(false);
-      loadPerformance();
-      if (onStudentUpdated) onStudentUpdated();
-    } catch (err) {
-      alert('Failed to update student profile: ' + err.message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleDelete() {
-    if (!window.confirm(`Are you sure you want to permanently delete candidate "${data?.student?.name}" and all associated tests?`)) {
-      return;
-    }
-    try {
-      await deleteAdminStudent(studentId);
-      if (onStudentDeleted) onStudentDeleted(studentId);
-      onClose();
-    } catch (err) {
-      alert('Failed to delete student: ' + err.message);
-    }
-  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
@@ -119,23 +77,8 @@ export default function StudentDetailModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setIsEditing(!isEditing)}
-              className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
-              title="Edit Student Info"
-            >
-              <Edit2 className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="p-2 text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-xl transition-colors cursor-pointer"
-              title="Delete Student"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
               onClick={onClose}
+              aria-label="Close student profile"
               className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
@@ -156,73 +99,9 @@ export default function StudentDetailModal({
             </div>
           ) : (
             <>
-              {/* Optional Inline Edit Form */}
-              {isEditing && (
-                <form
-                  onSubmit={handleSaveProfile}
-                  className="p-4 rounded-2xl bg-dark-950 border border-slate-800 space-y-3"
-                >
-                  <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
-                    Edit Student Profile
-                  </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="text-[11px] font-semibold text-slate-400 mb-1 block">
-                        Full Name
-                      </label>
-                      <input
-                        type="text"
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        className="w-full bg-dark-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-semibold text-slate-400 mb-1 block">
-                        Candidate ID
-                      </label>
-                      <input
-                        type="text"
-                        value={editCandidateId}
-                        onChange={(e) => setEditCandidateId(e.target.value)}
-                        className="w-full bg-dark-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-semibold text-slate-400 mb-1 block">
-                        Target Exam
-                      </label>
-                      <input
-                        type="text"
-                        value={editTargetExam}
-                        onChange={(e) => setEditTargetExam(e.target.value)}
-                        className="w-full bg-dark-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none"
-                        required
-                      />
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-end gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setIsEditing(false)}
-                      className="px-3 py-1 bg-dark-900 text-slate-400 hover:text-white rounded-lg text-xs"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      className="px-4 py-1 bg-brand-600 hover:bg-brand-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      {saving && <Loader2 className="w-3 h-3 animate-spin" />}
-                      <span>Save Changes</span>
-                    </button>
-                  </div>
-                </form>
-              )}
-
+              <StudentProfileFields student={data.student} />
+              <DailyQuestionActivity attempts={data.attempts.filter(attempt => attempt.category === 'examprep')}
+                activity={data.practiceActivity} />
               {/* Top Stats Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-3.5 rounded-2xl bg-dark-950 border border-slate-800">

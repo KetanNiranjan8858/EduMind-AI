@@ -1,0 +1,34 @@
+import React from 'react';
+import { Brain, Layers3, Target, UserRound } from 'lucide-react';
+import { followAppLink } from './LandingPage';
+import './DashboardHeader.css';
+
+export default function DashboardHeader({
+  studio = false, examName, onHome, onSwitch, switchPath, user, onAccount, onSignIn, children
+}) {
+  const SwitchIcon = studio ? Target : Layers3;
+  return (
+    <header className={'dashboard-header ' + (studio ? 'dashboard-header-studio' : 'dashboard-header-exam')}>
+      <div className="dashboard-identity">
+        <a className="dashboard-logo" href="/" onClick={event => followAppLink(event, onHome)} aria-label="EduMind AI home">
+          <Brain size={20} aria-hidden="true" />
+        </a>
+        <div className="dashboard-heading">
+          <h1>{studio ? 'AI Studio' : 'Exam Prep'}</h1>
+          <p>{studio ? 'Study workspace' : examName}</p>
+        </div>
+      </div>
+      <a className="dashboard-switch" href={switchPath} title={studio ? 'Switch to Exam Prep' : 'Switch to AI Studio'} onClick={event => followAppLink(event, onSwitch)}>
+        <SwitchIcon size={15} aria-hidden="true" /> {studio ? 'Exam Prep' : 'AI Studio'}
+      </a>
+      <div className="dashboard-header-actions">
+        {children}
+        <button type="button" className="dashboard-account" aria-label={user ? 'My account' : undefined}
+          onClick={user ? onAccount : onSignIn}>
+          <UserRound size={16} aria-hidden="true" />
+          <span className={user ? 'hidden sm:inline' : undefined}>{user ? user.name : 'Sign in'}</span>
+        </button>
+      </div>
+    </header>
+  );
+}

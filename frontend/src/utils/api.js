@@ -10,18 +10,17 @@ export async function fetchHealth() {
 }
 
 // ================= WORKSPACES =================
-export async function fetchWorkspaces(userId) {
-  const url = userId ? `${API_BASE}/workspaces?userId=${encodeURIComponent(userId)}` : `${API_BASE}/workspaces`;
-  const res = await fetch(url);
+export async function fetchWorkspaces() {
+  const res = await fetch(API_BASE + '/workspaces');
   if (!res.ok) throw new Error('Failed to fetch workspaces');
   return await res.json();
 }
 
-export async function createWorkspace({ name, description, color, icon, userId }) {
+export async function createWorkspace({ name, description, color, icon }) {
   const res = await fetch(`${API_BASE}/workspaces`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, description, color, icon, userId })
+    body: JSON.stringify({ name, description, color, icon })
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -55,10 +54,9 @@ export async function deleteWorkspace(id) {
 }
 
 // ================= SOURCES =================
-export async function fetchSources(workspaceId, userId) {
+export async function fetchSources(workspaceId) {
   const params = new URLSearchParams();
   if (workspaceId) params.append('workspaceId', workspaceId);
-  if (userId) params.append('userId', userId);
   const qs = params.toString();
   const url = qs ? `${API_BASE}/files?${qs}` : `${API_BASE}/files`;
   const res = await fetch(url);
@@ -66,15 +64,13 @@ export async function fetchSources(workspaceId, userId) {
   return await res.json();
 }
 
-export async function uploadFiles(fileList, workspaceId = 'ws_default', userId = null) {
+export async function uploadFiles(fileList, workspaceId = 'ws_default') {
   const formData = new FormData();
-  formData.append('workspaceId', workspaceId);
-  if (userId) formData.append('userId', userId);
   for (let i = 0; i < fileList.length; i++) {
     formData.append('files', fileList[i]);
   }
 
-  const res = await fetch(`${API_BASE}/files/upload`, {
+  const res = await fetch(`${API_BASE}/files/upload?workspaceId=${encodeURIComponent(workspaceId)}`, {
     method: 'POST',
     body: formData
   });
@@ -87,11 +83,11 @@ export async function uploadFiles(fileList, workspaceId = 'ws_default', userId =
   return await res.json();
 }
 
-export async function createNote({ title, content, workspaceId = 'ws_default', userId = null }) {
+export async function createNote({ title, content, workspaceId = 'ws_default' }) {
   const res = await fetch(`${API_BASE}/files/note`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, content, workspaceId, userId })
+    body: JSON.stringify({ title, content, workspaceId })
   });
 
   if (!res.ok) {
@@ -116,11 +112,11 @@ export async function deleteSource(id) {
 }
 
 // ================= AI & CHAT =================
-export async function generateQuiz({ sourceIds, difficulty, questionCount, workspaceId = 'ws_default', userId = null }) {
+export async function generateQuiz({ sourceIds, difficulty, questionCount, workspaceId = 'ws_default' }) {
   const res = await fetch(`${API_BASE}/ai/generate-quiz`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sourceIds, difficulty, questionCount, workspaceId, userId })
+    body: JSON.stringify({ sourceIds, difficulty, questionCount, workspaceId })
   });
 
   if (!res.ok) {
@@ -131,11 +127,11 @@ export async function generateQuiz({ sourceIds, difficulty, questionCount, works
   return await res.json();
 }
 
-export async function sendChatMessage({ sourceIds, messages, userQuery, workspaceId = 'ws_default', userId = null }) {
+export async function sendChatMessage({ sourceIds, messages, userQuery, workspaceId = 'ws_default', performanceContext }) {
   const res = await fetch(`${API_BASE}/ai/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sourceIds, messages, userQuery, workspaceId, userId })
+    body: JSON.stringify({ sourceIds, messages, userQuery, workspaceId, performanceContext })
   });
 
   if (!res.ok) {
@@ -146,17 +142,15 @@ export async function sendChatMessage({ sourceIds, messages, userQuery, workspac
   return await res.json();
 }
 
-export async function fetchChatHistory(workspaceId = 'ws_default', userId = null) {
+export async function fetchChatHistory(workspaceId = 'ws_default') {
   let url = `${API_BASE}/ai/chat-history?workspaceId=${encodeURIComponent(workspaceId)}`;
-  if (userId) url += `&userId=${encodeURIComponent(userId)}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error('Failed to fetch chat history');
   return await res.json();
 }
 
-export async function clearChatHistory(workspaceId = 'ws_default', userId = null) {
+export async function clearChatHistory(workspaceId = 'ws_default') {
   let url = `${API_BASE}/ai/chat-history?workspaceId=${encodeURIComponent(workspaceId)}`;
-  if (userId) url += `&userId=${encodeURIComponent(userId)}`;
   const res = await fetch(url, {
     method: 'DELETE'
   });
@@ -170,10 +164,8 @@ export async function fetchExamHistory(options = 'ws_default') {
   if (typeof options === 'string') {
     url += `?workspaceId=${encodeURIComponent(options)}`;
   } else {
-    const { workspaceId = 'ws_default', userId, candidateId, category } = options || {};
+    const { workspaceId = 'ws_default', category } = options || {};
     url += `?workspaceId=${encodeURIComponent(workspaceId)}`;
-    if (userId) url += `&userId=${encodeURIComponent(userId)}`;
-    if (candidateId) url += `&candidateId=${encodeURIComponent(candidateId)}`;
     if (category) url += `&category=${encodeURIComponent(category)}`;
   }
 
@@ -184,15 +176,10 @@ export async function fetchExamHistory(options = 'ws_default') {
 
 export async function saveExamAttempt({
   workspaceId = 'ws_default',
-  userId = null,
-  candidateId = null,
-  userEmail = null,
-  userName = null,
   quiz,
   userAnswers,
   questionTimes,
   timeTakenSeconds,
-  stats,
   category = null
 }) {
   const res = await fetch(`${API_BASE}/history`, {
@@ -200,15 +187,10 @@ export async function saveExamAttempt({
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       workspaceId,
-      userId,
-      candidateId,
-      userEmail,
-      userName,
       quiz,
       userAnswers,
       questionTimes,
       timeTakenSeconds,
-      stats,
       category
     })
   });
@@ -315,21 +297,18 @@ export async function fetchExamPrepQuestions(params = {}) {
   return await res.json();
 }
 
-export async function fetchExamPrepSubjects() {
-  const res = await fetch(`${API_BASE}/examprep/subjects`);
+export async function fetchExamPrepSubjects(examId = 'gate_cs') {
+  const res = await fetch(`${API_BASE}/examprep/subjects?examId=${encodeURIComponent(examId)}`);
   if (!res.ok) throw new Error('Failed to fetch exam prep subjects');
   return await res.json();
 }
 
-export async function generateExamPrepTest(data) {
-  const res = await fetch(`${API_BASE}/examprep/generate`, {
+export function generateExamPrepTest(data, password) {
+  return examPrepRequest('/examprep/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data)
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || 'Failed to generate CBT exam');
-  return json;
+  }, password);
 }
 
 export async function fetchExamPrepTests(examId = 'gate_cs') {
@@ -338,15 +317,8 @@ export async function fetchExamPrepTests(examId = 'gate_cs') {
   return await res.json();
 }
 
-export async function deleteExamPrepTest(id) {
-  const res = await fetch(`${API_BASE}/examprep/tests/${encodeURIComponent(id)}`, {
-    method: 'DELETE'
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || 'Failed to delete mock test');
-  }
-  return await res.json();
+export function deleteExamPrepTest(id, password) {
+  return examPrepRequest(`/examprep/tests/${encodeURIComponent(id)}`, { method: 'DELETE' }, password);
 }
 
 // ================= ADMIN COMMAND CENTER =================
@@ -362,28 +334,17 @@ export async function fetchStudentPerformance(userId) {
   return await res.json();
 }
 
-export async function updateAdminStudent(userId, data) {
-  const res = await fetch(`${API_BASE}/admin/students/${encodeURIComponent(userId)}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || 'Failed to update student');
-  return json;
-}
-
-export async function deleteAdminStudent(userId) {
-  const res = await fetch(`${API_BASE}/admin/students/${encodeURIComponent(userId)}`, {
-    method: 'DELETE'
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || 'Failed to delete student');
-  return json;
-}
+export const reportExamPrepQuestion = (questionId, payload) => examPrepRequest('/examprep/questions/' + encodeURIComponent(questionId) + '/reports', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(payload)
+});
+export const fetchQuestionReports = filters => examPrepRequest('/admin/question-reports?' + new URLSearchParams(filters), { cache: 'no-store' });
+export const resolveQuestionReport = (id, password) => examPrepRequest('/admin/question-reports/' + encodeURIComponent(id) + '/resolve', { method: 'PATCH' }, password);
 
 export async function fetchAdminQuestions(params = {}) {
   const qs = new URLSearchParams();
+  if (params.questionId) qs.append('questionId', params.questionId);
   if (params.examId) qs.append('examId', params.examId);
   if (params.subjectId) qs.append('subjectId', params.subjectId);
   if (params.topic) qs.append('topic', params.topic);
@@ -400,37 +361,28 @@ export async function fetchAdminQuestions(params = {}) {
   return await res.json();
 }
 
-export async function createAdminQuestion(data) {
-  const res = await fetch(`${API_BASE}/admin/questions`, {
+export function createAdminQuestion(data, password) {
+  return examPrepRequest('/admin/questions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data)
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || 'Failed to create question');
-  return json;
+  }, password);
 }
 
-export async function bulkCreateAdminQuestions(questions, examId = 'gate_cs') {
-  const res = await fetch(`${API_BASE}/admin/questions/bulk`, {
+export function bulkCreateAdminQuestions(questions, examId = 'gate_cs', password) {
+  return examPrepRequest('/admin/questions/bulk', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ questions, examId })
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || 'Failed to bulk create questions');
-  return json;
+  }, password);
 }
 
-export async function updateAdminQuestion(id, data) {
-  const res = await fetch(`${API_BASE}/admin/questions/${encodeURIComponent(id)}`, {
+export function updateAdminQuestion(id, data, password) {
+  return examPrepRequest(`/admin/questions/${encodeURIComponent(id)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data)
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || 'Failed to update question');
-  return json;
+  }, password);
 }
 
 export async function generateAdminExplanation(data) {
@@ -444,35 +396,24 @@ export async function generateAdminExplanation(data) {
   return json;
 }
 
-export async function updateAdminQuestionExplanation(id, explanation) {
-  const res = await fetch(`${API_BASE}/admin/questions/${encodeURIComponent(id)}/explanation`, {
+export function updateAdminQuestionExplanation(id, explanation, password) {
+  return examPrepRequest(`/admin/questions/${encodeURIComponent(id)}/explanation`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ explanation })
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || 'Failed to update explanation');
-  return json;
+  }, password);
 }
 
-export async function deleteAdminQuestion(id) {
-  const res = await fetch(`${API_BASE}/admin/questions/${encodeURIComponent(id)}`, {
-    method: 'DELETE'
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || 'Failed to delete question');
-  return json;
+export function deleteAdminQuestion(id, password) {
+  return examPrepRequest(`/admin/questions/${encodeURIComponent(id)}`, { method: 'DELETE' }, password);
 }
 
-export async function verifyAdminPasscode(data) {
-  const res = await fetch(`${API_BASE}/admin/verify`, {
-    method: 'POST',
+export function bulkDeleteAdminQuestions(examId, ids, password) {
+  return examPrepRequest('/admin/questions/bulk', {
+    method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(typeof data === 'string' ? { passcode: data } : data)
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || 'Admin verification failed');
-  return json;
+    body: JSON.stringify({ examId, ids })
+  }, password);
 }
 
 export async function fetchAdminTopics(subjectId = null, examId = 'gate_cs') {
@@ -484,3 +425,66 @@ export async function fetchAdminTopics(subjectId = null, examId = 'gate_cs') {
   if (!res.ok) throw new Error('Failed to fetch topics');
   return await res.json();
 }
+
+export const addAdminTopic = (examId, subjectId, name, password) => examPrepRequest('/admin/topics', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ examId, subjectId, name })
+}, password);
+
+export const fetchOwnStudentProfile = () => examPrepRequest('/auth/profile', { cache: 'no-store' });
+export const updateOwnStudentProfile = values => examPrepRequest('/auth/profile', {
+  method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values)
+});
+export const fetchPracticeActivity = () => examPrepRequest('/examprep/practice-activity', { cache: 'no-store' });
+export const savePracticeActivity = ({ id, attempted, correct, examId, completedAt, questionIds }) => examPrepRequest('/examprep/practice-activity', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, attempted, correct, examId, completedAt, questionIds })
+});
+
+export async function authSession() {
+  const res = await fetch(API_BASE + '/auth/session');
+  if (res.status === 401) return null;
+  if (!res.ok) throw new Error('Could not restore your session.');
+  return (await res.json()).user;
+}
+
+export async function authLogout() {
+  const res = await fetch(API_BASE + '/auth/logout', { method: 'POST' });
+  if (!res.ok) throw new Error('Could not sign out. Please try again.');
+}
+
+export async function authGoogleConfig() {
+  const res = await fetch(API_BASE + '/auth/google/config');
+  if (!res.ok) throw new Error('Could not load Google sign-in.');
+  return (await res.json()).clientId;
+}
+
+async function examPrepRequest(path, init, password) {
+  if (password !== undefined) {
+    init = { ...init, headers: { ...init.headers, 'X-Admin-Password': encodeURIComponent(password) } };
+  }
+  const response = await fetch(API_BASE + path, init);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(body.message || 'The request could not be completed.');
+    error.code = body.code;
+    throw error;
+  }
+  return body;
+}
+
+function imageForm(file) {
+  const form = new FormData();
+  form.append('file', file);
+  return form;
+}
+
+export const extractAdminQuestion = file => examPrepRequest('/admin/questions/extract', { method: 'POST', body: imageForm(file) });
+export const uploadAdminQuestionImage = (file, password) => examPrepRequest('/admin/question-images', { method: 'POST', body: imageForm(file) }, password);
+export const fetchExamDashboard = examId => examPrepRequest('/examprep/dashboards/' + encodeURIComponent(examId), { cache: 'no-store' });
+export const saveExamDashboard = (examId, data, password) => examPrepRequest('/admin/dashboards/' + encodeURIComponent(examId), {
+  method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+}, password);
+export const fetchLibraryResources = (examId = 'gate_cs') => examPrepRequest('/examprep/library?examId=' + encodeURIComponent(examId), { cache: 'no-store' });
+export const saveAdminLibraryResource = (form, id, password) => examPrepRequest('/admin/library' + (id ? '/' + encodeURIComponent(id) : ''), {
+  method: id ? 'PUT' : 'POST', body: form
+}, password);
+export const deleteAdminLibraryResource = (id, password) => examPrepRequest('/admin/library/' + encodeURIComponent(id), { method: 'DELETE' }, password);

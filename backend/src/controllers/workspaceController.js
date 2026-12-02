@@ -1,24 +1,18 @@
 import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
+import { canAccessWorkspace, resourceNotFound } from '../utils/ownership.js';
 
 export async function getWorkspaces(req, res) {
   try {
-    const { userId } = req.query;
-    let list;
-    if (userId) {
-      list = await db.query(
-        'SELECT * FROM workspaces WHERE user_id = ? OR user_id IS NULL ORDER BY created_at ASC',
-        [userId]
-      );
-    } else {
-      list = await db.query(
-        'SELECT * FROM workspaces WHERE user_id IS NULL ORDER BY created_at ASC'
-      );
-    }
+    const userId = req.user.id;
+    const list = await db.query(
+      'SELECT * FROM workspaces WHERE user_id = ? OR user_id IS NULL ORDER BY created_at ASC',
+      [userId]
+    );
 
     return res.json({
       success: true,
-      workspaces: list
+      workspaces: list.filter(workspace => workspace.user_id === userId || workspace.id === 'ws_default')
     });
   } catch (err) {
     console.error('[Workspace API] Error getting workspaces:', err);
@@ -28,7 +22,8 @@ export async function getWorkspaces(req, res) {
 
 export async function createWorkspace(req, res) {
   try {
-    const { name, description = '', color = 'indigo', icon = 'book', userId = null } = req.body;
+    const { name, description = '', color = 'indigo', icon = 'book' } = req.body;
+    const userId = req.user.id;
 
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: 'Workspace name is required.' });
@@ -71,6 +66,8 @@ export async function updateWorkspace(req, res) {
       return res.status(400).json({ success: false, message: 'Workspace name is required.' });
     }
 
+    if (!await canAccessWorkspace(id, req.user.id, { writeMetadata: true })) return resourceNotFound(res);
+
     await db.query(
       'UPDATE workspaces SET name = ? WHERE id = ?',
       [name.trim(), id]
@@ -92,6 +89,7 @@ export async function deleteWorkspace(req, res) {
   try {
     const { id } = req.params;
 
+    if (!await canAccessWorkspace(id, req.user.id, { writeMetadata: true })) return resourceNotFound(res);
     await db.query('DELETE FROM workspaces WHERE id = ?', [id]);
 
     return res.json({

@@ -7,12 +7,15 @@ import {
   Layers,
   TrendingUp
 } from 'lucide-react';
+import PrepPerformanceAnalysis from './PrepPerformanceAnalysis';
 import { getSubjectIcon } from './subjectIcons';
 
 export default function SubjectAnalyticsModal({
+  examName,
   isOpen,
   onClose,
   subjectAnalytics = [],
+  prepPerformance,
   bestSubject,
   focusSubject,
   attemptedSubjectIds = new Set(),
@@ -29,15 +32,15 @@ export default function SubjectAnalyticsModal({
         {/* Modal Header */}
         <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-dark-850/80">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-gradient-to-tr from-rose-600 to-purple-600 rounded-xl text-white shadow-md shadow-rose-600/20">
+            <div className="p-2 bg-teal-800 rounded-xl text-white">
               <BarChart3 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-white">
-                GATE CS/IT Subject-Wise Performance Analytics
+              <h3 className="text-base font-extrabold text-slate-100">
+                {examName} subject performance
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Detailed breakdown across all 10 official syllabus modules
+                Detailed breakdown across {subjectAnalytics.length} subjects
               </p>
             </div>
           </div>
@@ -53,16 +56,16 @@ export default function SubjectAnalyticsModal({
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-5">
+          {prepPerformance && <PrepPerformanceAnalysis analysis={prepPerformance} />}
           {/* Summary Highlights Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {/* Highlight 1: Strongest Subject */}
-            <div className="p-3.5 rounded-2xl bg-dark-950 border border-slate-800 flex flex-col justify-between">
+            {bestSubject && <div className="p-3.5 rounded-2xl bg-dark-950 border border-slate-800 flex flex-col justify-between">
               <div className="text-[11px] text-slate-400 flex items-center justify-between mb-1">
                 <span>Highest Accuracy</span>
-                <Award className="w-3.5 h-3.5 text-emerald-400" />
+                <Award className="w-3.5 h-3.5 text-emerald-800" />
               </div>
-              <div className="text-sm font-extrabold text-emerald-400 truncate">
+              <div className="text-sm font-extrabold text-emerald-800 truncate">
                 {bestSubject ? bestSubject.shortName : 'No Tests Yet'}
               </div>
               <div className="text-[10px] text-slate-500 mt-1 font-mono">
@@ -70,15 +73,14 @@ export default function SubjectAnalyticsModal({
                   ? `${bestSubject.accuracy}% accuracy (${bestSubject.correct}/${bestSubject.attempted} Qs)`
                   : 'Attempt mock tests to assess'}
               </div>
-            </div>
+            </div>}
 
-            {/* Highlight 2: Recommended Focus Subject */}
-            <div className="p-3.5 rounded-2xl bg-dark-950 border border-slate-800 flex flex-col justify-between">
+            {focusSubject && <div className="p-3.5 rounded-2xl bg-dark-950 border border-slate-800 flex flex-col justify-between">
               <div className="text-[11px] text-slate-400 flex items-center justify-between mb-1">
                 <span>Recommended Focus</span>
-                <Target className="w-3.5 h-3.5 text-amber-400" />
+                <Target className="w-3.5 h-3.5 text-amber-800" />
               </div>
-              <div className="text-sm font-extrabold text-amber-400 truncate">
+              <div className="text-sm font-extrabold text-amber-800 truncate">
                 {focusSubject ? focusSubject.shortName : 'All Modules'}
               </div>
               <div className="text-[10px] text-slate-500 mt-1 font-mono">
@@ -86,19 +88,19 @@ export default function SubjectAnalyticsModal({
                   ? `${focusSubject.accuracy}% accuracy (${focusSubject.incorrect} incorrect)`
                   : 'Not attempted yet'}
               </div>
-            </div>
+            </div>}
 
             {/* Highlight 3: Modules Practiced */}
             <div className="p-3.5 rounded-2xl bg-dark-950 border border-slate-800 flex flex-col justify-between">
               <div className="text-[11px] text-slate-400 flex items-center justify-between mb-1">
                 <span>Syllabus Coverage</span>
-                <Layers className="w-3.5 h-3.5 text-purple-400" />
+                <Layers className="w-3.5 h-3.5 text-purple-800" />
               </div>
-              <div className="text-base font-extrabold text-purple-400 font-mono">
-                {attemptedSubjectIds.size} / 10 Subjects
+              <div className="text-base font-extrabold text-purple-800 font-mono">
+                {attemptedSubjectIds.size} / {subjectAnalytics.length} Subjects
               </div>
               <div className="text-[10px] text-slate-500 mt-1">
-                {Math.round((attemptedSubjectIds.size / 10) * 100)}% of GATE modules attempted
+                {Math.round((attemptedSubjectIds.size / Math.max(1, subjectAnalytics.length)) * 100)}% of subjects attempted
               </div>
             </div>
 
@@ -106,9 +108,9 @@ export default function SubjectAnalyticsModal({
             <div className="p-3.5 rounded-2xl bg-dark-950 border border-slate-800 flex flex-col justify-between">
               <div className="text-[11px] text-slate-400 flex items-center justify-between mb-1">
                 <span>Overall Accuracy</span>
-                <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
+                <TrendingUp className="w-3.5 h-3.5 text-cyan-800" />
               </div>
-              <div className="text-base font-extrabold text-cyan-400 font-mono">
+              <div className="text-base font-extrabold text-cyan-800 font-mono">
                 {accuracy}%
               </div>
               <div className="text-[10px] text-slate-500 mt-1 font-mono">
@@ -129,7 +131,7 @@ export default function SubjectAnalyticsModal({
             </div>
 
             <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-dark-950">
-              <table className="w-full text-left text-xs text-slate-300">
+              <table className="w-full min-w-[44rem] text-left text-xs text-slate-300">
                 <thead className="bg-dark-900 border-b border-slate-800 text-[10px] font-bold text-slate-400 uppercase tracking-wider font-mono">
                   <tr>
                     <th className="py-3 px-4">Subject</th>
@@ -174,7 +176,7 @@ export default function SubjectAnalyticsModal({
 
                         {/* Questions Attempted / Bank */}
                         <td className="py-3 px-3 font-mono">
-                          <span className="text-white font-bold">{s.attempted}</span>
+                          <span className="text-slate-100 font-bold">{s.attempted}</span>
                           <span className="text-slate-500"> / {s.bankQuestionsCount}</span>
                         </td>
 
@@ -185,11 +187,11 @@ export default function SubjectAnalyticsModal({
                               <span
                                 className={`font-bold ${
                                   s.accuracy >= 75
-                                    ? 'text-emerald-400'
+                                    ? 'text-emerald-800'
                                     : s.accuracy >= 50
-                                    ? 'text-blue-400'
+                                    ? 'text-blue-800'
                                     : s.attempted > 0
-                                    ? 'text-amber-400'
+                                    ? 'text-amber-800'
                                     : 'text-slate-500'
                                 }`}
                               >
@@ -217,11 +219,11 @@ export default function SubjectAnalyticsModal({
                         <td className="py-3 px-3 font-mono text-[10px]">
                           {s.attempted > 0 ? (
                             <div className="flex items-center gap-1.5">
-                              <span className="text-emerald-400 font-semibold">
+                              <span className="text-emerald-800 font-semibold">
                                 ✓{s.correct}
                               </span>
                               <span className="text-slate-600">|</span>
-                              <span className="text-rose-400 font-semibold">
+                              <span className="text-rose-800 font-semibold">
                                 ✗{s.incorrect}
                               </span>
                             </div>
@@ -240,11 +242,11 @@ export default function SubjectAnalyticsModal({
                           <span
                             className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
                               s.statusColor === 'emerald'
-                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                ? 'bg-emerald-500/10 text-emerald-800 border-emerald-500/30'
                                 : s.statusColor === 'blue'
-                                ? 'bg-blue-500/10 text-blue-400 border-blue-500/30'
+                                ? 'bg-blue-500/10 text-blue-800 border-blue-500/30'
                                 : s.statusColor === 'amber'
-                                ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                                ? 'bg-amber-500/10 text-amber-800 border-amber-500/30'
                                 : 'bg-slate-800 text-slate-400 border-slate-700'
                             }`}
                           >
@@ -257,7 +259,7 @@ export default function SubjectAnalyticsModal({
                           <button
                             type="button"
                             onClick={() => onPracticeSubject(s.id)}
-                            className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 text-[11px] font-bold transition-colors cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-800 border border-rose-500/40 text-[11px] font-bold transition-colors cursor-pointer"
                           >
                             Practice
                           </button>

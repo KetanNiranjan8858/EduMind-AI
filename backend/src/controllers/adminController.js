@@ -1,7 +1,13 @@
+import { SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
+import { defaultPenalty, questionMetadata } from '../utils/questionMetadata.js';
+import { imageUrl, parseQuestionImage } from './examPrepMediaController.js';
+import { userProfile } from '../utils/session.js';
+import { resourceNotFound } from '../utils/ownership.js';
 import { GATE_SUBJECTS_METADATA } from './examPrepController.js';
 import { generateQuestionExplanation } from '../services/geminiService.js';
+import { questionIdentifiers, subjectCodes } from '../utils/questionIdentifiers.js';
 
 /**
  * 1. GET /api/admin/students
@@ -9,33 +15,19 @@ import { generateQuestionExplanation } from '../services/geminiService.js';
  */
 export async function getAllStudents(req, res) {
   try {
-    const users = await db.query('SELECT * FROM users');
+    const users = (await db.query('SELECT * FROM users')).filter(user => userProfile(user).role !== 'admin');
     const attempts = await db.query('SELECT * FROM exam_attempts');
 
-    // Group attempts by user_id and candidate_id
-    const attemptsByUser = {};
-    for (const a of attempts) {
-      const uKey = a.user_id || a.candidate_id || 'unknown';
-      if (!attemptsByUser[uKey]) attemptsByUser[uKey] = [];
-      attemptsByUser[uKey].push(a);
-
-      if (a.candidate_id && a.candidate_id !== uKey) {
-        if (!attemptsByUser[a.candidate_id]) attemptsByUser[a.candidate_id] = [];
-        attemptsByUser[a.candidate_id].push(a);
-      }
+    const attemptsByUser = new Map();
+    for (const attempt of attempts) {
+      if (!attempt.user_id) continue;
+      const records = attemptsByUser.get(attempt.user_id) || [];
+      records.push(attempt);
+      attemptsByUser.set(attempt.user_id, records);
     }
 
     const students = users.map((u) => {
-      const userAttempts = [
-        ...(attemptsByUser[u.id] || []),
-        ...(u.candidate_id ? (attemptsByUser[u.candidate_id] || []) : [])
-      ];
-
-      // Deduplicate by attempt ID
-      const uniqueAttemptsMap = new Map();
-      userAttempts.forEach((att) => uniqueAttemptsMap.set(att.id, att));
-      const uniqueAttempts = Array.from(uniqueAttemptsMap.values());
-
+      const uniqueAttempts = attemptsByUser.get(u.id) || [];
       const totalTests = uniqueAttempts.length;
       const totalAttempted = uniqueAttempts.reduce((sum, a) => sum + (Number(a.attempted_count) || 0), 0);
       const totalCorrect = uniqueAttempts.reduce((sum, a) => sum + (Number(a.correct_count) || 0), 0);
@@ -100,163 +92,6 @@ export async function getAllStudents(req, res) {
 }
 
 /**
- * 2. GET /api/admin/students/:userId/performance
- * Detailed drilldown of individual student attempts and subject analytics
- */
-export async function getStudentPerformance(req, res) {
-  try {
-    const { userId } = req.params;
-    const users = await db.query('SELECT * FROM users WHERE id = ?', [userId]);
-    const student = users && users[0];
-
-    if (!student) {
-      return res.status(404).json({ success: false, message: 'Student not found.' });
-    }
-
-    // Fetch student's exam attempts
-    const allAttempts = await db.query('SELECT * FROM exam_attempts');
-    const studentAttempts = allAttempts.filter(
-      (a) => a.user_id === userId || (student.candidate_id && a.candidate_id === student.candidate_id)
-    ).sort((a, b) => new Date(b.submitted_at) - new Date(a.submitted_at));
-
-    // Parse JSON
-    const parsedAttempts = studentAttempts.map((a) => {
-      const quizObj = typeof a.quiz_json === 'string' ? JSON.parse(a.quiz_json) : (a.quiz_json || {});
-      const answersObj = typeof a.user_answers_json === 'string' ? JSON.parse(a.user_answers_json) : (a.user_answers_json || {});
-      const timesObj = typeof a.question_times_json === 'string' ? JSON.parse(a.question_times_json) : (a.question_times_json || {});
-
-      return {
-        id: a.id,
-        quizTitle: a.quiz_title,
-        difficulty: a.difficulty,
-        category: a.category || (quizObj.track === 'gate_cs' ? 'examprep' : 'studio'),
-        totalQuestions: Number(a.total_questions) || 0,
-        attemptedCount: Number(a.attempted_count) || 0,
-        correctCount: Number(a.correct_count) || 0,
-        incorrectCount: Number(a.incorrect_count) || 0,
-        accuracyPercentage: Number(a.accuracy_percentage) || 0,
-        overallPercentage: Number(a.overall_percentage) || 0,
-        timeTakenSeconds: Number(a.time_taken_seconds) || 0,
-        submittedAt: a.submitted_at,
-        quiz: quizObj,
-        userAnswers: answersObj,
-        questionTimes: timesObj
-      };
-    });
-
-    // Subject breakdown
-    const subjectStatsMap = {};
-    for (const sub of GATE_SUBJECTS_METADATA) {
-      if (sub.id !== 'all') {
-        subjectStatsMap[sub.id] = {
-          subjectId: sub.id,
-          subjectName: sub.name,
-          attempts: 0,
-          attemptedQuestions: 0,
-          correctQuestions: 0,
-          accuracy: 0,
-          totalTime: 0
-        };
-      }
-    }
-
-    parsedAttempts.forEach((att) => {
-      const subId = att.quiz?.subjectId;
-      if (subId && subjectStatsMap[subId]) {
-        subjectStatsMap[subId].attempts += 1;
-        subjectStatsMap[subId].attemptedQuestions += att.attemptedCount;
-        subjectStatsMap[subId].correctQuestions += att.correctCount;
-        subjectStatsMap[subId].totalTime += att.timeTakenSeconds;
-      } else {
-        // Match by title
-        for (const [sId, sMeta] of Object.entries(subjectStatsMap)) {
-          if (
-            att.quizTitle?.toLowerCase().includes(sMeta.subjectName.toLowerCase()) ||
-            att.quizTitle?.toLowerCase().includes(sId)
-          ) {
-            sMeta.attempts += 1;
-            sMeta.attemptedQuestions += att.attemptedCount;
-            sMeta.correctQuestions += att.correctCount;
-            sMeta.totalTime += att.timeTakenSeconds;
-            break;
-          }
-        }
-      }
-    });
-
-    const subjectBreakdown = Object.values(subjectStatsMap).map((s) => ({
-      ...s,
-      accuracy: s.attemptedQuestions > 0 ? Math.round((s.correctQuestions / s.attemptedQuestions) * 100) : 0
-    }));
-
-    return res.json({
-      success: true,
-      student: {
-        id: student.id,
-        name: student.name,
-        email: student.email,
-        candidateId: student.candidate_id,
-        targetExam: student.target_exam,
-        createdAt: student.created_at
-      },
-      summary: {
-        totalTests: parsedAttempts.length,
-        totalAttempted: parsedAttempts.reduce((s, a) => s + a.attemptedCount, 0),
-        totalCorrect: parsedAttempts.reduce((s, a) => s + a.correctCount, 0),
-        avgAccuracy:
-          parsedAttempts.length > 0
-            ? Math.round(
-                parsedAttempts.reduce((s, a) => s + a.accuracyPercentage, 0) / parsedAttempts.length
-              )
-            : 0,
-        totalTimeSpent: parsedAttempts.reduce((s, a) => s + a.timeTakenSeconds, 0)
-      },
-      subjectBreakdown,
-      attempts: parsedAttempts
-    });
-  } catch (err) {
-    console.error('[Admin API] Error getting student performance:', err);
-    return res.status(500).json({ success: false, message: 'Failed to retrieve performance', error: err.message });
-  }
-}
-
-/**
- * 3. PUT /api/admin/students/:userId
- * Update student profile info
- */
-export async function updateStudent(req, res) {
-  try {
-    const { userId } = req.params;
-    const { name, candidateId, targetExam } = req.body;
-
-    await db.query(
-      'UPDATE users SET name = ?, candidate_id = ?, target_exam = ? WHERE id = ?',
-      [name || '', candidateId || '', targetExam || '', userId]
-    );
-
-    return res.json({ success: true, message: 'Student information updated successfully.' });
-  } catch (err) {
-    console.error('[Admin API] Error updating student:', err);
-    return res.status(500).json({ success: false, message: 'Failed to update student', error: err.message });
-  }
-}
-
-/**
- * 4. DELETE /api/admin/students/:userId
- * Delete a student from the system
- */
-export async function deleteStudent(req, res) {
-  try {
-    const { userId } = req.params;
-    await db.query('DELETE FROM users WHERE id = ?', [userId]);
-    return res.json({ success: true, message: 'Student account deleted successfully.' });
-  } catch (err) {
-    console.error('[Admin API] Error deleting student:', err);
-    return res.status(500).json({ success: false, message: 'Failed to delete student', error: err.message });
-  }
-}
-
-/**
  * 5. GET /api/admin/questions
  * Comprehensive query of exam prep questions with subject/topic/difficulty filtering and pagination
  */
@@ -264,6 +99,7 @@ export async function getAdminQuestions(req, res) {
   try {
     const {
       examId = 'gate_cs',
+      questionId,
       subjectId,
       topic,
       difficulty,
@@ -274,14 +110,22 @@ export async function getAdminQuestions(req, res) {
       limit = 50
     } = req.query;
 
-    let rows = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
+    if (!supportedExam(examId) || [questionId, subjectId, topic, difficulty, questionType, negativeMarking, search, page, limit]
+      .some(value => value !== undefined && typeof value !== 'string' && typeof value !== 'number')) {
+      return res.status(400).json({ success: false, message: 'Invalid question filters.' });
+    }
+    let rows = typeof questionId === 'string'
+      ? await db.query('SELECT * FROM exam_prep_questions WHERE id = ?', [questionId])
+      : await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
+    const codes = await db.getQuestionSubjectCodes(rows.map(question => question.subject_id));
 
     if (subjectId && subjectId !== 'all') {
       rows = rows.filter((q) => q.subject_id === subjectId);
     }
 
-    if (topic && topic !== 'all') {
-      rows = rows.filter((q) => q.topic?.toLowerCase() === topic.toLowerCase());
+    if (typeof topic === 'string' && topic.trim()) {
+      const topicKey = topic.trim().toLowerCase();
+      rows = rows.filter(q => q.topic?.trim().toLowerCase() === topicKey);
     }
 
     if (difficulty && difficulty !== 'all') {
@@ -292,7 +136,7 @@ export async function getAdminQuestions(req, res) {
     if (questionType && questionType !== 'all') {
       const targetType = questionType.toUpperCase();
       rows = rows.filter((q) => {
-        const type = (q.question_type || (q.correct_answer?.includes(',') ? 'MSQ' : (!q.option_a && !q.option_b ? 'NAT' : 'MCQ'))).toUpperCase();
+        const { questionType: type } = questionMetadata(q);
         return type === targetType;
       });
     }
@@ -300,14 +144,14 @@ export async function getAdminQuestions(req, res) {
     // Filter by Negative Marking
     if (negativeMarking && negativeMarking !== 'all') {
       if (negativeMarking === 'has_penalty') {
-        rows = rows.filter((q) => Number(q.negative_marks !== undefined ? q.negative_marks : 0.33) > 0);
+        rows = rows.filter((q) => questionMetadata(q).negativeMarks > 0);
       } else if (negativeMarking === 'zero' || negativeMarking === 'none') {
-        rows = rows.filter((q) => Number(q.negative_marks !== undefined ? q.negative_marks : 0.33) === 0);
+        rows = rows.filter((q) => questionMetadata(q).negativeMarks === 0);
       } else {
         const targetVal = parseFloat(negativeMarking);
         if (!isNaN(targetVal)) {
           rows = rows.filter((q) => {
-            const val = Number(q.negative_marks !== undefined ? q.negative_marks : 0.33);
+            const val = questionMetadata(q).negativeMarks;
             return Math.abs(val - targetVal) < 0.05;
           });
         }
@@ -316,8 +160,10 @@ export async function getAdminQuestions(req, res) {
 
     if (search && search.trim()) {
       const qLower = search.trim().toLowerCase();
+      const referencedId = /^\d{2}-(.+)$/.exec(qLower)?.[1];
       rows = rows.filter(
         (q) =>
+          q.id.toLowerCase() === referencedId || questionIdentifiers(q, codes).questionCode.toLowerCase().includes(qLower) ||
           q.question_text?.toLowerCase().includes(qLower) ||
           q.option_a?.toLowerCase().includes(qLower) ||
           q.option_b?.toLowerCase().includes(qLower) ||
@@ -325,10 +171,11 @@ export async function getAdminQuestions(req, res) {
           q.option_d?.toLowerCase().includes(qLower) ||
           q.explanation?.toLowerCase().includes(qLower) ||
           q.topic?.toLowerCase().includes(qLower) ||
-          q.correct_answer?.toLowerCase().includes(qLower)
+        q.correct_answer?.toLowerCase().includes(qLower)
       );
     }
 
+    rows.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
     const total = rows.length;
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.max(1, parseInt(limit, 10) || 50);
@@ -336,17 +183,17 @@ export async function getAdminQuestions(req, res) {
     const paginated = rows.slice(startIndex, startIndex + limitNum);
 
     const questions = paginated.map((q) => {
-      const qType = (q.question_type || (q.correct_answer?.includes(',') ? 'MSQ' : (!q.option_a && !q.option_b ? 'NAT' : 'MCQ'))).toUpperCase();
+
       return {
         id: q.id,
         examId: q.exam_id,
         subjectId: q.subject_id,
         subjectName: q.subject_name,
+        ...questionIdentifiers(q, codes),
         topic: q.topic,
         difficulty: q.difficulty,
-        questionType: qType,
-        marks: q.marks !== undefined ? Number(q.marks) : (q.difficulty === 'Hard' ? 2 : 1),
-        negativeMarks: q.negative_marks !== undefined ? Number(q.negative_marks) : (qType === 'NAT' || qType === 'MSQ' ? 0 : (Number(q.marks) === 2 || q.difficulty === 'Hard' ? 0.66 : 0.33)),
+        ...questionMetadata(q),
+        imageUrl: imageUrl(q.image_name),
         question: q.question_text,
         options: {
           A: q.option_a,
@@ -373,214 +220,123 @@ export async function getAdminQuestions(req, res) {
   }
 }
 
-/**
- * 6. POST /api/admin/questions
- * Upload / create a single new exam prep question with custom parameters
- */
+function questionFields(input, bulk = false, examId = 'gate_cs') {
+  if (!input || typeof input !== 'object') return { error: 'Expected a question object.' };
+
+  const text = String(input.questionText ?? input.question ?? '').trim();
+  const subjectId = String(input.subjectId ?? input.subject_id ?? (bulk && examId === 'gate_cs' ? 'math' : '')).trim();
+  if (!text || !subjectId || subjectId === 'all' || subjectId.length > 64) return { error: 'Enter question text and choose an individual subject.' };
+  const subjectCatalog = examId === 'ssc_chsl' ? SSC_CHSL_SUBJECTS : GATE_SUBJECTS_METADATA;
+  if (examId === 'ssc_chsl' && !subjectCatalog.some(subject => subject.id !== 'all' && subject.id === subjectId)) {
+    return { error: 'Choose an SSC CHSL subject.' };
+  }
+  const subjectName = String(input.subjectName || input.subject_name ||
+    subjectCatalog.find(subject => subject.id === subjectId)?.name || subjectId);
+  const topic = String(input.topic ?? (bulk ? subjectName : '')).trim();
+  const difficulty = String(input.difficulty || 'Hard');
+
+  let options = ['A', 'B', 'C', 'D'].map(letter => String(
+    input['option' + letter] ?? input['option_' + letter.toLowerCase()] ?? input.options?.[letter] ?? ''
+  ).trim());
+  let answer = String(input.correctAnswer ?? input.correct_answer ?? (bulk ? 'A' : '')).trim();
+  const inferredType = questionMetadata({
+    correct_answer: answer, option_a: options[0], option_b: options[1]
+  }).questionType;
+  const questionType = String(input.questionType ?? input.question_type ?? inferredType).toUpperCase();
+  if (!['MCQ', 'MSQ', 'NAT'].includes(questionType)) return { error: 'Unknown question type.' };
+
+  if (questionType === 'NAT') {
+    options = ['', '', '', ''];
+  } else {
+    if (bulk) options = options.map((option, index) => option || 'Option ' + 'ABCD'[index]);
+    if (options.some(option => !option)) return { error: 'All four choices are required for MCQ and MSQ questions.' };
+    answer = answer.toUpperCase().replace(/\s*,\s*/g, ',');
+  }
+  const validAnswer = questionType === 'MCQ' ? /^[A-D]$/.test(answer)
+    : questionType === 'MSQ' ? /^[A-D](?:,[A-D]){0,3}$/.test(answer) && new Set(answer.split(',')).size === answer.split(',').length
+      : answer.length > 0 && answer.length <= 255;
+  if (!validAnswer) return { error: 'Provide a valid correct answer for the selected question type.' };
+
+  const marks = Math.round(Number(input.marks ?? (examId === 'ssc_chsl' ? 2 : difficulty === 'Hard' ? 2 : 1)) * 100) / 100;
+  const penalty = Math.round(Number(input.negativeMarks ?? input.negative_marks ?? (examId === 'ssc_chsl' ? 0.5 : defaultPenalty(questionType, marks))) * 100) / 100;
+  if (!(marks > 0 && marks <= 99.99 && penalty >= 0 && penalty <= 99.99)) {
+    return { error: 'Marks must be positive and negative marking must be zero or greater. Both must be below 100.' };
+  }
+  const explanation = String(input.explanation ?? '').trim();
+
+  const imageName = parseQuestionImage(input.imageUrl);
+  if (imageName === undefined) return { error: 'Upload the question image before saving it.' };
+  return { values: [subjectId, subjectName, topic, difficulty, questionType, marks, penalty, text, ...options, answer, explanation, imageName] };
+}
+
+const insertQuestions = rows => db.query(`
+  INSERT INTO exam_prep_questions (
+    id, exam_id, subject_id, subject_name, topic, difficulty,
+    question_type, marks, negative_marks, question_text,
+    option_a, option_b, option_c, option_d, correct_answer, explanation, image_name
+  ) VALUES ?
+`, [rows]);
+
 export async function createAdminQuestion(req, res) {
   try {
-    const {
-      examId = 'gate_cs',
-      subjectId,
-      subjectName,
-      topic = '',
-      difficulty = 'Hard',
-      questionText,
-      optionA,
-      optionB,
-      optionC,
-      optionD,
-      correctAnswer,
-      explanation = ''
-    } = req.body;
+    const examId = req.body.examId || 'gate_cs';
+    if (!supportedExam(examId)) return res.status(400).json({ success: false, message: 'Choose an exam.' });
+    const fields = questionFields(req.body, false, examId);
+    if (fields.error) return res.status(400).json({ success: false, message: fields.error });
 
-    if (!questionText || !questionText.trim()) {
-      return res.status(400).json({ success: false, message: 'Question text is required.' });
-    }
-    if (!optionA || !optionB || !optionC || !optionD) {
-      return res.status(400).json({ success: false, message: 'All four options (A, B, C, D) are required.' });
-    }
-    if (!correctAnswer || !['A', 'B', 'C', 'D'].includes(correctAnswer.toUpperCase())) {
-      return res.status(400).json({ success: false, message: 'Valid correct answer (A, B, C, or D) is required.' });
-    }
-    if (!subjectId) {
-      return res.status(400).json({ success: false, message: 'Subject ID is required.' });
-    }
-
-    // Lookup subject name if not passed
-    const subMeta = GATE_SUBJECTS_METADATA.find((s) => s.id === subjectId);
-    const finalSubjectName = subjectName || subMeta?.name || subjectId;
-
-    const id = `gate_${subjectId}_${Date.now()}_${uuidv4().slice(0, 6)}`;
-
-    await db.query(
-      `INSERT INTO exam_prep_questions (
-        id, exam_id, subject_id, subject_name, topic, difficulty,
-        question_text, option_a, option_b, option_c, option_d,
-        correct_answer, explanation
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        examId,
-        subjectId,
-        finalSubjectName,
-        topic.trim(),
-        difficulty,
-        questionText.trim(),
-        optionA.trim(),
-        optionB.trim(),
-        optionC.trim(),
-        optionD.trim(),
-        correctAnswer.toUpperCase(),
-        explanation.trim()
-      ]
-    );
-
-    return res.status(201).json({
-      success: true,
-      message: 'Question successfully added to Exam Prep Question Bank.',
-      questionId: id
-    });
+    const id = 'gate_' + uuidv4();
+    const subject_id = fields.values[0];
+    const codes = await db.getQuestionSubjectCodes([subject_id]);
+    await insertQuestions([[id, examId, ...fields.values]]);
+    return res.status(201).json({ success: true, message: 'Question added.', questionId: id, ...questionIdentifiers({ id, subject_id }, codes) });
   } catch (err) {
     console.error('[Admin API] Error creating question:', err);
-    return res.status(500).json({ success: false, message: 'Failed to create question', error: err.message });
+    return res.status(500).json({ success: false, message: 'Failed to create question' });
   }
 }
 
-/**
- * 7. POST /api/admin/questions/bulk
- * Bulk upload array of questions for exam prep
- */
 export async function bulkCreateAdminQuestions(req, res) {
   try {
     const { questions, examId = 'gate_cs' } = req.body;
-
-    if (!Array.isArray(questions) || questions.length === 0) {
+    if (!supportedExam(examId) || !Array.isArray(questions) || !questions.length) {
       return res.status(400).json({ success: false, message: 'Questions must be a non-empty array.' });
     }
-
-    let addedCount = 0;
-    for (const q of questions) {
-      if (!q.question && !q.questionText) continue;
-      const qText = q.question || q.questionText;
-      const optA = q.options?.A || q.optionA || q.option_a;
-      const optB = q.options?.B || q.optionB || q.option_b;
-      const optC = q.options?.C || q.optionC || q.option_c;
-      const optD = q.options?.D || q.optionD || q.option_d;
-      const cAns = (q.correctAnswer || q.correct_answer || 'A').toUpperCase();
-      const sId = q.subjectId || q.subject_id || 'math';
-      const subMeta = GATE_SUBJECTS_METADATA.find((s) => s.id === sId);
-      const sName = q.subjectName || q.subject_name || subMeta?.name || sId;
-      const topic = q.topic || sName;
-      const diff = q.difficulty || 'Hard';
-      const expl = q.explanation || '';
-
-      const id = `gate_${sId}_${Date.now()}_${uuidv4().slice(0, 6)}`;
-
-      await db.query(
-        `INSERT INTO exam_prep_questions (
-          id, exam_id, subject_id, subject_name, topic, difficulty,
-          question_text, option_a, option_b, option_c, option_d,
-          correct_answer, explanation
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          id,
-          examId,
-          sId,
-          sName,
-          topic,
-          diff,
-          qText,
-          optA || 'Option A',
-          optB || 'Option B',
-          optC || 'Option C',
-          optD || 'Option D',
-          cAns,
-          expl
-        ]
-      );
-      addedCount++;
+    const rows = [];
+    for (const [index, question] of questions.entries()) {
+      const fields = questionFields(question, true, examId);
+      if (fields.error) {
+        return res.status(400).json({ success: false, message: 'Question ' + (index + 1) + '. ' + fields.error });
+      }
+      rows.push(['gate_' + uuidv4(), String(examId), ...fields.values]);
     }
-
-    return res.status(201).json({
-      success: true,
-      addedCount,
-      message: `Successfully uploaded ${addedCount} questions into Exam Prep Question Bank.`
-    });
+    await db.getQuestionSubjectCodes(rows.map(row => row[2]));
+    await insertQuestions(rows);
+    return res.status(201).json({ success: true, addedCount: rows.length, message: 'Questions imported.' });
   } catch (err) {
     console.error('[Admin API] Error bulk creating questions:', err);
-    return res.status(500).json({ success: false, message: 'Failed to bulk upload questions', error: err.message });
+    return res.status(500).json({ success: false, message: 'Failed to bulk upload questions' });
   }
 }
 
-/**
- * 8. PUT /api/admin/questions/:id
- * Edit existing question parameters
- */
 export async function updateAdminQuestion(req, res) {
   try {
-    const { id } = req.params;
-    const {
-      subjectId,
-      subjectName,
-      topic,
-      difficulty,
-      questionType,
-      marks,
-      negativeMarks,
-      negative_marks,
-      questionText,
-      optionA,
-      optionB,
-      optionC,
-      optionD,
-      correctAnswer,
-      explanation
-    } = req.body;
-
-    const subMeta = GATE_SUBJECTS_METADATA.find((s) => s.id === subjectId);
-    const finalSubjectName = subjectName || subMeta?.name || subjectId;
-    const finalType = (questionType || 'MCQ').toUpperCase();
-    const finalMarks = marks !== undefined ? Number(marks) : 1;
-    const defaultNeg = (finalType === 'NAT' || finalType === 'MSQ') ? 0 : (finalMarks === 2 ? 0.66 : 0.33);
-    const finalNegMarks = negativeMarks !== undefined ? Number(negativeMarks) : (negative_marks !== undefined ? Number(negative_marks) : defaultNeg);
-
-    const finalOptA = finalType === 'NAT' ? '' : (optionA || '');
-    const finalOptB = finalType === 'NAT' ? '' : (optionB || '');
-    const finalOptC = finalType === 'NAT' ? '' : (optionC || '');
-    const finalOptD = finalType === 'NAT' ? '' : (optionD || '');
-    const finalAns = correctAnswer !== undefined && correctAnswer !== null ? correctAnswer.toString().trim() : 'A';
-
-    await db.query(
-      `UPDATE exam_prep_questions SET
-        subject_id = ?, subject_name = ?, topic = ?, difficulty = ?,
-        question_type = ?, marks = ?, negative_marks = ?,
-        question_text = ?, option_a = ?, option_b = ?, option_c = ?, option_d = ?,
-        correct_answer = ?, explanation = ?
-      WHERE id = ?`,
-      [
-        subjectId,
-        finalSubjectName,
-        topic,
-        difficulty,
-        finalType,
-        finalMarks,
-        finalNegMarks,
-        questionText,
-        finalOptA,
-        finalOptB,
-        finalOptC,
-        finalOptD,
-        finalAns,
-        explanation,
-        id
-      ]
-    );
-
+    const [current] = await db.query('SELECT * FROM exam_prep_questions WHERE id = ?', [req.params.id]);
+    if (!current) return resourceNotFound(res);
+    const fields = questionFields(req.body, false, current.exam_id || 'gate_cs');
+    if (fields.error) return res.status(400).json({ success: false, message: fields.error });
+    await db.getQuestionSubjectCodes([fields.values[0]]);
+    if (req.body.imageUrl === undefined) fields.values[fields.values.length - 1] = current.image_name || null;
+    const result = await db.query(`UPDATE exam_prep_questions SET
+      subject_id = ?, subject_name = ?, topic = ?, difficulty = ?,
+      question_type = ?, marks = ?, negative_marks = ?,
+      question_text = ?, option_a = ?, option_b = ?, option_c = ?, option_d = ?,
+      correct_answer = ?, explanation = ?, image_name = ?
+      WHERE id = ?`, [...fields.values, req.params.id]);
+    if (!result.affectedRows) return resourceNotFound(res);
     return res.json({ success: true, message: 'Question updated successfully.' });
   } catch (err) {
     console.error('[Admin API] Error updating question:', err);
-    return res.status(500).json({ success: false, message: 'Failed to update question', error: err.message });
+    return res.status(500).json({ success: false, message: 'Failed to update question' });
   }
 }
 
@@ -591,11 +347,33 @@ export async function updateAdminQuestion(req, res) {
 export async function deleteAdminQuestion(req, res) {
   try {
     const { id } = req.params;
-    await db.query('DELETE FROM exam_prep_questions WHERE id = ?', [id]);
+    const result = await db.query('DELETE FROM exam_prep_questions WHERE id = ?', [id]);
+    if (!result.affectedRows) return resourceNotFound(res);
     return res.json({ success: true, message: 'Question removed from Exam Prep bank.' });
   } catch (err) {
     console.error('[Admin API] Error deleting question:', err);
     return res.status(500).json({ success: false, message: 'Failed to delete question', error: err.message });
+  }
+}
+
+export async function bulkDeleteAdminQuestions(req, res) {
+  const { examId, ids } = req.body || {};
+  if (!supportedExam(examId) || !Array.isArray(ids) || !ids.length || ids.length > 100 ||
+      ids.some(id => typeof id !== 'string' || !id.trim() || id.length > 100)) {
+    return res.status(400).json({ success: false, message: 'Select up to 100 valid questions from one exam.' });
+  }
+
+  const questionIds = [...new Set(ids.map(id => id.trim()))];
+  const placeholders = questionIds.map(() => '?').join(', ');
+  try {
+    const result = await db.query(
+      `DELETE FROM exam_prep_questions WHERE exam_id = ? AND id IN (${placeholders})`,
+      [examId, ...questionIds]
+    );
+    return res.json({ success: true, deletedCount: result.affectedRows });
+  } catch (err) {
+    console.error('[Admin API] Error deleting selected questions:', err);
+    return res.status(500).json({ success: false, message: 'Failed to delete selected questions.' });
   }
 }
 
@@ -606,25 +384,48 @@ export async function deleteAdminQuestion(req, res) {
 export async function getAdminTopics(req, res) {
   try {
     const { examId = 'gate_cs', subjectId } = req.query;
-    let questions = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
-    if (subjectId && subjectId !== 'all') {
-      questions = questions.filter((q) => q.subject_id === subjectId);
-    }
+    if (!supportedExam(examId)) return res.status(400).json({ success: false, message: 'Choose an exam.' });
+    const [questions, saved] = await Promise.all([
+      db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]),
+      db.query('SELECT * FROM exam_prep_topics WHERE exam_id = ?', [examId])
+    ]);
+    const matchesSubject = id => !subjectId || subjectId === 'all' || id === subjectId;
+    const catalog = examId === 'ssc_chsl' ? SSC_CHSL_SUBJECTS : GATE_SUBJECTS_METADATA;
 
-    const topicsBySubject = {};
+    const subjects = new Map();
+    function group(id, name) {
+      if (!subjects.has(id)) {
+        subjects.set(id, { id, name: catalog.find(subject => subject.id === id)?.name || name || id, count: 0, topics: new Map() });
+      }
+      return subjects.get(id);
+    }
+    const questionSubjects = new Map(questions.map(q => [q.subject_id, q.subject_name]));
+    for (const topic of saved) {
+      if (matchesSubject(topic.subject_id)) {
+        group(topic.subject_id, questionSubjects.get(topic.subject_id)).topics.set(topic.topic_key, { name: topic.name, count: 0 });
+      }
+    }
     for (const q of questions) {
-      if (!topicsBySubject[q.subject_id]) topicsBySubject[q.subject_id] = new Set();
-      if (q.topic) topicsBySubject[q.subject_id].add(q.topic);
+      if (!matchesSubject(q.subject_id)) continue;
+      const subject = group(q.subject_id, q.subject_name);
+      subject.count += 1;
+      const name = q.topic?.trim();
+      if (name) {
+        const key = name.toLowerCase();
+        const topic = subject.topics.get(key) || { name, count: 0 };
+        topic.count += 1;
+        subject.topics.set(key, topic);
+      }
     }
 
-    const formatted = {};
-    for (const [sId, set] of Object.entries(topicsBySubject)) {
-      formatted[sId] = Array.from(set);
-    }
+    const codes = await db.getQuestionSubjectCodes(subjects.keys());
+    const groups = Array.from(subjects.values(), subject => ({ ...subject, code: codes.get(subject.id), topics: Array.from(subject.topics.values()) }));
 
     return res.json({
       success: true,
-      topics: formatted
+      topics: Object.fromEntries(groups.map(subject => [subject.id, subject.topics.map(topic => topic.name)])),
+      groups,
+      subjectCodes: { ...subjectCodes, ...Object.fromEntries(groups.map(subject => [subject.id, subject.code])) }
     });
   } catch (err) {
     console.error('[Admin API] Error getting topics:', err);
@@ -632,59 +433,26 @@ export async function getAdminTopics(req, res) {
   }
 }
 
-/**
- * 11. POST /api/admin/verify
- * Authenticate and verify administrator credentials / security passcode
- */
-export async function verifyAdminPasscode(req, res) {
+export async function addAdminTopic(req, res) {
   try {
-    const { passcode, email, password } = req.body;
-
-    const MASTER_PASSCODES = [
-      'admin123',
-      'admin',
-      'edumindadmin',
-      'EduMind@Admin2026',
-      process.env.ADMIN_PASSCODE
-    ].filter(Boolean);
-
-    // Check passcode match
-    if (passcode && MASTER_PASSCODES.includes(passcode.trim())) {
-      return res.json({
-        success: true,
-        message: 'Admin authorization granted',
-        role: 'admin'
-      });
+    const { examId, subjectId, name } = req.body || {};
+    const topic = typeof name === 'string' ? name.trim() : '';
+    if (!supportedExam(examId) || typeof subjectId !== 'string' || !subjectId || subjectId === 'all' || subjectId.length > 64 || !topic || topic.length > 150) {
+      return res.status(400).json({ success: false, message: 'Choose a subject and enter a topic name up to 150 characters.' });
     }
-
-    // Check credentials match if email/password provided
-    if (email && password) {
-      const cleanEmail = email.trim().toLowerCase();
-      const rows = await db.query('SELECT * FROM users WHERE email = ?', [cleanEmail]);
-      const user = rows && rows[0];
-      if (user && (user.role === 'admin' || cleanEmail === 'ketanniranjan996@gmail.com' || cleanEmail.includes('admin'))) {
-        return res.json({
-          success: true,
-          message: 'Admin account verified',
-          role: 'admin',
-          user: {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            candidateId: user.candidate_id,
-            role: 'admin'
-          }
-        });
+    const catalog = examId === 'ssc_chsl' ? SSC_CHSL_SUBJECTS : GATE_SUBJECTS_METADATA;
+    if (!catalog.some(subject => subject.id === subjectId)) {
+      const questions = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
+      if (!questions.some(question => question.subject_id === subjectId)) {
+        return res.status(400).json({ success: false, message: 'Choose a subject for this exam.' });
       }
     }
-
-    return res.status(401).json({
-      success: false,
-      message: 'Invalid administrator passcode or insufficient permissions.'
-    });
+    const result = await db.query('INSERT IGNORE INTO exam_prep_topics (exam_id, subject_id, topic_key, name) VALUES (?, ?, ?, ?)',
+      [examId, subjectId, topic.toLowerCase(), topic]);
+    return res.status(result.affectedRows ? 201 : 200).json({ success: true, created: Boolean(result.affectedRows) });
   } catch (err) {
-    console.error('[Admin API] Error verifying admin:', err);
-    return res.status(500).json({ success: false, message: 'Verification failed', error: err.message });
+    console.error('[Admin API] Error saving topic:', err);
+    return res.status(500).json({ success: false, message: 'Failed to save topic.' });
   }
 }
 

@@ -13,19 +13,23 @@ import {
   RefreshCw,
   Plus
 } from 'lucide-react';
-import { GATE_SUBJECTS } from '../../data/curatedExams';
+import AdminWeeklyChallenge from './AdminWeeklyChallenge';
+import { useAdminPasswordConfirmation } from './AdminPasswordConfirmation';
+import { getExamTrack } from '../../data/examTracks';
 import { generateExamPrepTest, fetchExamPrepTests, deleteExamPrepTest, fetchAdminQuestions } from '../../utils/api';
 
-export default function AdminMockTestManager({ onLaunchExam }) {
+export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' }) {
+  const confirmAdminChange = useAdminPasswordConfirmation();
   const [tests, setTests] = useState([]);
   const [loadingTests, setLoadingTests] = useState(true);
   const [totalBankQuestions, setTotalBankQuestions] = useState(0);
 
   // Form State for Generator
-  const [testTitle, setTestTitle] = useState('GATE CS/IT Benchmark Full Mock Test');
+  const exam = getExamTrack(examId);
+  const [testTitle, setTestTitle] = useState(exam.name + ' Mock Test');
   const [selectedSubjects, setSelectedSubjects] = useState(['all']);
   const [questionCount, setQuestionCount] = useState(10);
-  const [difficulty, setDifficulty] = useState('Hard');
+  const [difficulty, setDifficulty] = useState('Mixed');
   const [timeLimitMinutes, setTimeLimitMinutes] = useState(25);
   const [generating, setGenerating] = useState(false);
   const [message, setMessage] = useState(null);
@@ -37,7 +41,7 @@ export default function AdminMockTestManager({ onLaunchExam }) {
 
   async function loadQuestionStats() {
     try {
-      const res = await fetchAdminQuestions({ examId: 'gate_cs', limit: 1 });
+      const res = await fetchAdminQuestions({ examId, limit: 1 });
       setTotalBankQuestions(res.total || 0);
     } catch {}
   }
@@ -45,8 +49,8 @@ export default function AdminMockTestManager({ onLaunchExam }) {
   async function loadTests() {
     setLoadingTests(true);
     try {
-      const res = await fetchExamPrepTests('gate_cs');
-      setTests(res.tests || []);
+      const res = await fetchExamPrepTests(examId);
+      setTests((res.tests || []).filter(test => !test.isPrivate));
     } catch (err) {
       console.warn('Failed to load mock tests:', err.message);
     } finally {
@@ -84,13 +88,14 @@ export default function AdminMockTestManager({ onLaunchExam }) {
     setMessage(null);
 
     try {
-      const res = await generateExamPrepTest({
-        examId: 'gate_cs',
+      const res = await confirmAdminChange('Publish this mock test?', password => generateExamPrepTest({
+        publish: true,
+        examId,
         subjectIds: selectedSubjects,
         difficulty,
         questionCount,
         timeLimitMinutes
-      });
+      }, password));
 
       if (res.success) {
         setMessage({
@@ -103,19 +108,18 @@ export default function AdminMockTestManager({ onLaunchExam }) {
         setMessage({ type: 'error', text: res.message || 'Failed to generate test.' });
       }
     } catch (err) {
-      setMessage({ type: 'error', text: err.message || 'Generation failed.' });
+      if (err.name !== 'AbortError') setMessage({ type: 'error', text: err.message || 'Generation failed.' });
     } finally {
       setGenerating(false);
     }
   }
 
   async function handleDelete(id, title) {
-    if (!window.confirm(`Are you sure you want to delete mock test "${title}"?`)) return;
     try {
-      await deleteExamPrepTest(id);
+      await confirmAdminChange(`Delete mock test “${title}”?`, password => deleteExamPrepTest(id, password));
       setTests((prev) => prev.filter((t) => t.id !== id));
     } catch (err) {
-      alert('Failed to delete mock test: ' + err.message);
+      if (err.name !== 'AbortError') setMessage({ type: 'error', text: err.message });
     }
   }
 
@@ -173,6 +177,8 @@ export default function AdminMockTestManager({ onLaunchExam }) {
         </div>
       )}
 
+      <AdminWeeklyChallenge examId={examId} onPublish={loadTests} />
+
       {/* Grid: Left = Generator Form, Right = Published Tests */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Test Configuration Form (5 cols) */}
@@ -223,7 +229,7 @@ export default function AdminMockTestManager({ onLaunchExam }) {
                   <span>All 10 Subjects (Full Syllabus)</span>
                   {selectedSubjects.includes('all') && <CheckCircle2 className="w-3.5 h-3.5" />}
                 </button>
-                {GATE_SUBJECTS.map((sub) => {
+                {exam.subjects.map((sub) => {
                   const isChecked = selectedSubjects.includes(sub.id);
                   return (
                     <button
@@ -409,8 +415,9 @@ export default function AdminMockTestManager({ onLaunchExam }) {
                           onClick={() => {
                             const quizPayload = {
                               id: test.id,
+                            weeklyChallenge: test.weeklyChallenge,
                               quizTitle: test.title,
-                              track: 'gate_cs',
+                              track: examId,
                               difficulty: test.difficulty,
                               totalQuestions: test.totalQuestions || qList.length,
                               timeLimitMinutes: test.timeLimitMinutes || 25,

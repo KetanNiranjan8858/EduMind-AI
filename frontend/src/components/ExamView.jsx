@@ -1,21 +1,23 @@
+import { isExamPrepTrack } from '../data/examTracks';
+import QuestionAnswerInput from './QuestionAnswerInput';
+import QuestionImage from './QuestionImage';
+import ReportQuestionButton from './examprep/ReportQuestionButton';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Clock,
-  CheckCircle,
   AlertCircle,
   Bookmark,
   ChevronLeft,
   ChevronRight,
   RotateCcw,
   Send,
-  User,
   Shield,
-  HelpCircle,
   Award
 } from 'lucide-react';
-import { getSafeOptions, formatTime, cleanQuestionStatement } from '../utils/helpers';
+import { getQuestionRules, hasResponse, formatTime, cleanQuestionStatement } from '../utils/helpers';
 
-export default function ExamView({ quiz, onSubmitExam, onExit }) {
+export default function ExamView(props) {
+  const { quiz, onExit } = props;
   if (!quiz || !quiz.questions || quiz.questions.length === 0) {
     return (
       <div className="min-h-screen bg-[#F4EFE6] flex items-center justify-center p-6 text-center font-sans">
@@ -36,48 +38,53 @@ export default function ExamView({ quiz, onSubmitExam, onExit }) {
     );
   }
 
+  return <TimedExam {...props} />;
+}
+
+function TimedExam({ quiz, onSubmitExam, onExit, accountKey }) {
   const questions = quiz.questions;
   const totalQuestions = questions.length;
 
-  // Restore or initialize state from localStorage
-  const examStorageKey = `edumind_cbt_session_${quiz.generatedAt || 'active'}`;
-
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [userAnswers, setUserAnswers] = useState({});
-  // Status map: 'answered' | 'not_answered' | 'marked' | 'not_visited'
-  const [questionStatus, setQuestionStatus] = useState(() => {
-    const initialStatus = {};
-    questions.forEach((q, idx) => {
-      initialStatus[q.id !== undefined ? q.id : idx + 1] = idx === 0 ? 'not_answered' : 'not_visited';
-    });
-    return initialStatus;
-  });
-
-  const [questionTimes, setQuestionTimes] = useState({});
+  const examStorageKey = "edumind_cbt_session_" + accountKey + "_" + (quiz.sessionId || quiz.generatedAt || 'active');
+  const saved = useRef(null);
+  if (saved.current === null) {
+    try { saved.current = JSON.parse(localStorage.getItem(examStorageKey)) || {}; }
+    catch { saved.current = {}; }
+  }
+  const duration = Math.max(1, Math.round((Number(quiz.timeLimitMinutes) || totalQuestions) * 60));
+  const [deadline] = useState(() => quiz.deadline || saved.current.deadline || Date.now() + duration * 1000);
+  const [remaining, setRemaining] = useState(() => Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+  const submitted = useRef(false);
+  const [currentIndex, setCurrentIndex] = useState(() => Math.min(totalQuestions - 1, Math.max(0, saved.current.currentIndex || 0)));
+  const [userAnswers, setUserAnswers] = useState(saved.current.userAnswers || {});
+  const [questionStatus, setQuestionStatus] = useState(saved.current.questionStatus || { [questions[0].id ?? 1]: 'not_answered' });
+  const [questionTimes, setQuestionTimes] = useState(saved.current.questionTimes || {});
   const [showSubmitModal, setShowSubmitModal] = useState(false);
+  const [showQuestionPalette, setShowQuestionPalette] = useState(false);
 
   const activeQuestion = questions[currentIndex];
-  const activeQuestionId = activeQuestion.id !== undefined ? activeQuestion.id : currentIndex + 1;
-  const safeOptions = getSafeOptions(activeQuestion.options);
+  const activeQuestionId = activeQuestion.id ?? currentIndex + 1;
+  const rules = getQuestionRules(activeQuestion);
 
-  // Restore previous CBT session if available
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(examStorageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.userAnswers) setUserAnswers(parsed.userAnswers);
-        if (parsed.questionStatus) setQuestionStatus(parsed.questionStatus);
-        if (parsed.questionTimes) setQuestionTimes(parsed.questionTimes);
-        if (parsed.currentIndex !== undefined) setCurrentIndex(parsed.currentIndex);
-      }
-    } catch (e) {
-      console.warn('Failed to restore CBT session:', e);
+    function updateCountdown() {
+      setRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
     }
-  }, [examStorageKey]);
+    const timer = setInterval(updateCountdown, 250);
+    window.addEventListener('focus', updateCountdown);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', updateCountdown);
+    };
+  }, [deadline]);
+
+  useEffect(() => {
+    if (remaining === 0) handleFinalSubmit();
+  }, [remaining]);
 
   // Save session state to localStorage on update
   useEffect(() => {
+    if (submitted.current) return;
     try {
       localStorage.setItem(
         examStorageKey,
@@ -85,13 +92,14 @@ export default function ExamView({ quiz, onSubmitExam, onExit }) {
           userAnswers,
           questionStatus,
           questionTimes,
-          currentIndex
+          currentIndex,
+          deadline
         })
       );
     } catch (e) {
       // quota or local storage restriction
     }
-  }, [userAnswers, questionStatus, questionTimes, currentIndex, examStorageKey]);
+  }, [userAnswers, questionStatus, questionTimes, currentIndex, examStorageKey, deadline]);
 
   // Per-question active time counter (tracks time spent on current question)
   useEffect(() => {
@@ -106,13 +114,15 @@ export default function ExamView({ quiz, onSubmitExam, onExit }) {
   }, [activeQuestionId]);
 
   function handleSelectOption(optKey) {
-    setUserAnswers((prev) => ({
-      ...prev,
-      [activeQuestionId]: optKey
+    if (Date.now() >= deadline) return;
+    setUserAnswers(prev => ({ ...prev, [activeQuestionId]: optKey }));
+    setQuestionStatus(prev => prev[activeQuestionId] === 'marked' ? prev : ({
+      ...prev, [activeQuestionId]: hasResponse(optKey) ? 'answered' : 'not_answered'
     }));
   }
 
   function handleClearResponse() {
+    if (Date.now() >= deadline) return;
     setUserAnswers((prev) => {
       const copy = { ...prev };
       delete copy[activeQuestionId];
@@ -126,7 +136,7 @@ export default function ExamView({ quiz, onSubmitExam, onExit }) {
   }
 
   function handleSaveAndNext() {
-    const hasAnswer = userAnswers[activeQuestionId] !== undefined;
+    const hasAnswer = hasResponse(userAnswers[activeQuestionId]);
 
     setQuestionStatus((prev) => ({
       ...prev,
@@ -167,19 +177,22 @@ export default function ExamView({ quiz, onSubmitExam, onExit }) {
     });
 
     setCurrentIndex(index);
+    setShowQuestionPalette(false);
   }
 
   function handleFinalSubmit() {
-    // Clear in-flight CBT session from localStorage
-    localStorage.removeItem(examStorageKey);
-    const totalSpent = Object.values(questionTimes).reduce((acc, curr) => acc + (Number(curr) || 0), 0);
+    if (submitted.current) return;
+    submitted.current = true;
+    try { localStorage.removeItem(examStorageKey); } catch {}
+    const timeLeft = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     onSubmitExam({
-      quiz,
-      userAnswers,
-      questionTimes,
-      timeTakenSeconds: totalSpent
+      quiz, userAnswers, questionTimes,
+      timeTakenSeconds: Math.min(duration, Math.max(0, duration - timeLeft)),
+      timedOut: timeLeft === 0
     });
   }
+
+  const submittedAnswerCount = questions.filter((question, index) => hasResponse(userAnswers[question.id ?? index + 1])).length;
 
   // Calculate live legend counts
   const statusCounts = {
@@ -200,137 +213,83 @@ export default function ExamView({ quiz, onSubmitExam, onExit }) {
   });
 
   return (
-    <div className="min-h-screen bg-dark-950 text-slate-100 flex flex-col select-none">
-      {/* Top Professional CBT Header */}
-      <header className="h-16 bg-dark-900 border-b border-slate-800 px-6 flex items-center justify-between shrink-0 shadow-md">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <div className="p-2 duo-gradient text-white rounded-lg shadow-sm shadow-indigo-500/20">
-              <Award className="w-5 h-5 text-cyan-200" />
+    <div className="min-h-screen bg-dark-950 text-slate-100 flex h-dvh flex-col overflow-hidden">
+      <header className="shrink-0 border-b border-sand-300 bg-white px-3 py-2.5 sm:px-5">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 md:flex-nowrap">
+          <div className="flex min-w-0 flex-auto items-center gap-2 sm:gap-3 md:flex-1">
+            <div className="hidden shrink-0 rounded-lg bg-teal-800 p-2 text-white sm:block">
+              <Award className="h-5 w-5" />
             </div>
-            <div>
-              <h1 className="text-sm font-bold tracking-wide uppercase text-slate-100 flex items-center gap-2">
-                <span>{quiz.quizTitle || 'CBT Examination Portal'}</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-indigo-500/15 text-cyan-300 border border-cyan-500/30">
-                  {quiz.difficulty || 'Medium'}
-                </span>
-              </h1>
-              <p className="text-[11px] text-slate-400 font-mono">
-                Candidate ID: EDUMIND-CBT-{String(quiz.totalQuestions || 10).padStart(3, '0')} • Section: Computer Science & Systems
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Time Spent on Question & Submit */}
-        <div className="flex items-center gap-6">
-          {/* Active Time Tracker Per Question */}
-          <div className="flex items-center gap-2.5 px-4 py-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 font-mono text-cyan-300 shadow-sm">
-            <Clock className="w-4 h-4 text-cyan-400 animate-pulse" />
-            <div className="text-right">
-              <span className="text-xs text-slate-400 uppercase mr-1.5 font-sans font-medium">
-                Time on Q{currentIndex + 1}:
-              </span>
-              <span className="text-base font-bold tracking-wider text-cyan-200">
-                {formatTime(questionTimes[activeQuestionId] || 0)}
-              </span>
-            </div>
+            <h1 className="text-sm font-bold leading-snug text-slate-100">
+              {quiz.quizTitle || 'CBT Examination Portal'}
+            </h1>
+            <span className="shrink-0 rounded-full border border-sand-300 bg-cream-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+              {quiz.difficulty || 'Medium'}
+            </span>
           </div>
 
-          <button
-            onClick={() => setShowSubmitModal(true)}
-            className="px-5 py-2.5 duo-gradient duo-gradient-hover text-white text-xs font-semibold rounded-xl flex items-center gap-2 shadow-lg shadow-indigo-500/20 transition-all cursor-pointer"
-          >
-            <Send className="w-4 h-4" />
-            <span>Submit Exam</span>
-          </button>
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto md:shrink-0">
+            <div className="flex min-h-9 items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-teal-900">
+              <Clock className="h-4 w-4 shrink-0" />
+              <span className="text-xs font-medium">Time left</span>
+              <span className="font-mono text-sm font-bold tabular-nums">{formatTime(remaining)}</span>
+            </div>
+            <button type="button" onClick={onExit} title="The countdown continues while you are away"
+              className="min-h-9 rounded-lg border border-sand-300 px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50">
+              Leave exam
+            </button>
+            <button
+              type="button"
+              aria-expanded={showQuestionPalette}
+              aria-controls="exam-question-palette"
+              onClick={() => setShowQuestionPalette(open => !open)}
+              className="min-h-9 rounded-lg border border-sand-300 px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50 md:hidden"
+            >
+              {showQuestionPalette ? 'Close questions' : 'Questions'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSubmitModal(true)}
+              className="flex min-h-9 items-center gap-1.5 rounded-lg bg-teal-800 px-2.5 text-xs font-semibold text-white hover:bg-teal-900"
+            >
+              <Send className="hidden h-4 w-4 sm:block" />
+              <span>Submit exam</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Main Split Screen */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left Side: Active Question & Radio Options */}
-        <main className="flex-1 flex flex-col bg-dark-950 overflow-y-auto border-r border-slate-800">
-          {/* Question Sub-header */}
-          <div className="px-8 py-3.5 bg-dark-900/50 border-b border-slate-800 flex items-center justify-between text-xs font-medium">
-            <div className="flex items-center gap-3">
-              <span className="font-bold text-slate-200 text-sm">
-                Question {currentIndex + 1} of {totalQuestions}
-              </span>
-              <span className="text-slate-500">|</span>
-              <span className="text-slate-400">
-                Marks: <strong className="text-emerald-400">+1.00</strong> / Negative:{' '}
-                <strong className="text-rose-400">-0.33</strong>
-              </span>
-            </div>
-
-            {/* Dual-Timer 2: Per-question active timer */}
-            <div className="flex items-center gap-1.5 text-slate-400 font-mono text-[11px] bg-dark-950 px-2.5 py-1 rounded-md border border-slate-800">
-              <Clock className="w-3 h-3 text-cyan-400" />
-              <span>
-                Spent on Q{currentIndex + 1}:{' '}
-                <strong className="text-cyan-300">
-                  {formatTime(questionTimes[activeQuestionId] || 0)}
-                </strong>
-              </span>
-            </div>
+      <div className="relative flex min-h-0 flex-1">
+        <main className={`${showQuestionPalette ? 'hidden' : 'flex'} min-w-0 flex-1 flex-col md:flex md:border-r md:border-sand-300`}>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-sand-300 bg-cream-50 px-4 py-2.5 text-xs sm:px-6">
+            <span className="text-sm font-bold text-slate-100">Question {currentIndex + 1} of {totalQuestions}</span>
+            <span className="text-slate-300">
+              {rules.type} · Marks <strong className="text-emerald-800">+{rules.marks}</strong>
+              <span className="mx-1.5" aria-hidden="true">·</span>
+              Penalty <strong className="text-rose-800">−{rules.negativeMarks}</strong>
+            </span>
           </div>
 
-          {/* Question Statement & Options (Seamless, Frameless Layout) */}
-          <div className="flex-1 p-8 max-w-3xl space-y-6">
-            {/* Question Text */}
-            <div className="py-2">
-              <p className="text-sm sm:text-base text-slate-100 font-medium leading-relaxed font-sans whitespace-pre-wrap">
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="max-w-3xl space-y-5 p-4 sm:p-7">
+              {activeQuestion.questionCode && <p className="break-all font-mono text-xs text-slate-300">Question ID {activeQuestion.questionCode}</p>}
+              <p className="whitespace-pre-wrap break-words text-base font-medium leading-relaxed text-slate-100">
                 {cleanQuestionStatement(activeQuestion.question, quiz?.sourceFiles)}
               </p>
-            </div>
-
-            {/* Options List (Clean, Boxless Choices) */}
-            <div className="space-y-1.5 pt-1">
-              {safeOptions.map((opt) => {
-                const isSelected = userAnswers[activeQuestionId] === opt.key;
-                return (
-                  <div
-                    key={opt.key}
-                    onClick={() => handleSelectOption(opt.key)}
-                    className={`flex items-start gap-3 py-2.5 px-3 rounded-xl transition-colors cursor-pointer select-none ${
-                      isSelected
-                        ? 'bg-indigo-500/15 text-white font-medium'
-                        : 'hover:bg-slate-800/50 text-slate-300'
-                    }`}
-                  >
-                    {/* Radio Indicator */}
-                    <div
-                      className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
-                        isSelected
-                          ? 'border-cyan-400 bg-cyan-500 text-white'
-                          : 'border-slate-600 bg-transparent'
-                      }`}
-                    >
-                      {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                    </div>
-
-                    {/* Option Text */}
-                    <div className="flex-1 text-xs sm:text-sm leading-relaxed">
-                      <span className={`font-bold mr-2 font-mono ${isSelected ? 'text-cyan-400' : 'text-slate-400'}`}>
-                        {opt.key}.
-                      </span>
-                      <span>{opt.text}</span>
-                    </div>
-                  </div>
-                );
-              })}
+              <QuestionImage url={activeQuestion.imageUrl} />
+              <QuestionAnswerInput question={activeQuestion} value={userAnswers[activeQuestionId]} onChange={handleSelectOption} disabled={remaining === 0} />
+              {isExamPrepTrack(quiz.track) && <ReportQuestionButton key={activeQuestionId} question={activeQuestion} />}
             </div>
           </div>
 
           {/* Bottom Controls Bar */}
-          <footer className="p-4 px-8 border-t border-slate-800 bg-dark-900 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-3">
+          <footer className="grid shrink-0 grid-cols-2 gap-2 border-t border-sand-300 bg-white p-2.5 sm:p-4 lg:flex lg:items-center lg:justify-between">
+            <div className="contents lg:flex lg:items-center lg:gap-2">
               <button
                 type="button"
                 onClick={handleClearResponse}
                 disabled={userAnswers[activeQuestionId] === undefined}
-                className="px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white bg-dark-850 hover:bg-slate-800 disabled:opacity-30 rounded-xl border border-slate-700/60 flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-sand-300 px-2.5 text-xs font-semibold text-slate-200 hover:bg-cream-50 disabled:opacity-45"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
                 <span>Clear Response</span>
@@ -339,19 +298,19 @@ export default function ExamView({ quiz, onSubmitExam, onExit }) {
               <button
                 type="button"
                 onClick={handleMarkForReviewAndNext}
-                className="px-4 py-2 text-xs font-semibold text-cyan-300 hover:text-white bg-indigo-500/15 hover:bg-indigo-600 rounded-xl border border-indigo-500/30 hover:border-cyan-400/50 flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
               >
-                <Bookmark className="w-3.5 h-3.5 text-cyan-400" />
+                <Bookmark className="h-3.5 w-3.5 shrink-0" />
                 <span>Mark for Review & Next</span>
               </button>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="contents lg:flex lg:items-center lg:gap-2">
               <button
                 type="button"
                 onClick={() => goToQuestion(currentIndex - 1)}
                 disabled={currentIndex === 0}
-                className="px-4 py-2 text-xs font-medium text-slate-300 hover:text-white bg-dark-850 hover:bg-slate-800 disabled:opacity-30 rounded-xl border border-slate-700/60 flex items-center gap-1 transition-colors cursor-pointer"
+                className="flex min-h-10 items-center justify-center gap-1 rounded-lg border border-sand-300 px-2.5 text-xs font-semibold text-slate-200 hover:bg-cream-50 disabled:opacity-45"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Previous</span>
@@ -360,7 +319,7 @@ export default function ExamView({ quiz, onSubmitExam, onExit }) {
               <button
                 type="button"
                 onClick={handleSaveAndNext}
-                className="px-5 py-2 text-xs font-semibold text-white duo-gradient duo-gradient-hover rounded-xl flex items-center gap-1 shadow-md shadow-indigo-500/20 transition-all cursor-pointer"
+                className="flex min-h-10 items-center justify-center gap-1 rounded-lg bg-teal-800 px-3 text-xs font-semibold text-white hover:bg-teal-900"
               >
                 <span>Save & Next</span>
                 <ChevronRight className="w-4 h-4" />
@@ -369,19 +328,11 @@ export default function ExamView({ quiz, onSubmitExam, onExit }) {
           </footer>
         </main>
 
-        {/* Right Side: Professional Color-Coded Question Palette */}
-        <aside className="w-80 bg-dark-900 flex flex-col shrink-0 overflow-y-auto">
-          {/* Candidate Card */}
-          <div className="p-4 border-b border-slate-800 flex items-center gap-3 bg-dark-850">
-            <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300">
-              <User className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-xs font-bold text-slate-200">Candidate Workspace</h3>
-              <p className="text-[11px] text-slate-400 font-mono">Roll: #2026-GATE-091</p>
-            </div>
-          </div>
-
+        <aside
+          id="exam-question-palette"
+          aria-label="Question navigation"
+          className={`${showQuestionPalette ? 'flex' : 'hidden'} min-w-0 flex-1 flex-col overflow-y-auto bg-white md:flex md:w-72 md:flex-none lg:w-80`}
+        >
           {/* Color-Coded Status Legend */}
           <div className="p-4 border-b border-slate-800 space-y-2 text-xs">
             <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
@@ -442,8 +393,10 @@ export default function ExamView({ quiz, onSubmitExam, onExit }) {
                     key={qId}
                     type="button"
                     onClick={() => goToQuestion(idx)}
+                    aria-current={isCurrent ? 'step' : undefined}
+                    aria-label={'Question ' + (idx + 1) + ', ' + status.replaceAll('_', ' ')}
                     className={`h-9 rounded-lg font-mono text-xs font-bold border transition-all flex items-center justify-center relative cursor-pointer ${colorClass} ${
-                      isCurrent ? 'ring-2 ring-cyan-400 ring-offset-2 ring-offset-dark-900 scale-105' : ''
+                      isCurrent ? 'ring-2 ring-teal-800 ring-offset-2 ring-offset-white' : ''
                     }`}
                   >
                     {idx + 1}
@@ -453,12 +406,6 @@ export default function ExamView({ quiz, onSubmitExam, onExit }) {
             </div>
           </div>
 
-          {/* Quick instructions footer */}
-          <div className="p-4 border-t border-slate-800 bg-dark-950/60 text-[11px] text-slate-500">
-            <p>
-              Active time spent per question is tracked in real-time. Answers are continuously saved and synced across sessions.
-            </p>
-          </div>
         </aside>
       </div>
 
@@ -483,20 +430,20 @@ export default function ExamView({ quiz, onSubmitExam, onExit }) {
                 <strong className="text-slate-100 font-mono">{totalQuestions}</strong>
               </div>
               <div className="flex items-center justify-between p-2 rounded bg-dark-900">
-                <span className="text-emerald-400">Answered:</span>
-                <strong className="text-emerald-400 font-mono">{statusCounts.answered}</strong>
+                <span className="text-emerald-800">Answered:</span>
+                <strong className="text-emerald-800 font-mono">{submittedAnswerCount}</strong>
               </div>
               <div className="flex items-center justify-between p-2 rounded bg-dark-900">
-                <span className="text-rose-400">Not Answered:</span>
-                <strong className="text-rose-400 font-mono">{statusCounts.not_answered}</strong>
+                <span className="text-rose-800">Unanswered:</span>
+                <strong className="text-rose-800 font-mono">{totalQuestions - submittedAnswerCount}</strong>
               </div>
               <div className="flex items-center justify-between p-2 rounded bg-dark-900">
-                <span className="text-blue-400">Marked for Review:</span>
-                <strong className="text-blue-400 font-mono">{statusCounts.marked}</strong>
+                <span className="text-blue-800">Marked for Review:</span>
+                <strong className="text-blue-800 font-mono">{statusCounts.marked}</strong>
               </div>
             </div>
 
-            <div className="text-xs text-amber-300/90 bg-amber-500/10 p-3 rounded-xl border border-amber-500/20">
+            <div className="text-xs text-amber-900 bg-amber-500/10 p-3 rounded-xl border border-amber-500/20">
               ⚠️ Once submitted, you cannot resume or alter your responses. You will be taken immediately to the Analytics & Review Dashboard.
             </div>
 

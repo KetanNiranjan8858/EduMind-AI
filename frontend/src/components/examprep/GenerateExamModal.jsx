@@ -12,33 +12,45 @@ import {
   BookOpen
 } from 'lucide-react';
 import { generateExamPrepTest } from '../../utils/api';
+import { attemptedBankIds } from '../../utils/dailyActivity';
 
 export default function GenerateExamModal({
+  exam,
   isOpen,
   onClose,
   selectedSubjectIds = ['all'],
   isAllSelected = true,
   subjects = [],
   questionsPool = [],
+  recentPracticeRuns = [],
   onTestGenerated,
   onLaunchExam
 }) {
-  if (!isOpen) return null;
-
   // Form State
-  const [difficulty, setDifficulty] = useState('Hard'); // 'Hard' | 'Medium' | 'Easy'
+  const [difficulty, setDifficulty] = useState('Mixed');
   const [questionCount, setQuestionCount] = useState(10);
   const [syllabusScope, setSyllabusScope] = useState(isAllSelected ? 'all' : 'selected'); // 'all' | 'selected'
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState(null);
+  const [repeatReview, setRepeatReview] = useState(null);
+  const repeatPercent = repeatReview ? Math.round(100 * repeatReview.repeatCount / repeatReview.questionCount) : 0;
 
+  const isSsc = exam.id === 'ssc_chsl';
+  const fullSyllabus = isSsc ? 'Full SSC CHSL Tier I syllabus' : 'Full GATE CS/IT syllabus';
   const difficultyLevels = [
-    { id: 'Hard', label: 'Hard', desc: 'GATE CS benchmark standard', recommended: true },
-    { id: 'Medium', label: 'Medium', desc: 'Standard concept verification', recommended: false },
-    { id: 'Easy', label: 'Easy', desc: 'Foundational review', recommended: false }
+    { id: 'Mixed', label: 'Mixed', desc: 'Any available level' },
+    { id: 'Hard', label: 'Hard', desc: 'Advanced practice' },
+    { id: 'Medium', label: 'Medium', desc: 'Standard concept verification' },
+    { id: 'Easy', label: 'Easy', desc: 'Foundational review' }
   ];
 
-  const questionCountOptions = [
+  const questionCountOptions = isSsc ? [
+    { count: 5, label: '5 Questions', time: 5, desc: 'Quick drill' },
+    { count: 10, label: '10 Questions', time: 10, desc: 'Short practice' },
+    { count: 15, label: '15 Questions', time: 15, desc: 'Mixed practice' },
+    { count: 25, label: '25 Questions', time: 25, desc: 'Sectional practice' },
+    { count: 100, label: '100 Questions', time: 60, desc: 'Full-length practice' }
+  ] : [
     { count: 5, label: '5 Questions', time: 15, desc: 'Quick concept drill' },
     { count: 10, label: '10 Questions', time: 25, desc: 'Sectional practice (Recommended)' },
     { count: 15, label: '15 Questions', time: 40, desc: 'Comprehensive practice' },
@@ -48,19 +60,26 @@ export default function GenerateExamModal({
 
   const activeCountOption = questionCountOptions.find((o) => o.count === questionCount) || questionCountOptions[1];
   const timeLimitMinutes = activeCountOption.time;
+  const scopedQuestions = syllabusScope === 'all' || selectedSubjectIds.includes('all') || !selectedSubjectIds.length
+    ? questionsPool
+    : questionsPool.filter(question => selectedSubjectIds.includes(question.subjectId));
+
+  const availableQuestions = difficulty === 'Mixed'
+    ? scopedQuestions
+    : scopedQuestions.filter(question => question.difficulty?.toLowerCase() === difficulty.toLowerCase());
 
   // Active Subject Scope Description
   const activeSubjectNames = React.useMemo(() => {
-    if (syllabusScope === 'all') return 'Full GATE CS/IT Syllabus';
+    if (syllabusScope === 'all') return fullSyllabus;
     const names = subjects
       .filter((s) => selectedSubjectIds.includes(s.id))
       .map((s) => s.name);
     if (names.length === 1) return names[0];
     if (names.length > 1) return `${names.length} Selected Subjects`;
-    return 'Full GATE CS/IT Syllabus';
-  }, [syllabusScope, selectedSubjectIds, subjects]);
+    return fullSyllabus;
+  }, [syllabusScope, selectedSubjectIds, subjects, fullSyllabus]);
 
-  async function handleGenerate(andLaunch = false) {
+  async function handleGenerate(andLaunch = false, repeatMode) {
     if (generating) return;
     setGenerating(true);
     setError(null);
@@ -71,68 +90,31 @@ export default function GenerateExamModal({
 
     try {
       const res = await generateExamPrepTest({
-        examId: 'gate_cs',
+        examId: exam.id,
         subjectIds: targetSubjectIds,
         difficulty,
         questionCount,
-        timeLimitMinutes
+        timeLimitMinutes,
+        recentAttemptedIds: attemptedBankIds(recentPracticeRuns),
+        repeatMode
       });
 
-      if (res.success && res.quiz) {
-        if (onTestGenerated) {
-          onTestGenerated(res.quiz);
-        }
-        onClose();
-        if (andLaunch && onLaunchExam) {
-          onLaunchExam(res.quiz);
-        }
+      if (res.repeatReview) {
+        setRepeatReview({ ...res.repeatReview, andLaunch });
         return;
       }
+
+      onTestGenerated?.({ ...res.quiz, subjectIds: targetSubjectIds.join(',') });
+      onClose();
+      if (andLaunch) onLaunchExam?.(res.quiz);
     } catch (err) {
-      console.warn('API test generation fallback:', err.message);
+      setError(err.message || 'Could not generate this mock test.');
     } finally {
       setGenerating(false);
     }
-
-    // Direct fallback from questionsPool
-    let pool = [...(questionsPool || [])];
-    if (difficulty !== 'all') {
-      const diffPool = pool.filter((q) => (q.difficulty || '').toLowerCase() === difficulty.toLowerCase());
-      if (diffPool.length > 0) pool = diffPool;
-    }
-
-    const shuffled = [...pool].sort(() => 0.5 - Math.random());
-    const picked = shuffled.slice(0, questionCount).map((q, idx) => ({
-      ...q,
-      id: idx + 1
-    }));
-
-    const quiz = {
-      id: `test_${Date.now()}`,
-      exam_id: 'gate_cs',
-      track: 'gate_cs',
-      title: `GATE CS: ${activeSubjectNames} (${picked.length} Qs)`,
-      quizTitle: `GATE CS: ${activeSubjectNames} (${picked.length} Qs)`,
-      subject: activeSubjectNames,
-      subject_ids: targetSubjectIds.join(','),
-      difficulty,
-      total_questions: picked.length,
-      totalQuestions: picked.length,
-      time_limit_minutes: timeLimitMinutes,
-      timeLimitMinutes,
-      description: `Benchmark test generated from official question bank.`,
-      topics: [],
-      questions: picked
-    };
-
-    if (onTestGenerated) {
-      onTestGenerated(quiz);
-    }
-    onClose();
-    if (andLaunch && onLaunchExam) {
-      onLaunchExam(quiz);
-    }
   }
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
@@ -162,6 +144,22 @@ export default function GenerateExamModal({
           </button>
         </div>
 
+        {repeatReview ? (
+          <div className="space-y-4 p-4 sm:p-6">
+            <section role={repeatPercent >= 50 ? 'alert' : 'status'} className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+              <h4 className="font-bold">{repeatReview.repeatCount === repeatReview.questionCount ? 'You’ve attempted every matching question' : repeatPercent >= 50 ? 'Spoiler alert: many questions would repeat' : 'New questions are running low'}</h4>
+              <p>{repeatReview.repeatCount} of {repeatReview.questionCount} questions ({repeatPercent}%) in this test would be questions you’ve already attempted.</p>
+              <p>Change the subjects or difficulty to look for more new questions.</p>
+            </section>
+            {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
+            <div className="flex flex-wrap gap-2">
+              {repeatReview.recommendedCount > 0 && <button type="button" disabled={generating} className="prep-primary"
+                onClick={() => handleGenerate(repeatReview.andLaunch, 'limited')}>Use {repeatReview.recommendedCount} questions</button>}
+              <button type="button" disabled={generating} className="prep-secondary" onClick={() => handleGenerate(repeatReview.andLaunch, 'full')}>Continue with repeats</button>
+              <button type="button" disabled={generating} className="prep-secondary" onClick={() => { setRepeatReview(null); setError(null); }}>Change settings</button>
+            </div>
+          </div>
+        ) : <>
         {/* Modal Form Body */}
         <div className="p-6 space-y-5 overflow-y-auto max-h-[75vh]">
           {error && (
@@ -202,7 +200,7 @@ export default function GenerateExamModal({
                     : 'bg-[#FAF7F2] border-[#E6DFD3] text-[#1C1917] hover:bg-[#F2EAE0]'
                 }`}
               >
-                <div className="text-xs font-bold">All 10 GATE Subjects</div>
+                <div className="text-xs font-bold">All {subjects.filter(subject => subject.id !== 'all').length} subjects</div>
                 <div className={`text-[10px] mt-0.5 ${syllabusScope === 'all' ? 'text-[#FAF7F2]' : 'text-[#78716C]'}`}>
                   Full syllabus benchmark
                 </div>
@@ -222,7 +220,7 @@ export default function GenerateExamModal({
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {difficultyLevels.map((lvl) => {
                 const isSelected = difficulty === lvl.id;
                 return (
@@ -238,11 +236,6 @@ export default function GenerateExamModal({
                   >
                     <div className="text-xs font-bold flex items-center justify-center gap-1">
                       <span>{lvl.label}</span>
-                      {lvl.recommended && (
-                        <span className="text-[9px] px-1 py-0.2 rounded bg-amber-400 text-[#1C1917] font-extrabold">
-                          GATE
-                        </span>
-                      )}
                     </div>
                     <div className={`text-[10px] mt-0.5 truncate ${isSelected ? 'text-[#FAF7F2]' : 'text-[#78716C]'}`}>
                       {lvl.desc}
@@ -254,7 +247,7 @@ export default function GenerateExamModal({
 
             {difficulty === 'Hard' && (
               <div className="p-2.5 rounded-xl bg-[#E5ECEB] border border-[#C9DCDA] text-[11px] text-[#173F3D]">
-                ⚡ <strong>Hard Benchmark</strong>: Calibrated to challenging, multi-tier derivations and official GATE CS examination standards.
+                Only Hard questions are included at this level.
               </div>
             )}
           </div>
@@ -293,7 +286,7 @@ export default function GenerateExamModal({
 
             <div className="flex items-center gap-1.5 text-[11px] text-[#78716C] pt-1">
               <Clock className="w-3.5 h-3.5 text-[#173F3D]" />
-              <span>Standard pacing: ~2.5 minutes per question under CBT timer.</span>
+              <span>The timer is set to {timeLimitMinutes} minutes. {availableQuestions.length < questionCount && ("Matching questions in the bank: " + availableQuestions.length + ".")}</span>
             </div>
           </div>
         </div>
@@ -338,6 +331,7 @@ export default function GenerateExamModal({
             </button>
           </div>
         </div>
+        </>}
       </div>
     </div>
   );

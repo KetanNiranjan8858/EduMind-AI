@@ -1,3 +1,7 @@
+import { examPrepPath, isExamPrepTrack } from '../data/examTracks';
+import QuestionImage from './QuestionImage';
+import ReportQuestionButton from './examprep/ReportQuestionButton';
+import PrepPerformanceAnalysis from './examprep/PrepPerformanceAnalysis';
 import React, { useEffect, useState } from 'react';
 import {
   Trophy,
@@ -10,6 +14,7 @@ import {
   ArrowLeft,
   Award,
   BarChart3,
+  Bookmark,
   ChevronDown,
   ChevronUp,
   Sparkles
@@ -17,13 +22,22 @@ import {
 import confetti from 'canvas-confetti';
 import { calculateScore, formatTime, cleanQuestionStatement } from '../utils/helpers';
 
+import { studyQuestionKey } from '../utils/studyProgress';
+
 export default function AnalyticsView({
   quiz,
   userAnswers = {},
   questionTimes = {},
   timeTakenSeconds = 0,
+  saveFailed = false,
   onReturnToStudio,
-  onRetakeExam
+  onRetakeExam,
+  onReviewMistakes,
+  timedOut = false,
+  studyFeedback,
+  prepPerformance,
+  bookmarked = {},
+  onToggleBookmark
 }) {
   const [filter, setFilter] = useState('all'); // 'all' | 'correct' | 'incorrect' | 'unattempted'
   const [expandedId, setExpandedId] = useState(null);
@@ -31,13 +45,12 @@ export default function AnalyticsView({
   const stats = calculateScore(quiz?.questions || [], userAnswers, questionTimes);
 
   const isExamPrep =
-    quiz?.track === 'gate_cs' ||
+    isExamPrepTrack(quiz?.track) ||
     Boolean(quiz?.subjectId) ||
     (quiz?.quizTitle && quiz.quizTitle.toLowerCase().includes('gate'));
 
   useEffect(() => {
-    // Trigger celebratory confetti if high accuracy / score
-    if (stats.accuracyPercentage >= 70 && stats.attemptedCount > 0) {
+    if (stats.overallPercentage >= 70 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       try {
         confetti({
           particleCount: 80,
@@ -48,7 +61,7 @@ export default function AnalyticsView({
         // canvas-confetti fallback
       }
     }
-  }, [stats.accuracyPercentage, stats.attemptedCount]);
+  }, [stats.overallPercentage]);
 
   const filteredQuestions = stats.reviewBreakdown.filter((item) => {
     if (filter === 'correct') return item.isCorrect;
@@ -60,17 +73,19 @@ export default function AnalyticsView({
   return (
     <div className="min-h-screen bg-[#F4EFE6] text-[#1C1917] flex flex-col font-sans">
       {/* 1. Top Navigation Bar */}
-      <header className="h-16 bg-white border-b border-[#E6DFD3] px-6 flex items-center justify-between shrink-0 shadow-xs z-20">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#173F3D] text-white flex items-center justify-center shadow-xs">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-sand-300 bg-white px-3 py-3 sm:px-6">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="hidden w-10 h-10 shrink-0 rounded-xl bg-[#173F3D] text-white sm:flex items-center justify-center shadow-xs">
             <Trophy className="w-5 h-5 text-[#FAF7F2]" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-sm font-extrabold text-[#1C1917] flex items-center gap-2">
-              <span>Performance Analytics & Assessment Review</span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E8DFCF] text-[#173F3D] border border-[#DCD2C0]">
-                {quiz?.difficulty || 'Hard'}
-              </span>
+              <span>{quiz?.practice ? 'Practice results' : 'Exam results'}</span>
+              {!quiz?.practice && (
+                <span className="rounded-full border border-[#DCD2C0] bg-[#E8DFCF] px-2 py-0.5 text-[10px] font-bold text-[#173F3D]">
+                  {quiz?.difficulty || 'Hard'}
+                </span>
+              )}
             </h1>
             <p className="text-[11px] text-[#78716C] truncate max-w-md">
               Paper: {quiz?.quizTitle || quiz?.title || 'Custom Benchmark Assessment'}
@@ -78,7 +93,13 @@ export default function AnalyticsView({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {onReviewMistakes && (
+            <button type="button" onClick={onReviewMistakes}
+              className="rounded-xl border border-sand-300 bg-white px-3.5 py-2 text-xs font-bold text-teal-800 hover:bg-cream-50">
+              Review mistakes ({stats.incorrectCount + stats.unattemptedCount})
+            </button>
+          )}
           {onRetakeExam && (
             <button
               type="button"
@@ -86,7 +107,7 @@ export default function AnalyticsView({
               className="px-3.5 py-2 text-xs font-bold text-[#173F3D] hover:bg-[#FAF7F2] bg-white border border-[#DCD2C0] rounded-xl flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Retake Exam</span>
+              <span>{quiz?.practice ? 'Redo practice' : 'Retake Exam'}</span>
             </button>
           )}
 
@@ -101,21 +122,48 @@ export default function AnalyticsView({
         </div>
       </header>
 
+      {timedOut && (
+        <p role="status" className="mx-auto mt-4 w-full max-w-5xl rounded-xl border border-sand-300 bg-white px-4 py-3 text-sm">
+          Time ran out. Your exam was submitted with the answers you entered.
+        </p>
+      )}
+      {saveFailed && (
+        <p role="alert" className="mx-auto mt-4 w-full max-w-5xl rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          The server could not save this attempt. You can still review your results here.
+        </p>
+      )}
+
+      {(studyFeedback?.recovered > 0 || quiz?.study?.subject || quiz?.weeklyChallenge) && (
+        <section aria-label="Study progress" className="mx-auto mt-4 w-[calc(100%-1.5rem)] max-w-5xl space-y-1 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
+          {studyFeedback?.recovered > 0 && <p className="font-semibold">You got {studyFeedback.recovered} {studyFeedback.recovered === 1 ? 'question right that you missed' : 'questions right that you missed'} before.</p>}
+          {quiz?.study?.subject && (
+            <a className="inline-block font-semibold underline" href={examPrepPath(quiz.track, 'library') + '?subject=' + encodeURIComponent(quiz.study.subject)}>
+              Read {quiz.study.subject} notes
+            </a>
+          )}
+          {quiz?.weeklyChallenge && (studyFeedback?.previousBest == null ? (
+            <p>Complete another weekly challenge to compare your scores.</p>
+          ) : (
+            <p>Previous weekly best <strong>{studyFeedback.previousBest}%</strong> · This challenge <strong>{stats.overallPercentage}%</strong></p>
+          ))}
+        </section>
+      )}
+
       {/* 2. Main Content Area */}
-      <div className="flex-1 max-w-5xl w-full mx-auto p-6 space-y-6">
+      <div className="flex-1 max-w-5xl w-full mx-auto p-3 sm:p-6 space-y-4 sm:space-y-6">
         {/* Performance Metric Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Metric 1: Total Score */}
-          <div className="bg-white border border-[#E6DFD3] rounded-2xl p-5 shadow-xs space-y-1">
+          <div className="bg-white border border-[#E6DFD3] rounded-2xl p-3 sm:p-5 shadow-xs space-y-1">
             <p className="text-[11px] font-bold text-[#78716C] uppercase tracking-wider">
               Total Score
             </p>
             <div className="flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-[#1C1917] font-mono">
-                {stats.correctCount}
+                {stats.earnedMarks}
               </span>
               <span className="text-sm font-semibold text-[#78716C] font-mono">
-                / {stats.totalQuestions}
+                / {stats.maximumMarks} marks
               </span>
             </div>
             <p className="text-[11px] text-[#173F3D] font-semibold">
@@ -124,7 +172,7 @@ export default function AnalyticsView({
           </div>
 
           {/* Metric 2: Accuracy */}
-          <div className="bg-white border border-[#E6DFD3] rounded-2xl p-5 shadow-xs space-y-1">
+          <div className="bg-white border border-[#E6DFD3] rounded-2xl p-3 sm:p-5 shadow-xs space-y-1">
             <p className="text-[11px] font-bold text-[#78716C] uppercase tracking-wider">
               Strict Accuracy
             </p>
@@ -139,7 +187,7 @@ export default function AnalyticsView({
           </div>
 
           {/* Metric 3: Attempted Count */}
-          <div className="bg-white border border-[#E6DFD3] rounded-2xl p-5 shadow-xs space-y-1">
+          <div className="bg-white border border-[#E6DFD3] rounded-2xl p-3 sm:p-5 shadow-xs space-y-1">
             <p className="text-[11px] font-bold text-[#78716C] uppercase tracking-wider">
               Attempted Questions
             </p>
@@ -157,7 +205,7 @@ export default function AnalyticsView({
           </div>
 
           {/* Metric 4: Average Time */}
-          <div className="bg-white border border-[#E6DFD3] rounded-2xl p-5 shadow-xs space-y-1">
+          <div className="bg-white border border-[#E6DFD3] rounded-2xl p-3 sm:p-5 shadow-xs space-y-1">
             <p className="text-[11px] font-bold text-[#78716C] uppercase tracking-wider">
               Avg. Time / Question
             </p>
@@ -172,8 +220,10 @@ export default function AnalyticsView({
           </div>
         </div>
 
+        {prepPerformance && <PrepPerformanceAnalysis analysis={prepPerformance} />}
+
         {/* Detailed Question Review Section */}
-        <div className="bg-white border border-[#E6DFD3] rounded-3xl p-6 shadow-xs space-y-5">
+        <div className="bg-white border border-[#E6DFD3] rounded-2xl p-3 sm:p-6 shadow-xs space-y-4">
           {/* Section Header & Filters */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E6DFD3]">
             <div>
@@ -238,6 +288,8 @@ export default function AnalyticsView({
           <div className="space-y-4">
             {filteredQuestions.map((item) => {
               const isExpanded = expandedId === item.questionId;
+              const question = quiz.questions[item.questionNumber - 1];
+              const saved = Boolean(bookmarked[studyQuestionKey(question)]?.bookmarked);
               return (
                 <div
                   key={item.questionId}
@@ -268,6 +320,9 @@ export default function AnalyticsView({
                         </span>
                       )}
 
+                      <span className="rounded-full border border-sand-300 bg-white px-2.5 py-0.5 text-xs font-mono">
+                        {item.marksEarned} / {item.marks} marks
+                      </span>
                       {/* Time Spent Tracker */}
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-mono bg-white text-[#78716C] border border-[#E6DFD3] flex items-center gap-1">
                         <Clock className="w-3 h-3 text-[#173F3D]" />
@@ -275,26 +330,42 @@ export default function AnalyticsView({
                       </span>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setExpandedId(isExpanded ? null : item.questionId)}
-                      className="text-xs text-[#173F3D] font-bold hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>{isExpanded ? 'Hide Options' : 'View Options'}</span>
-                      {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                    </button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {onToggleBookmark && (
+                        <button type="button" aria-label={'Bookmark question ' + item.questionNumber} aria-pressed={saved}
+                          onClick={() => onToggleBookmark(question)} className="rounded-lg border border-sand-300 p-2 text-teal-800 hover:bg-white">
+                          <Bookmark className={'h-4 w-4 ' + (saved ? 'fill-current' : '')} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId(isExpanded ? null : item.questionId)}
+                        className="text-xs text-[#173F3D] font-bold hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>{isExpanded ? 'Hide answer' : 'View answer'}</span>
+                        {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Question Statement */}
                   <p className="text-xs sm:text-sm font-semibold text-[#1C1917] leading-relaxed whitespace-pre-wrap">
                     {cleanQuestionStatement(item.questionText, quiz?.sourceFiles)}
                   </p>
+                  <QuestionImage url={item.imageUrl} />
 
                   {/* Options List */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  {isExpanded && isExamPrep && <ReportQuestionButton question={question} />}
+                  {isExpanded && item.type === 'NAT' && (
+                    <dl className="grid grid-cols-2 gap-2 rounded-xl border border-sand-300 bg-white p-3 text-xs">
+                      <div><dt className="text-slate-300">Your answer</dt><dd className="font-semibold">{item.userAnswer ?? 'Skipped'}</dd></div>
+                      <div><dt className="text-slate-300">Accepted answer</dt><dd className="font-semibold">{item.correctAnswer}</dd></div>
+                    </dl>
+                  )}
+                  {isExpanded && item.type !== 'NAT' && <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     {item.options.map((opt) => {
-                      const isCorrectOpt = opt.key === item.correctAnswer;
-                      const isUserSelected = item.userAnswer === opt.key;
+                      const isCorrectOpt = item.correctKeys.includes(opt.key);
+                      const isUserSelected = item.selectedKeys.includes(opt.key);
 
                       let optClass = 'bg-white border-[#E6DFD3] text-[#1C1917]';
                       let badge = null;
@@ -303,7 +374,7 @@ export default function AnalyticsView({
                         optClass = 'bg-emerald-50 border-emerald-400 text-emerald-950 font-bold ring-1 ring-emerald-300';
                         badge = (
                           <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">
-                            ✓ Correct Key
+                            ✓ Correct answer
                           </span>
                         );
                       } else if (isUserSelected && !item.isCorrect) {
@@ -325,13 +396,14 @@ export default function AnalyticsView({
                           </span>
                           <span className="flex-1 leading-snug">{opt.text}</span>
                           {badge}
+                          {isCorrectOpt && isUserSelected && <span className="text-[10px] font-semibold">Selected</span>}
                         </div>
                       );
                     })}
-                  </div>
+                  </div>}
 
                   {/* Detailed Explanation */}
-                  {item.explanation && (
+                  {isExpanded && item.explanation && (
                     <div className="mt-2 p-3.5 rounded-xl bg-white border border-[#E6DFD3] space-y-1">
                       <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#173F3D] uppercase tracking-wider">
                         <Sparkles className="w-3.5 h-3.5" />

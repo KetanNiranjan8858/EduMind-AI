@@ -1,39 +1,55 @@
+import { updateExamDashboard } from '../controllers/examDashboardController.js';
 import express from 'express';
 import {
   getAllStudents,
-  getStudentPerformance,
-  updateStudent,
-  deleteStudent,
   getAdminQuestions,
   createAdminQuestion,
   bulkCreateAdminQuestions,
   updateAdminQuestion,
   deleteAdminQuestion,
+  bulkDeleteAdminQuestions,
   getAdminTopics,
-  verifyAdminPasscode,
+  addAdminTopic,
   generateAdminQuestionExplanation,
   updateAdminQuestionExplanation
 } from '../controllers/adminController.js';
 
-const router = express.Router();
+import {
+  createQuestionImage, extractQuestion, saveLibraryResource, deleteLibraryResource,
+  uploadQuestionFile, uploadLibraryFile
+} from '../controllers/examPrepMediaController.js';
 
-// Admin Authentication & Passcode Verification
-router.post('/verify', verifyAdminPasscode);
+import { getQuestionReports, resolveQuestionReport } from '../controllers/questionReportController.js';
+
+import { getStudentPerformance } from '../controllers/studentProfileController.js';
+import { requireAdminPassword } from '../utils/session.js';
+
+const router = express.Router();
+router.put('/dashboards/:examId', requireAdminPassword, updateExamDashboard);
+
+router.get('/question-reports', getQuestionReports);
+router.patch('/question-reports/:id/resolve', requireAdminPassword, resolveQuestionReport);
+
+router.post('/question-images', requireAdminPassword, uploadQuestionFile, createQuestionImage);
+router.post('/questions/extract', uploadQuestionFile, extractQuestion);
+router.post('/library', requireAdminPassword, uploadLibraryFile, saveLibraryResource);
+router.put('/library/:id', requireAdminPassword, uploadLibraryFile, saveLibraryResource);
+router.delete('/library/:id', requireAdminPassword, deleteLibraryResource);
 
 // Student Management & Performance Analytics
 router.get('/students', getAllStudents);
 router.get('/students/:userId/performance', getStudentPerformance);
-router.put('/students/:userId', updateStudent);
-router.delete('/students/:userId', deleteStudent);
 
 // Exam Prep Question Bank Management
 router.get('/questions', getAdminQuestions);
-router.post('/questions', createAdminQuestion);
-router.post('/questions/bulk', bulkCreateAdminQuestions);
+router.post('/questions', requireAdminPassword, createAdminQuestion);
+router.post('/questions/bulk', requireAdminPassword, bulkCreateAdminQuestions);
 router.post('/questions/generate-explanation', generateAdminQuestionExplanation);
-router.patch('/questions/:id/explanation', updateAdminQuestionExplanation);
-router.put('/questions/:id', updateAdminQuestion);
-router.delete('/questions/:id', deleteAdminQuestion);
+router.patch('/questions/:id/explanation', requireAdminPassword, updateAdminQuestionExplanation);
+router.put('/questions/:id', requireAdminPassword, updateAdminQuestion);
+router.delete('/questions/bulk', requireAdminPassword, bulkDeleteAdminQuestions);
+router.delete('/questions/:id', requireAdminPassword, deleteAdminQuestion);
 router.get('/topics', getAdminTopics);
+router.post('/topics', requireAdminPassword, addAdminTopic);
 
 export default router;

@@ -1,39 +1,27 @@
+import { supportedExam } from '../utils/examCatalog.js';
+import { createHash } from 'node:crypto';
+import { gradeAttempt } from '../utils/examScoring.js';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
+import { canAccessWorkspace, resourceNotFound } from '../utils/ownership.js';
+
+export function isExamPrep({ category, workspaceId, quiz, title }) {
+  if (category === 'examprep' || workspaceId === 'ws_gate_prep') return true;
+  if (category === 'studio') return false;
+  return supportedExam(quiz?.track) || Boolean(quiz?.subjectId) || Boolean(title?.toLowerCase().includes('gate'));
+}
 
 export async function getExamHistory(req, res) {
   try {
-    const { workspaceId = 'ws_default', userId, candidateId, category } = req.query;
-
-    let history = [];
-    if (userId || candidateId) {
-      // Query history for that specific logged-in ID
-      const queryId = userId || candidateId;
-      if (category) {
-        history = await db.query(
-          'SELECT * FROM exam_attempts WHERE category = ? AND (user_id = ? OR candidate_id = ?) ORDER BY submitted_at DESC',
-          [category, queryId, candidateId || queryId]
-        );
-      } else {
-        history = await db.query(
-          'SELECT * FROM exam_attempts WHERE user_id = ? OR candidate_id = ? ORDER BY submitted_at DESC',
-          [queryId, candidateId || queryId]
-        );
-      }
-    } else {
-      // When logged out, return attempts for the workspace (guest attempts)
-      if (category) {
-        history = await db.query(
-          'SELECT * FROM exam_attempts WHERE category = ? AND workspace_id = ? AND user_id IS NULL AND candidate_id IS NULL ORDER BY submitted_at DESC',
-          [category, workspaceId]
-        );
-      } else {
-        history = await db.query(
-          'SELECT * FROM exam_attempts WHERE workspace_id = ? AND user_id IS NULL AND candidate_id IS NULL ORDER BY submitted_at DESC',
-          [workspaceId]
-        );
-      }
+    const { workspaceId = 'ws_default', category = 'studio' } = req.query;
+    if (!['studio', 'examprep'].includes(category)) {
+      return res.status(400).json({ success: false, message: 'Unknown exam history category.' });
     }
+    if (category === 'studio' && !await canAccessWorkspace(workspaceId, req.user.id)) return resourceNotFound(res);
+    const history = await db.query(
+      'SELECT * FROM exam_attempts WHERE user_id = ? ORDER BY submitted_at DESC',
+      [req.user.id]
+    );
 
     // Parse JSON fields if they are strings
     let parsed = history.map(item => {
@@ -41,28 +29,22 @@ export async function getExamHistory(req, res) {
       const userAnswersObj = typeof item.user_answers_json === 'string' ? JSON.parse(item.user_answers_json) : (item.user_answers_json || {});
       const questionTimesObj = typeof item.question_times_json === 'string' ? JSON.parse(item.question_times_json) : (item.question_times_json || {});
 
-      const isExamPrep =
-        item.category === 'examprep' ||
-        item.workspace_id === 'ws_gate_prep' ||
-        quizObj?.track === 'gate_cs' ||
-        Boolean(quizObj?.subjectId) ||
-        (item.quiz_title && item.quiz_title.toLowerCase().includes('gate'));
+      const examPrep = isExamPrep({
+        category: item.category, workspaceId: item.workspace_id, quiz: quizObj, title: item.quiz_title
+      });
 
       return {
         ...item,
-        category: isExamPrep ? 'examprep' : 'studio',
+        category: examPrep ? 'examprep' : 'studio',
         quiz: quizObj,
         userAnswers: userAnswersObj,
         questionTimes: questionTimesObj
       };
     });
 
-    // Enforce strict database separation between Studio and Exam Prep
-    if (category === 'studio') {
-      parsed = parsed.filter(item => item.category === 'studio' && item.workspace_id !== 'ws_gate_prep');
-    } else if (category === 'examprep') {
-      parsed = parsed.filter(item => item.category === 'examprep');
-    }
+    parsed = parsed.filter(item => item.category === category && (
+      category === 'examprep' || item.workspace_id === workspaceId
+    ));
 
     return res.json({
       success: true,
@@ -78,74 +60,82 @@ export async function saveExamAttempt(req, res) {
   try {
     const {
       workspaceId = 'ws_default',
-      userId = null,
-      candidateId = null,
-      userEmail = null,
-      userName = null,
-      quiz,
+      quiz: submittedQuiz,
       userAnswers = {},
       questionTimes = {},
       timeTakenSeconds = 0,
-      stats = {},
       category = null
     } = req.body;
+    const { id: userId, candidateId, email: userEmail, name: userName } = req.user;
 
-    if (!quiz) {
-      return res.status(400).json({ success: false, message: 'Quiz object is required to save attempt.' });
+    if (!submittedQuiz || !Array.isArray(submittedQuiz.questions)) {
+      return res.status(400).json({ success: false, message: 'Quiz questions are required to save an attempt.' });
     }
 
-    const id = `att_${Date.now()}_${uuidv4().slice(0, 8)}`;
+    let quiz = { ...submittedQuiz };
+    delete quiz.weeklyChallenge;
+    const examPrep = isExamPrep({ category, workspaceId, quiz, title: quiz.quizTitle });
+    const effectiveCategory = examPrep ? 'examprep' : 'studio';
+    const effectiveWorkspaceId = examPrep ? 'ws_gate_prep' : workspaceId;
+
+    if (!await canAccessWorkspace(effectiveWorkspaceId, userId, { examPrep })) return resourceNotFound(res);
+
+    if (examPrep && typeof quiz.id === 'string') {
+      const [test] = await db.query('SELECT * FROM exam_prep_tests WHERE id = ?', [quiz.id]);
+      if (test) {
+        const payload = typeof test.questions_json === 'string' ? JSON.parse(test.questions_json) : test.questions_json;
+        if (payload?.ownerId && payload.ownerId !== userId) return resourceNotFound(res);
+        const questions = Array.isArray(payload) ? payload : payload?.questions;
+        if (Array.isArray(questions)) {
+          quiz = { ...quiz, quizTitle: test.title, difficulty: test.difficulty, questions, weeklyChallenge: payload.weeklyChallenge };
+        }
+      }
+    }
+
+    const sessionId = typeof quiz.sessionId === 'string' && /^[a-zA-Z0-9-]{1,64}$/.test(quiz.sessionId) ? quiz.sessionId : null;
+    const id = sessionId
+      ? 'att_' + createHash('sha256').update(userId + '/' + sessionId).digest('hex').slice(0, 40)
+      : 'att_' + Date.now() + '_' + uuidv4().slice(0, 8);
     const quizTitle = quiz.quizTitle || 'Practice Assessment';
     const difficulty = quiz.difficulty || 'Medium';
-    const totalQuestions = quiz.questions?.length || 0;
-    const attemptedCount = stats.attemptedCount !== undefined ? stats.attemptedCount : Object.keys(userAnswers).length;
-    const correctCount = stats.correctCount || 0;
-    const incorrectCount = stats.incorrectCount || 0;
-    const accuracyPercentage = stats.accuracyPercentage || 0;
-    const overallPercentage = stats.overallPercentage || 0;
+    const { totalQuestions, attemptedCount, correctCount, incorrectCount, accuracyPercentage, overallPercentage } =
+      gradeAttempt(quiz.questions, userAnswers, questionTimes);
 
-    // Strict separation: Determine whether this attempt belongs to Exam Prep or Studio
-    const isExamPrep =
-      category === 'examprep' ||
-      workspaceId === 'ws_gate_prep' ||
-      quiz?.track === 'gate_cs' ||
-      Boolean(quiz?.subjectId) ||
-      quizTitle.toLowerCase().includes('gate');
-
-    const effectiveCategory = isExamPrep ? 'examprep' : 'studio';
-    const effectiveWorkspaceId = isExamPrep ? 'ws_gate_prep' : (workspaceId || 'ws_default');
-
-    await db.query(
-      `INSERT INTO exam_attempts (
-        id, workspace_id, user_id, candidate_id, user_email, user_name,
-        quiz_id, quiz_title, difficulty,
-        total_questions, attempted_count, correct_count, incorrect_count,
-        accuracy_percentage, overall_percentage, time_taken_seconds,
-        quiz_json, user_answers_json, question_times_json, category
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        effectiveWorkspaceId,
-        userId,
-        candidateId,
-        userEmail,
-        userName,
-        quiz.id || id,
-        quizTitle,
-        difficulty,
-        totalQuestions,
-        attemptedCount,
-        correctCount,
-        incorrectCount,
-        accuracyPercentage,
-        overallPercentage,
-        timeTakenSeconds,
-        JSON.stringify(quiz),
-        JSON.stringify(userAnswers),
-        JSON.stringify(questionTimes),
-        effectiveCategory
-      ]
-    );
+    try {
+      await db.query(
+        `INSERT INTO exam_attempts (
+          id, workspace_id, user_id, candidate_id, user_email, user_name,
+          quiz_id, quiz_title, difficulty,
+          total_questions, attempted_count, correct_count, incorrect_count,
+          accuracy_percentage, overall_percentage, time_taken_seconds,
+          quiz_json, user_answers_json, question_times_json, category
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          effectiveWorkspaceId,
+          userId,
+          candidateId,
+          userEmail,
+          userName,
+          quiz.id || id,
+          quizTitle,
+          difficulty,
+          totalQuestions,
+          attemptedCount,
+          correctCount,
+          incorrectCount,
+          accuracyPercentage,
+          overallPercentage,
+          timeTakenSeconds,
+          JSON.stringify(quiz),
+          JSON.stringify(userAnswers),
+          JSON.stringify(questionTimes),
+          effectiveCategory
+        ]
+      );
+    } catch (error) {
+      if (!sessionId || error.code !== 'ER_DUP_ENTRY') throw error;
+    }
 
     return res.status(201).json({
       success: true,
@@ -164,6 +154,8 @@ export async function saveExamAttempt(req, res) {
 export async function deleteExamAttempt(req, res) {
   try {
     const { id } = req.params;
+    const [attempt] = await db.query('SELECT * FROM exam_attempts WHERE id = ?', [id]);
+    if (attempt?.user_id !== req.user.id) return resourceNotFound(res);
     await db.query('DELETE FROM exam_attempts WHERE id = ?', [id]);
     return res.json({
       success: true,

@@ -1,0 +1,306 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { test } from 'node:test';
+import { hashPassword } from '../src/utils/security.js';
+
+test('sessions isolate data and enforce administrator access', async (t) => {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'edumind-access-'));
+  const listener = net.createServer();
+  listener.listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const { port } = listener.address();
+  await new Promise(resolve => listener.close(resolve));
+
+  const adminId = 'test-admin';
+  const password = 'local-fixture-password';
+  const secondAdminId = 'test-admin-two';
+  const secondAdminPassword = 'other-fixture-password';
+  await writeFile(path.join(dataDir, 'landing_studio_db.json'), JSON.stringify({
+    users: [{
+      id: adminId, email: 'fixture-owner@edumind.test', name: 'Fixture Admin',
+      auth_provider: 'local', password_hash: hashPassword(password)
+    }, {
+      id: secondAdminId, email: 'fixture-second@edumind.test', name: 'Second Fixture Admin',
+      auth_provider: 'local', password_hash: hashPassword(secondAdminPassword)
+    }],
+    workspaces: [{ id: 'ws_default', name: 'General Study Workspace' }]
+  }));
+  await writeFile(path.join(dataDir, 'exam_prep_db.json'), JSON.stringify({
+    exam_prep_questions: [{
+      id: 'q1', exam_id: 'gate_cs', subject_id: 'os', subject_name: 'Operating Systems',
+      difficulty: 'Hard', question_text: 'Fixture question', correct_answer: 'A', topic: ' Scheduling '
+    }]
+  }));
+
+  const base = 'http://127.0.0.1:' + port;
+  const app = spawn(process.execPath, ['src/app.js'], {
+    cwd: new URL('../', import.meta.url),
+    env: {
+      ...process.env, NODE_ENV: 'test', PORT: String(port), DB_MODE: 'auto', DB_HOST: '127.0.0.1', DB_PORT: '1',
+      EDUMIND_DATA_DIR: dataDir, UPLOAD_DIR: path.join(dataDir, 'uploads'), ADMIN_USER_IDS: `${adminId},${secondAdminId}`,
+      EMAIL_USER: '', EMAIL_PASS: '', GOOGLE_CLIENT_ID: '', GEMINI_API_KEY: ''
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let output = '';
+  app.stdout.on('data', chunk => { output += chunk; });
+  app.stderr.on('data', chunk => { output += chunk; });
+  t.after(async () => {
+    if (app.exitCode === null && app.signalCode === null) {
+      const closed = once(app, 'close');
+      app.kill();
+      await closed;
+    }
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  async function request(url, { method = 'GET', cookie, json, form, headers = {}, status = 200 } = {}) {
+    if (cookie) headers.Cookie = cookie;
+    if (json !== undefined) headers['Content-Type'] = 'application/json';
+    const res = await fetch(base + url, {
+      method, headers, body: json === undefined ? form : JSON.stringify(json)
+    });
+    assert.equal(res.status, status, method + ' ' + url + ' — ' + await res.clone().text());
+    return res;
+  }
+  const post = (url, json, cookie, status = 200) => request(url, { method: 'POST', json, cookie, status });
+  const del = (url, cookie, status = 200) => request(url, { method: 'DELETE', cookie, status });
+
+  let up = false;
+  for (let i = 0; i < 50 && !up; i++) {
+    up = await fetch(base + '/api/health').then(res => res.ok).catch(() => false);
+    if (!up) await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.ok(up, output);
+  await request('/api/admin/students', { status: 401 });
+  const missingApi = await request('/api/unused-route', { status: 404 });
+  assert.equal((await missingApi.json()).message, 'API route not found.');
+  await request('/api/examprep/tests?examId=unknown', { status: 400 });
+  await request('/api/examprep/questions?examId=unknown', { status: 400 });
+  const badJson = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' });
+  assert.equal(badJson.status, 400);
+  await request('/api/workspaces?userId=' + adminId, { status: 401 });
+  await request('/api/auth/signup', {
+    method: 'POST', headers: { Origin: 'https://example.test' }, json: {}, status: 403
+  });
+
+  await post('/api/auth/signup', { name: 'Local test', email: 'unprovisioned@edumind.test', password }, null, 400);
+  await post('/api/auth/login', { email: 'unprovisioned@edumind.test', password }, null, 401);
+  const aliceEmail = 'fixture-alice-admin@gmail.com';
+  async function signup(name, email) {
+    const res = await post('/api/auth/signup', { name, email, password, candidateId: 'shared-label', role: 'admin' }, null, 201);
+    const cookie = res.headers.get('set-cookie');
+    assert.match(cookie, /HttpOnly/i);
+    assert.match(cookie, /SameSite=Strict/i);
+    const { user } = await res.json();
+    assert.equal(user.role, 'student');
+    return { cookie: cookie.split(';')[0], id: user.id };
+  }
+  const alice = await signup('Alice', aliceEmail);
+  const bob = await signup('Bob', 'fixture-bob@gmail.com');
+  const adminSession = await post('/api/auth/login', { email: 'fixture-owner@edumind.test', password });
+  const adminCookie = adminSession.headers.get('set-cookie').split(';')[0];
+  const adminHeaders = { 'X-Admin-Password': encodeURIComponent(password) };
+  assert.equal((await adminSession.json()).user.role, 'admin');
+  await request('/api/admin/students', { cookie: adminCookie });
+  await request('/api/admin/questions?search=first&search=second', { cookie: adminCookie, status: 400 });
+  await request('/api/admin/students', { cookie: alice.cookie, status: 403 });
+  await post('/api/admin/questions', { questionText: 'Student account edit' }, alice.cookie, 403);
+  await post('/api/admin/questions/bulk', { questions: [] }, alice.cookie, 403);
+  await request('/api/admin/library', { method: 'POST', cookie: alice.cookie, form: new FormData(), status: 403 });
+  await request('/api/admin/library/some-resource', { method: 'PUT', cookie: alice.cookie, form: new FormData(), status: 403 });
+  await del('/api/admin/library/some-resource', alice.cookie, 403);
+  await request('/api/admin/questions/extract', { method: 'POST', cookie: alice.cookie, form: new FormData(), status: 403 });
+  await request('/api/admin/students/' + bob.id, {
+    method: 'PUT', cookie: adminCookie, json: { name: 'Attempted admin edit' }, status: 404
+  });
+  await del('/api/admin/students/' + bob.id, adminCookie, 404);
+  await request('/api/auth/profile', { status: 401 });
+  await request('/api/auth/profile', { method: 'PATCH', cookie: alice.cookie, json: { userId: bob.id, role: 'admin' }, status: 400 });
+  await request('/api/admin/dashboards/ssc_chsl', {
+    method: 'PUT', cookie: alice.cookie, json: { heading: 'Student edit', summary: 'Student edit' }, status: 403
+  });
+  const changes = { name: 'Bob Updated', candidateId: 'B-100', targetExam: 'SSC CHSL', email: 'fixture-bob-new@gmail.com' };
+  await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: changes, status: 403 });
+  const updated = await request('/api/auth/profile', {
+    method: 'PATCH', cookie: bob.cookie, json: { ...changes, currentPassword: password }
+  });
+  await request('/api/auth/session', { cookie: bob.cookie, status: 401 });
+  bob.cookie = updated.headers.get('set-cookie').split(';')[0];
+  assert.equal((await updated.json()).user.name, 'Bob Updated');
+  const own = await (await request('/api/auth/profile', { cookie: bob.cookie })).json();
+  assert.equal(own.student.email, changes.email);
+  assert.equal(own.student.targetExam, changes.targetExam);
+  const roster = await (await request('/api/admin/students', { cookie: adminCookie })).json();
+  assert.equal(roster.students.find(student => student.id === bob.id).targetExam, 'SSC CHSL');
+  assert.ok(!('password_hash' in own.student));
+  assert.equal((await (await request('/api/auth/session', { cookie: alice.cookie })).json()).user.id, alice.id);
+
+  const sscPaper = {
+    quizTitle: 'SSC CHSL Tier I mock', track: 'ssc_chsl',
+    questions: [
+      { id: 1, subjectId: 'ssc_quant', options: { A: 'One', B: 'Two' }, correctAnswer: 'A' },
+      { id: 2, subjectId: 'ssc_english', options: { A: 'First', B: 'Second' }, correctAnswer: 'B' }
+    ]
+  };
+  await post('/api/history', { quiz: sscPaper, userAnswers: { 1: 'A', 2: 'A' }, questionTimes: { 1: 5, 2: 12 } }, bob.cookie, 201);
+  const adminSscProfile = await (await request('/api/admin/students/' + bob.id + '/performance', { cookie: adminCookie })).json();
+  assert.deepEqual(adminSscProfile.subjectBreakdown.map(subject => subject.subjectId), ['ssc_english', 'ssc_reasoning', 'ssc_quant', 'ssc_awareness']);
+  const quant = adminSscProfile.subjectBreakdown.find(subject => subject.subjectId === 'ssc_quant');
+  const english = adminSscProfile.subjectBreakdown.find(subject => subject.subjectId === 'ssc_english');
+  assert.deepEqual([quant.attemptedQuestions, quant.correctQuestions, quant.totalTime], [1, 1, 5]);
+  assert.deepEqual([english.attemptedQuestions, english.correctQuestions, english.totalTime], [1, 0, 12]);
+
+  const practiceRun = { id: 'daily-fixture', attempted: 3, completedAt: Date.now() - 1000 };
+  await post('/api/examprep/practice-activity', practiceRun, null, 401);
+  await post('/api/examprep/practice-activity', practiceRun, bob.cookie, 201);
+  await post('/api/examprep/practice-activity', practiceRun, bob.cookie);
+  const bobActivity = await (await request('/api/examprep/practice-activity', { cookie: bob.cookie })).json();
+  assert.equal(bobActivity.activity.length, 1);
+  assert.equal(bobActivity.activity[0].attempted, 3);
+  const aliceActivity = await (await request('/api/examprep/practice-activity', { cookie: alice.cookie })).json();
+  assert.deepEqual(aliceActivity.activity, []);
+  const readOnlyProfile = await (await request('/api/admin/students/' + bob.id + '/performance', { cookie: adminCookie })).json();
+  assert.equal(readOnlyProfile.student.name, 'Bob Updated');
+  assert.equal(readOnlyProfile.practiceActivity[0].attempted, 3);
+  await request('/api/admin/students/' + bob.id + '/performance', { cookie: alice.cookie, status: 403 });
+
+  const workspaceRes = await post('/api/workspaces', { name: 'Alice workspace', userId: bob.id }, alice.cookie, 201);
+  const { workspace } = await workspaceRes.json();
+  assert.equal(workspace.user_id, alice.id);
+  const bobWorkspaces = await (await request('/api/workspaces?userId=' + alice.id, { cookie: bob.cookie })).json();
+  assert.ok(!bobWorkspaces.workspaces.some(item => item.id === workspace.id));
+  await del('/api/workspaces/' + workspace.id, bob.cookie, 404);
+
+  const noteRes = await post('/api/files/note', {
+    workspaceId: 'ws_default', userId: bob.id, title: 'Notes', content: 'Alice study material'
+  }, alice.cookie, 201);
+  const { note } = await noteRes.json();
+  assert.equal(note.user_id, alice.id);
+  const upload = new FormData();
+  upload.append('files', new Blob(['Class outline'], { type: 'text/plain' }), 'outline.txt');
+  await request('/api/files/upload?workspaceId=' + workspace.id, { method: 'POST', cookie: bob.cookie, form: upload, status: 404 });
+  await request('/api/files/upload?workspaceId=' + workspace.id, { method: 'POST', cookie: alice.cookie, form: upload, status: 201 });
+  const notePath = '/api/files/' + note.id + '/content';
+  assert.equal(await (await request(notePath, { cookie: alice.cookie })).text(), 'Alice study material');
+  await request(notePath, { cookie: bob.cookie, status: 404 });
+  await request(notePath, { status: 401 });
+  await request('/uploads/' + note.filename, { status: 404 });
+  await del('/api/files/' + note.id, bob.cookie, 404);
+  await post('/api/ai/generate-quiz', { sourceIds: [note.id], userId: alice.id }, bob.cookie, 404);
+  const unavailableQuiz = await post('/api/ai/generate-quiz', { sourceIds: [note.id] }, alice.cookie, 503);
+  assert.match((await unavailableQuiz.json()).message, /Gemini is available/);
+  await post('/api/ai/chat', { sourceIds: [note.id], userQuery: 'Summarize the notes.' }, alice.cookie);
+  const aliceChat = await (await request('/api/ai/chat-history', { cookie: alice.cookie })).json();
+  assert.equal(aliceChat.messages.length, 2);
+  const bobChat = await (await request('/api/ai/chat-history?userId=' + alice.id, { cookie: bob.cookie })).json();
+  assert.equal(bobChat.messages.length, 0);
+  await del('/api/ai/chat-history?workspaceId=' + workspace.id, bob.cookie, 404);
+
+  const coaching = {
+    weakTopics: [{ topic: 'Deadlocks', subject: 'Operating Systems', wrong: 2, skipped: 1, correct: 0 }],
+    subjects: [{ subject: 'Operating Systems', attempted: 2, correct: 0 }],
+    papers: [
+      { title: 'Latest fixture mock', earnedMarks: 1, maximumMarks: 3, incorrectCount: 2, unattemptedCount: 0, wrongTime: 60 },
+      { title: 'Earlier fixture mock', earnedMarks: 2, maximumMarks: 3, incorrectCount: 0, unattemptedCount: 1, wrongTime: 0 }
+    ]
+  };
+  const coachRequest = { workspaceId: 'ws_gate_prep', userQuery: 'What are my weak topics?', performanceContext: coaching };
+  await post('/api/ai/chat', coachRequest, null, 401);
+  const coachReply = await (await post('/api/ai/chat', coachRequest, alice.cookie)).json();
+  assert.match(coachReply.reply, /Deadlocks.*2 wrong, 1 skipped/);
+  assert.match(coachReply.reply, /Latest fixture mock/);
+  assert.match(coachReply.reply, /Earlier fixture mock/);
+  await post('/api/ai/chat', { ...coachRequest, performanceContext: { ...coaching, papers: [], weakTopics: null } }, alice.cookie, 400);
+  const coachHistory = await (await request('/api/ai/chat-history?workspaceId=ws_gate_prep', { cookie: alice.cookie })).json();
+  assert.equal(coachHistory.messages.find(message => message.sender === 'user').text, coachRequest.userQuery);
+  const sscChat = { ...coachRequest, workspaceId: 'ws_ssc_prep', userQuery: 'What are my weak SSC topics?' };
+  const sscReply = await (await post('/api/ai/chat', sscChat, alice.cookie)).json();
+  assert.match(sscReply.reply, /2 wrong, 1 skipped/);
+  const sscHistory = await (await request('/api/ai/chat-history?workspaceId=ws_ssc_prep', { cookie: alice.cookie })).json();
+  assert.ok(sscHistory.messages.some(message => message.text === sscChat.userQuery));
+  assert.ok(sscHistory.messages.every(message => message.text !== coachRequest.userQuery));
+  const otherStudentHistory = await (await request('/api/ai/chat-history?workspaceId=ws_ssc_prep', { cookie: bob.cookie })).json();
+  assert.deepEqual(otherStudentHistory.messages, []);
+
+
+  const attempt = { quiz: { id: 'demo', quizTitle: 'Practice', questions: [] }, userId: bob.id };
+  const saved = await (await post('/api/history', attempt, alice.cookie, 201)).json();
+  assert.equal(saved.userId, alice.id);
+  const history = await (await request('/api/history?category=studio', { cookie: alice.cookie })).json();
+  assert.equal(history.history[0].id, saved.attemptId);
+  const bobHistory = await (await request('/api/history?category=studio&userId=' + alice.id, { cookie: bob.cookie })).json();
+  assert.equal(bobHistory.history.length, 0);
+  await del('/api/history/' + saved.attemptId, bob.cookie, 404);
+
+  await post('/api/examprep/generate', { publish: true }, bob.cookie, 403);
+  await post('/api/examprep/generate', { weeklyQuestionIds: ['fixture'], timeLimitMinutes: 5 }, bob.cookie, 403);
+  const privateTest = (await (await post('/api/examprep/generate', {}, alice.cookie)).json()).quiz;
+  await post('/api/examprep/generate', { publish: true }, adminCookie, 403);
+  const publicTest = (await (await request('/api/examprep/generate', {
+    method: 'POST', json: { publish: true }, cookie: adminCookie, headers: { ...adminHeaders }
+  })).json()).quiz;
+  const aliceTests = (await (await request('/api/examprep/tests', { cookie: alice.cookie })).json()).tests;
+  const guestTests = (await (await request('/api/examprep/tests')).json()).tests;
+  assert.ok(aliceTests.some(item => item.id === privateTest.id));
+  assert.ok(guestTests.some(item => item.id === publicTest.id));
+  assert.ok(!guestTests.some(item => item.id === privateTest.id));
+  await del('/api/examprep/tests/' + privateTest.id, bob.cookie, 404);
+  await del('/api/examprep/tests/' + publicTest.id, bob.cookie, 404);
+  await del('/api/examprep/tests/' + publicTest.id, adminCookie, 403);
+  await request('/api/examprep/tests/' + publicTest.id, { method: 'DELETE', cookie: adminCookie, headers: { ...adminHeaders } });
+  await del('/api/examprep/tests/' + privateTest.id, alice.cookie);
+
+  await request('/api/admin/question-reports', { status: 401 });
+  await request('/api/admin/question-reports', { cookie: bob.cookie, status: 403 });
+  await request('/api/admin/question-reports/example/resolve', { method: 'PATCH', cookie: bob.cookie, status: 403 });
+  await post('/api/examprep/questions/unknown/reports', { reason: 'image_problem' }, null, 404);
+  await post('/api/examprep/questions/q1/reports', { reason: 'unsupported' }, null, 400);
+  await post('/api/examprep/questions/q1/reports', { reason: 'wrong_answer', details: 'Check the expected option.' }, null, 201);
+  const inbox = await (await request('/api/admin/question-reports', { cookie: adminCookie })).json();
+  assert.equal(inbox.total, 1);
+  assert.equal(inbox.reports[0].question, 'Fixture question');
+  assert.equal(inbox.reports[0].status, 'open');
+
+  const bulkDelete = (json, cookie, status = 200, headers = {}) => request('/api/admin/questions/bulk', {
+    method: 'DELETE', json, cookie, status, headers: { ...headers }
+  });
+  const gateQuestionIds = { examId: 'gate_cs', ids: ['q1'] };
+  await bulkDelete(gateQuestionIds, null, 401);
+  await bulkDelete(gateQuestionIds, bob.cookie, 403);
+  await bulkDelete(gateQuestionIds, adminCookie, 403);
+  await bulkDelete(gateQuestionIds, adminCookie, 403, { 'X-Admin-Password': encodeURIComponent(secondAdminPassword) });
+  await bulkDelete({ examId: 'gate_cs', ids: ['q1', null] }, adminCookie, 400, adminHeaders);
+  await request('/api/admin/questions/bulk', {
+    method: 'POST', json: { questions: [{ question: 'Disposable bulk deletion fixture', subjectId: 'os', topic: 'scheduling' }] },
+    cookie: adminCookie, status: 201, headers: { ...adminHeaders }
+  });
+  const gateBank = await (await request('/api/admin/questions', { cookie: adminCookie })).json();
+  const disposableId = gateBank.questions.find(item => item.question === 'Disposable bulk deletion fixture').id;
+  const { groups } = await (await request('/api/admin/topics?examId=gate_cs', { cookie: adminCookie })).json();
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].id, 'os');
+  assert.equal(groups[0].count, 2);
+  assert.equal(groups[0].topics.length, 1);
+  assert.equal(groups[0].topics[0].count, 2);
+  const topicQuestions = await (await request('/api/admin/questions?subjectId=os&topic=Scheduling', { cookie: adminCookie })).json();
+  assert.deepEqual(new Set(topicQuestions.questions.map(question => question.id)), new Set(['q1', disposableId]));
+  const sscBank = await (await request('/api/admin/questions?examId=ssc_chsl', { cookie: adminCookie })).json();
+  const sscId = sscBank.questions[0].id;
+  const deletion = await bulkDelete({ examId: 'gate_cs', ids: ['q1', disposableId, 'q1', sscId] }, adminCookie, 200, adminHeaders);
+  assert.equal((await deletion.json()).deletedCount, 2);
+  const remaining = await (await request('/api/admin/questions?examId=ssc_chsl', { cookie: adminCookie })).json();
+  assert.equal(remaining.total, sscBank.total);
+  assert.equal((await (await bulkDelete(gateQuestionIds, adminCookie, 200, adminHeaders)).json()).deletedCount, 0);
+  await bulkDelete({ examId: 'ssc_chsl', ids: [sscId] }, adminCookie, 403);
+
+  await post('/api/auth/google', { email: aliceEmail }, null, 503);
+  await post('/api/auth/forgot-password', { email: aliceEmail }, null, 503);
+  await request('/api/auth/logout', { method: 'POST', cookie: alice.cookie, status: 204 });
+  await request('/api/auth/session', { cookie: alice.cookie, status: 401 });
+});

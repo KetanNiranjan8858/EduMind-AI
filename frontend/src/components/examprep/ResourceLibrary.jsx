@@ -1,0 +1,94 @@
+import React, { useEffect, useState } from 'react';
+import { BookOpen, Download, FileText, RefreshCw, Search } from 'lucide-react';
+import { fetchLibraryResources } from '../../utils/api';
+import FormattedChatMessage from '../FormattedChatMessage';
+
+export default function ResourceLibrary({ active, examId = 'gate_cs', examName = 'GATE CS/IT' }) {
+  const [kind, setKind] = useState(() => new URLSearchParams(window.location.search).get('kind') === 'pyq' ? 'pyq' : 'notes');
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('subject') || '');
+  const [subject, setSubject] = useState('');
+  const [resources, setResources] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    setLoading(true);
+    setError(false);
+    fetchLibraryResources(examId).then(result => {
+      if (current) setResources(result.resources);
+    }).catch(() => {
+      if (current) setError(true);
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [active, examId, revision]);
+
+  const term = search.trim().toLowerCase();
+  const category = resources.filter(item => item.kind === kind);
+  const subjects = [...new Set(category.map(item => item.subject?.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const matches = category.filter(item => (!subject || item.subject?.trim() === subject) &&
+    (!term || [item.title, item.subject, item.description].some(value => value?.toLowerCase().includes(term))));
+
+  return (
+    <section aria-labelledby="library-heading" className="space-y-4">
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="prep-page-title">
+            <h2 id="library-heading">Study Library</h2>
+            <p>Notes and previous-year question books for {examName}.</p>
+          </div>
+          <button type="button" className="prep-secondary disabled:opacity-50" disabled={loading} onClick={() => { setSubject(''); setRevision(value => value + 1); }}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh library
+          </button>
+        </div>
+        <div className="prep-surface flex flex-wrap items-center gap-2 p-3 sm:p-4">
+          <div aria-label="Library categories" className="inline-flex rounded-xl border border-sand-300 bg-cream-50 p-1">
+            {[['notes', 'Notes', FileText], ['pyq', 'PYQ Books', BookOpen]].map(([value, label, Icon]) => (
+              <button key={value} type="button" aria-pressed={kind === value} onClick={() => { setKind(value); setSubject(''); }}
+                className={'inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold ' + (kind === value ? 'bg-teal-800 text-white' : 'text-teal-800')}>
+                <Icon className="h-4 w-4" /> {label}
+              </button>
+            ))}
+          </div>
+          <label className="relative min-w-40 flex-1">
+            <span className="sr-only">Search library resources</span>
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
+            <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by title or subject" className="min-h-11 w-full rounded-lg border border-sand-300 bg-white pl-9 pr-3 text-sm" />
+          </label>
+          <select aria-label="Filter library by subject" value={subject} onChange={event => setSubject(event.target.value)} className="min-h-11 min-w-0 max-w-full rounded-lg border border-sand-300 bg-white px-2.5 text-sm">
+            <option value="">All subjects</option>
+            {subjects.map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="grid items-start gap-3 md:grid-cols-2">
+        {loading ? <p role="status" className="p-3 text-sm text-slate-300">Loading resources…</p>
+          : error ? <p role="alert" className="p-3 text-sm text-rose-800">Couldn’t load resources. Use Refresh library to try again.</p>
+          : !matches.length ? <p className="prep-surface p-4 text-sm text-slate-300 md:col-span-2">
+              {term || subject ? 'No resources match these filters.' : (kind === 'notes' ? 'No notes published yet.' : 'No PYQ books published yet.')}
+            </p>
+          : matches.map(item => (
+              <article key={item.id} className="prep-surface space-y-3 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    {item.subject && <p className="text-xs font-semibold text-teal-800">{item.subject}</p>}
+                    <h3 className="break-words font-bold text-teal-900">{item.title}</h3>
+                  </div>
+                  {item.fileUrl && <a href={item.fileUrl} download className="inline-flex items-center gap-1.5 rounded-lg border border-sand-300 px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-cream-50"><Download className="h-4 w-4" /> Download PDF</a>}
+                </div>
+                {item.description && <p className="whitespace-pre-wrap break-words text-sm text-slate-300">{item.description}</p>}
+                {item.content && <details className="rounded-lg bg-cream-50 px-3 py-2 text-sm">
+                  <summary className="cursor-pointer font-semibold text-teal-800">Read notes</summary>
+                  <div className="mt-2 break-words"><FormattedChatMessage content={item.content} /></div>
+                </details>}
+              </article>
+            ))
+        }
+      </div>
+    </section>
+  );
+}

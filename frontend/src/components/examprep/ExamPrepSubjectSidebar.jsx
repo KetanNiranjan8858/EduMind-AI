@@ -22,7 +22,7 @@ export default function ExamPrepSubjectSidebar({
     <aside
       style={style}
       className={`shrink-0 rounded-2xl border border-[#E6DFD3] bg-white shadow-[0_2px_12px_rgba(40,30,20,0.04)] flex flex-col overflow-hidden ${
-        style?.width ? '' : 'w-72'
+        style?.width || className ? '' : 'w-72'
       } ${className}`}
     >
       {/* Sidebar Header with Selection Counter */}
@@ -76,7 +76,7 @@ export default function ExamPrepSubjectSidebar({
                 className="w-4 h-4 rounded border-[#DCD2C0] text-[#173F3D] focus:ring-0 focus:ring-offset-0 cursor-pointer accent-[#173F3D] shrink-0"
               />
               <span
-                className={`text-xs transition-colors truncate ${
+                className={`text-sm leading-snug transition-colors ${
                   isChecked
                     ? 'text-[#173F3D] font-bold'
                     : 'text-[#1C1917] group-hover:text-[#173F3D] font-medium'

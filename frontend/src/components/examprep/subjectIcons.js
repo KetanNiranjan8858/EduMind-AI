@@ -10,6 +10,9 @@ import {
   HardDrive,
   Database,
   Wifi,
+  Languages,
+  Brain,
+  Globe,
   BookOpen
 } from 'lucide-react';
 
@@ -20,6 +23,13 @@ export function getSubjectIcon(id) {
   switch (id) {
     case 'all':
       return Layers;
+    case 'ssc_english':
+      return Languages;
+    case 'ssc_reasoning':
+      return Brain;
+    case 'ssc_awareness':
+      return Globe;
+    case 'ssc_quant':
     case 'math':
       return Sigma;
     case 'dl':

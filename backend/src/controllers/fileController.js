@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
+import { canAccessWorkspace, resourceNotFound } from '../utils/ownership.js';
 
 function determineFileType(mimeType, originalName) {
   const ext = path.extname(originalName).toLowerCase();
@@ -21,8 +22,8 @@ export async function uploadFiles(req, res) {
       return res.status(400).json({ success: false, message: 'No files were uploaded.' });
     }
 
-    const workspaceId = req.body.workspaceId || 'ws_default';
-    const userId = req.body.userId || null;
+    const workspaceId = req.uploadWorkspaceId;
+    const userId = req.user.id;
     const savedRecords = [];
 
     for (const file of req.files) {
@@ -79,7 +80,9 @@ export async function uploadFiles(req, res) {
  */
 export async function createNote(req, res) {
   try {
-    const { title, content, workspaceId = 'ws_default', userId = null } = req.body;
+    const { title, content, workspaceId = 'ws_default' } = req.body;
+    const userId = req.user.id;
+    if (!await canAccessWorkspace(workspaceId, userId)) return resourceNotFound(res);
 
     if (!title || !title.trim()) {
       return res.status(400).json({ success: false, message: 'Note title is required.' });
@@ -88,7 +91,7 @@ export async function createNote(req, res) {
     const noteContent = content || '';
     const id = uuidv4();
     const safeTitle = title.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
-    const filename = `note_${Date.now()}_${safeTitle}.txt`;
+    const filename = `note_${Date.now()}_${id}_${safeTitle}.txt`;
     const uploadDir = process.env.UPLOAD_DIR || 'uploads';
 
     if (!fs.existsSync(uploadDir)) {
@@ -145,26 +148,17 @@ export async function createNote(req, res) {
 }
 
 /**
- * Get uploaded files and notes (optionally filtered by workspaceId and userId)
+ * Get the signed-in user's sources in this workspace.
  */
 export async function getAllSources(req, res) {
   try {
-    const { workspaceId = 'ws_default', userId } = req.query;
-    let results;
-
-    if (userId) {
-      // User is logged in: return their personal sources
-      results = await db.query(
-        'SELECT * FROM sources WHERE workspace_id = ? AND user_id = ? ORDER BY created_at DESC',
-        [workspaceId, userId]
-      );
-    } else {
-      // User is logged out: DO NOT show private user sources
-      results = await db.query(
-        'SELECT * FROM sources WHERE workspace_id = ? AND user_id IS NULL ORDER BY created_at DESC',
-        [workspaceId]
-      );
-    }
+    const { workspaceId = 'ws_default' } = req.query;
+    const userId = req.user.id;
+    if (!await canAccessWorkspace(workspaceId, userId)) return resourceNotFound(res);
+    const results = await db.query(
+      'SELECT * FROM sources WHERE workspace_id = ? AND user_id = ? ORDER BY created_at DESC',
+      [workspaceId, userId]
+    );
 
     return res.json({
       success: true,
@@ -184,7 +178,7 @@ export async function deleteSource(req, res) {
     const { id } = req.params;
     const records = await db.query('SELECT * FROM sources WHERE id = ?', [id]);
 
-    if (!records || records.length === 0) {
+    if (!records?.length || records[0].user_id !== req.user.id || !await canAccessWorkspace(records[0].workspace_id, req.user.id)) {
       return res.status(404).json({ success: false, message: 'Source not found.' });
     }
 
@@ -213,5 +207,30 @@ export async function deleteSource(req, res) {
   } catch (err) {
     console.error('[EduMind API] Delete source error:', err);
     return res.status(500).json({ success: false, message: 'Failed to delete source', error: err.message });
+  }
+}
+
+export async function downloadSource(req, res, next) {
+  try {
+    const [source] = await db.query('SELECT * FROM sources WHERE id = ?', [req.params.id]);
+    if (source?.user_id !== req.user.id || !await canAccessWorkspace(source.workspace_id, req.user.id)) {
+      return resourceNotFound(res);
+    }
+    const root = path.resolve(process.env.UPLOAD_DIR || 'uploads');
+    const filename = path.basename(source.file_path);
+    const preview = /\.(pdf|png|jpe?g|gif|webp|mp4|mov|avi|mkv|txt|md)$/i.test(filename);
+    if (!preview) res.attachment(filename);
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "sandbox; default-src 'none'",
+      'Cache-Control': 'private, no-store'
+    });
+    res.sendFile(filename, { root }, err => {
+      if (!err) return;
+      if (err.status === 404 && !res.headersSent) return resourceNotFound(res);
+      next(err);
+    });
+  } catch (err) {
+    next(err);
   }
 }

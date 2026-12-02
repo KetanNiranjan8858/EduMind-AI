@@ -1,12 +1,10 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import {
   Brain,
   Trash2,
   Loader2,
   Send,
-  Sparkles,
   TrendingUp,
-  Target,
   ArrowRight,
   AlertTriangle,
   Award
@@ -23,59 +21,24 @@ export default function ExamPrepAiSidebar({
   isAiThinking = false,
   chatEndRef,
   style,
+  examName,
+  tutorPrompts,
   className = '',
   // Subject Analytics Props for Performance Coaching
-  subjectAnalytics = [],
+  hasPerformanceData = false,
   focusSubject = null,
   bestSubject = null,
   accuracy = 0,
-  totalAttempted = 0,
-  totalCorrect = 0
+  totalAttempted = 0
 }) {
-  // Build a concise coaching prompt summarizing candidate's actual subject-wise stats
-  function handleAskWhatToFocusOn() {
-    const attemptedSubjects = (subjectAnalytics || []).filter((s) => s.id !== 'all' && s.attempted > 0);
-    const unattemptedSubjects = (subjectAnalytics || []).filter((s) => s.id !== 'all' && s.attempted === 0);
-
-    let summaryText = '';
-    if (attemptedSubjects.length > 0) {
-      summaryText += 'Here are my current subject-wise attempt statistics:\n' +
-        attemptedSubjects
-          .map((s) => `- ${s.name}: ${s.accuracy}% accuracy (${s.correct}/${s.attempted} correct, Status: ${s.status})`)
-          .join('\n');
-    } else {
-      summaryText += 'I have just started practicing and have not logged full attempts yet.';
-    }
-
-    if (unattemptedSubjects.length > 0) {
-      summaryText += '\nUnattempted Subjects:\n' + unattemptedSubjects.map((s) => `- ${s.name}`).join(', ');
-    }
-
-    const coachingPrompt = `Please analyze my GATE CS preparation based on my current subject-wise analytics:\n\n${summaryText}\n\nOverall Accuracy: ${accuracy}%\nTotal Questions Attempted: ${totalAttempted}\nWeakest / Needs Focus Subject: ${focusSubject?.name || 'Operating Systems'}\nStrongest Subject: ${bestSubject?.name || 'Algorithms'}\n\nBased on these analytics, please tell me:\n1. What specific subjects and topics do I need to focus on to improve my score?\n2. What are the common tricky pitfalls in my weakest subjects?\n3. What is the optimal revision order I should follow?`;
-
-    onSendMessage(coachingPrompt);
-  }
-
-  function handleAskSubjectImprovement(subjectName) {
-    const sName = subjectName || focusSubject?.name || 'Operating Systems';
-    const prompt = `Based on my GATE analytics, I need to improve my performance in ${sName}. What are the top high-yield topics, essential formulas, and core derivation steps I must master to get full marks in this subject?`;
-    onSendMessage(prompt);
-  }
-
-  const defaultSuggestedQueries = [
-    'Explain Paging vs Segmentation with translation lookaside buffer (TLB)',
-    'How does Dijkstra algorithm differ from Bellman-Ford in negative cycles?',
-    'Derive time complexity of building a Binary Heap bottom-up'
-  ];
-
   return (
     <aside
       style={style}
       className={`shrink-0 h-full flex flex-col bg-white rounded-2xl border border-[#E6DFD3] shadow-[0_2px_12px_rgba(40,30,20,0.04)] overflow-hidden font-sans ${
-        style?.width ? '' : 'w-96'
+        style?.width || className ? '' : 'w-96'
       } ${className}`}
     >
-      {/* 1. Header: Dedicated AI GATE Tutor for Doubts & Performance Coaching */}
+      {/* 1. Header: Dedicated AI {examName} Tutor for Doubts & Performance Coaching */}
       <div className="p-4 border-b border-[#E6DFD3] flex items-center justify-between bg-white shrink-0">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-xl bg-[#173F3D] text-white flex items-center justify-center shadow-xs">
@@ -83,7 +46,7 @@ export default function ExamPrepAiSidebar({
           </div>
           <div>
             <h3 className="text-xs font-extrabold text-[#1C1917] uppercase tracking-wider">
-              AI GATE Tutor
+              AI {examName} Tutor
             </h3>
             <p className="text-[10px] text-[#78716C]">
               Doubt solver & performance coaching
@@ -103,61 +66,34 @@ export default function ExamPrepAiSidebar({
         )}
       </div>
 
-      {/* 2. Candidate Subject-Wise Performance & Coaching Banner */}
-      <div className="p-3.5 border-b border-[#E6DFD3] bg-[#FAF7F2] shrink-0 space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold text-[#1C1917] flex items-center gap-1.5 uppercase tracking-wider">
-            <Target className="w-3.5 h-3.5 text-[#173F3D]" />
-            Your Analytics Snapshot
-          </span>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#173F3D] border border-[#E6DFD3]">
-            Accuracy: {accuracy}%
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-          {/* Weakest / Focus Subject */}
-          <div className="p-2 rounded-xl bg-white border border-[#E6DFD3] space-y-0.5">
-            <div className="text-[9px] font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1">
-              <AlertTriangle className="w-2.5 h-2.5" />
-              <span>Needs Focus</span>
+      {(totalAttempted > 0 || hasPerformanceData) && (
+        <div className="space-y-2 border-b border-sand-300 bg-cream-50 p-3.5">
+          {totalAttempted > 0 && <p className="text-xs font-semibold text-slate-200">Practice accuracy <strong className="text-teal-800">{accuracy}%</strong></p>}
+          {focusSubject && bestSubject && (
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-xl border border-sand-300 bg-white p-2">
+                <p className="flex items-center gap-1 font-semibold text-amber-800"><AlertTriangle className="h-3 w-3 shrink-0" /> Needs focus</p>
+                <p className="mt-1 font-bold text-slate-100">{focusSubject.shortName}</p>
+                <p className="text-slate-300">{focusSubject.accuracy}% accuracy</p>
+              </div>
+              <div className="rounded-xl border border-sand-300 bg-white p-2">
+                <p className="flex items-center gap-1 font-semibold text-emerald-800"><Award className="h-3 w-3 shrink-0" /> Strongest area</p>
+                <p className="mt-1 font-bold text-slate-100">{bestSubject.shortName}</p>
+                <p className="text-slate-300">{bestSubject.accuracy}% accuracy</p>
+              </div>
             </div>
-            <p className="font-bold text-[#1C1917] truncate text-xs">
-              {focusSubject?.name || 'All Subjects'}
-            </p>
-            <p className="text-[10px] text-[#78716C]">
-              {focusSubject ? `${focusSubject.accuracy}% accuracy` : 'Practice more'}
-            </p>
-          </div>
-
-          {/* Strongest Subject */}
-          <div className="p-2 rounded-xl bg-white border border-[#E6DFD3] space-y-0.5">
-            <div className="text-[9px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1">
-              <Award className="w-2.5 h-2.5" />
-              <span>Strongest Area</span>
-            </div>
-            <p className="font-bold text-[#1C1917] truncate text-xs">
-              {bestSubject?.name || 'Algorithms'}
-            </p>
-            <p className="text-[10px] text-[#78716C]">
-              {bestSubject ? `${bestSubject.accuracy}% accuracy` : 'Top mastery'}
-            </p>
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={() => onSendMessage('What are my weak topics and what should I focus on next?')}
+            className="flex w-full items-center justify-between gap-2 rounded-lg bg-teal-800 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-900"
+          >
+            <TrendingUp className="h-4 w-4 shrink-0" />
+            What should I focus on next?
+            <ArrowRight className="h-4 w-4 shrink-0" />
+          </button>
         </div>
-
-        {/* 1-Click Prompt: "Analyze my analytics and tell me what to focus on" */}
-        <button
-          type="button"
-          onClick={handleAskWhatToFocusOn}
-          className="w-full py-2 px-3 rounded-xl bg-[#173F3D] hover:bg-[#102B2A] text-white text-[11px] font-bold flex items-center justify-between transition-all shadow-xs cursor-pointer"
-        >
-          <span className="flex items-center gap-1.5">
-            <TrendingUp className="w-3.5 h-3.5 text-[#FAF7F2]" />
-            <span>What should I focus on next?</span>
-          </span>
-          <ArrowRight className="w-3.5 h-3.5 text-[#FAF7F2]" />
-        </button>
-      </div>
+      )}
 
       {/* 3. Messages Feed */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-white">
@@ -168,10 +104,10 @@ export default function ExamPrepAiSidebar({
                 <Brain className="w-5 h-5" />
               </div>
               <h4 className="text-xs font-bold text-[#1C1917]">
-                AI GATE Tutor Ready
+                AI {examName} Tutor Ready
               </h4>
               <p className="text-[10px] text-[#78716C] max-w-[220px] mx-auto mt-1 leading-relaxed">
-                Ask doubts, derive multi-step formulas, or get personalized guidance based on your analytics.
+                Ask about {examName} or work through a practice question.
               </p>
             </div>
 
@@ -183,14 +119,14 @@ export default function ExamPrepAiSidebar({
               {focusSubject && (
                 <button
                   type="button"
-                  onClick={() => handleAskSubjectImprovement(focusSubject.name)}
+                  onClick={() => onSendMessage('How can I improve my performance in ' + focusSubject.name + '?')}
                   className="w-full text-left p-2 rounded-xl bg-[#FAF7F2] hover:bg-[#F2EAE0] border border-[#E6DFD3] text-[11px] text-[#1C1917] transition-all cursor-pointer leading-snug shadow-2xs font-medium"
                 >
                   🎯 How can I improve my score in {focusSubject.name}?
                 </button>
               )}
 
-              {defaultSuggestedQueries.map((preset, idx) => (
+              {tutorPrompts.map((preset, idx) => (
                 <button
                   key={idx}
                   type="button"
@@ -252,7 +188,8 @@ export default function ExamPrepAiSidebar({
             value={chatInput}
             onChange={(e) => onChangeChatInput(e.target.value)}
             onKeyDown={onKeyDownChatInput}
-            placeholder="Ask a doubt, formula derivation, or study advice..."
+            aria-label="Ask AI Tutor"
+            placeholder={'Ask about ' + examName + '…'}
             className="w-full pl-3 pr-10 py-2 bg-transparent text-[#1C1917] placeholder-[#78716C] text-xs focus:outline-none resize-none"
           />
           <button

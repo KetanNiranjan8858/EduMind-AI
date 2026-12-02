@@ -9,7 +9,7 @@ export default function SourcePreviewModal({ source, onClose }) {
   const isImage = source.file_type === 'image';
   const isVideo = source.file_type === 'video';
   const isPdf = source.file_type === 'pdf';
-  const fileUrl = source.file_path ? `/${source.file_path}` : null;
+  const fileUrl = source.id ? '/api/files/' + encodeURIComponent(source.id) + '/content' : null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
@@ -81,10 +81,7 @@ export default function SourcePreviewModal({ source, onClose }) {
           ) : (
             <div className="p-6 text-center text-slate-400 text-sm">
               <File className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-              <p>Uploaded file stored on server at:</p>
-              <code className="text-xs text-brand-400 bg-dark-900 px-2 py-1 rounded mt-2 inline-block">
-                {source.file_path}
-              </code>
+              <p>Download the original file to open it.</p>
             </div>
           )}
         </div>

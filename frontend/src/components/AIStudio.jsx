@@ -44,17 +44,17 @@ export default function AIStudio({
   return (
     <div className="h-full flex flex-col bg-white overflow-hidden">
       {/* Header matching mockup */}
-      <div className="p-4 border-b border-[#E6DFD3] flex items-center justify-between bg-white">
+      <div className="studio-section-heading p-4 border-b border-[#E2DAF2] flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="p-1.5 rounded-lg bg-[#FAF7F2] text-[#173F3D] border border-[#E6DFD3]">
+          <div className="p-1.5 rounded-lg bg-[#F7F3FF] text-[#5143A4] border border-[#E2DAF2]">
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-xs font-extrabold text-[#1C1917] uppercase tracking-wider">
-              AI CBT STUDIO
+            <h2 className="text-sm font-bold text-[#251E41]">
+              Assessments
             </h2>
-            <p className="text-[11px] text-[#78716C]">
-              Exam Generator & Recent Outputs
+            <p className="text-[11px] text-[#675F7C]">
+              Build a quiz from your sources.
             </p>
           </div>
         </div>
@@ -65,17 +65,17 @@ export default function AIStudio({
         {/* Source Context */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#1C1917] flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-[#173F3D]" />
+            <span className="text-xs font-bold text-[#251E41] flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-[#5143A4]" />
               Source Context
             </span>
             <span
               className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
                 !currentUser
-                  ? 'bg-[#FAF7F2] text-[#78716C] border-[#E6DFD3]'
+                  ? 'bg-[#F7F3FF] text-[#675F7C] border-[#E2DAF2]'
                   : selectedSources.length > 0
-                  ? 'bg-[#E8DFCF] text-[#173F3D] border-[#DCD2C0]'
-                  : 'bg-[#FAF7F2] text-[#78716C] border-[#E6DFD3]'
+                  ? 'bg-[#E7DFF8] text-[#5143A4] border-[#D0C6E9]'
+                  : 'bg-[#F7F3FF] text-[#675F7C] border-[#E2DAF2]'
               }`}
             >
               {!currentUser ? 'Sign In Required' : `${selectedSources.length} Selected`}
@@ -83,15 +83,15 @@ export default function AIStudio({
           </div>
 
           {!currentUser ? (
-            <div className="text-[11px] text-[#78716C] flex items-center justify-between py-1">
+            <div className="text-[11px] text-[#675F7C] flex items-center justify-between py-1">
               <span className="flex items-center gap-1.5">
-                <Lock className="w-3.5 h-3.5 text-[#173F3D] shrink-0" />
+                <Lock className="w-3.5 h-3.5 text-[#5143A4] shrink-0" />
                 Sign in to create & attempt assessments
               </span>
               <button
                 type="button"
                 onClick={onRequireLogin}
-                className="text-[10px] text-[#173F3D] hover:underline font-bold ml-2 cursor-pointer"
+                className="text-[10px] text-[#5143A4] hover:underline font-bold ml-2 cursor-pointer"
               >
                 Log In
               </button>
@@ -101,16 +101,16 @@ export default function AIStudio({
               {selectedSources.map((s) => (
                 <div
                   key={s.id}
-                  className="text-xs font-medium text-[#1C1917] truncate flex items-center gap-2 py-0.5"
+                  className="text-xs font-medium text-[#251E41] truncate flex items-center gap-2 py-0.5"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#173F3D] shrink-0" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#5143A4] shrink-0" />
                   <span className="truncate">{s.original_name}</span>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="text-[11px] text-[#78716C] flex items-center gap-1.5 py-1">
-              <AlertCircle className="w-4 h-4 shrink-0 text-[#173F3D]" />
+            <div className="text-[11px] text-[#675F7C] flex items-center gap-1.5 py-1">
+              <AlertCircle className="w-4 h-4 shrink-0 text-[#5143A4]" />
               <span>Select files from the Sources panel to unlock assessment generation.</span>
             </div>
           )}
@@ -118,10 +118,10 @@ export default function AIStudio({
 
         {/* Difficulty Selection */}
         <div>
-          <label className="block text-xs font-bold text-[#1C1917] mb-2">
+          <label className="block text-xs font-bold text-[#251E41] mb-2">
             Assessment Difficulty
           </label>
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#FAF7F2] rounded-xl border border-[#E6DFD3] text-xs">
+          <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#F7F3FF] rounded-xl border border-[#E2DAF2] text-xs">
             {difficultyLevels.map((lvl) => {
               const isActive = difficulty === lvl.id;
               return (
@@ -131,8 +131,8 @@ export default function AIStudio({
                   onClick={() => setDifficulty(lvl.id)}
                   className={`py-1.5 text-xs font-semibold rounded-lg transition-all text-center cursor-pointer ${
                     isActive
-                      ? 'bg-[#173F3D] text-white shadow-2xs'
-                      : 'text-[#1C1917] hover:bg-white/80'
+                      ? 'bg-[#5143A4] text-white shadow-2xs'
+                      : 'text-[#251E41] hover:bg-white/80'
                   }`}
                 >
                   <span>{lvl.label}</span>
@@ -145,26 +145,27 @@ export default function AIStudio({
         {/* Question Count Slider matching mockup */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <label className="text-xs font-bold text-[#1C1917]">
+            <label htmlFor="assessment-question-count" className="text-xs font-bold text-[#251E41]">
               Number of Questions
             </label>
-            <span className="text-xs font-bold text-[#173F3D]">
+            <span className="text-xs font-bold text-[#5143A4]">
               {questionCount} Qs
             </span>
           </div>
           <input
+            id="assessment-question-count"
             type="range"
             min="1"
             max="30"
             value={questionCount}
             onChange={(e) => setQuestionCount(Number(e.target.value))}
-            className="w-full accent-[#173F3D] bg-[#E6DFD3] h-1.5 rounded-lg cursor-pointer"
+            className="w-full accent-[#5143A4] bg-[#E2DAF2] h-1.5 rounded-lg cursor-pointer"
           />
-          <div className="flex justify-between text-[10px] text-[#78716C] mt-1 font-medium">
-            <span>10 s</span>
-            <span>10 Qs</span>
-            <span>20 Qs</span>
-            <span>10 Qs</span>
+          <div className="flex justify-between text-[10px] text-[#675F7C] mt-1 font-medium">
+            <span>1</span>
+            <span>10</span>
+            <span>20</span>
+            <span>30</span>
           </div>
         </div>
 
@@ -175,17 +176,17 @@ export default function AIStudio({
           disabled={generating || (currentUser && selectedSources.length === 0)}
           className={`w-full py-3 px-4 rounded-xl font-bold text-xs text-white transition-all flex items-center justify-center gap-2 shadow-sm ${
             !currentUser
-              ? 'bg-[#173F3D] hover:bg-[#102B2A] cursor-pointer'
+              ? 'bg-[#5143A4] hover:bg-[#3D2E86] cursor-pointer'
               : selectedSources.length === 0
-              ? 'bg-[#DCD2C0] text-[#78716C] cursor-not-allowed'
+              ? 'bg-[#D0C6E9] text-[#675F7C] cursor-not-allowed'
               : generating
-              ? 'bg-[#173F3D] opacity-90 cursor-wait'
-              : 'bg-[#173F3D] hover:bg-[#102B2A] cursor-pointer'
+              ? 'bg-[#5143A4] opacity-90 cursor-wait'
+              : 'bg-[#5143A4] hover:bg-[#3D2E86] cursor-pointer'
           }`}
         >
           {!currentUser ? (
             <>
-              <Lock className="w-4 h-4 text-[#FAF7F2]" />
+              <Lock className="w-4 h-4 text-[#F7F3FF]" />
               <span>Generate CBT Assessment (Sign In Required)</span>
             </>
           ) : generating ? (
@@ -195,26 +196,26 @@ export default function AIStudio({
             </>
           ) : (
             <>
-              <Sparkles className="w-4 h-4 text-[#FAF7F2]" />
+              <Sparkles className="w-4 h-4 text-[#F7F3FF]" />
               <span>Generate CBT Assessment</span>
             </>
           )}
         </button>
 
         {/* Recent Outputs */}
-        <div className="pt-3 border-t border-[#E6DFD3]">
+        <div className="pt-3 border-t border-[#E2DAF2]">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-xs font-bold text-[#1C1917] uppercase tracking-wider flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[#173F3D]" />
-              RECENT OUTPUTS
+            <h3 className="text-xs font-bold text-[#251E41] uppercase tracking-wider flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#5143A4]" />
+              Generated assessments
             </h3>
-            <span className="text-[10px] text-[#78716C] font-mono">
+            <span className="text-[10px] text-[#675F7C] font-mono">
               {recentQuizzes.length} available
             </span>
           </div>
 
           {recentQuizzes.length === 0 ? (
-            <div className="py-6 text-center text-[#78716C] text-xs">
+            <div className="py-6 text-center text-[#675F7C] text-xs">
               No tests generated yet. Click "Generate CBT Assessment" above.
             </div>
           ) : (
@@ -222,14 +223,14 @@ export default function AIStudio({
               {recentQuizzes.map((quiz, idx) => (
                 <div
                   key={quiz.generatedAt || idx}
-                  className="group p-2.5 rounded-xl bg-[#FAF7F2] hover:bg-[#F2EAE0] border border-[#E6DFD3] transition-colors flex items-center justify-between gap-3 shadow-2xs"
+                  className="group p-2.5 rounded-xl bg-[#F7F3FF] hover:bg-[#EDE5FB] border border-[#E2DAF2] transition-colors flex items-center justify-between gap-3 shadow-2xs"
                 >
                   <div className="min-w-0 flex-1">
-                    <h4 className="text-xs font-bold text-[#1C1917] truncate">
+                    <h4 className="text-xs font-bold text-[#251E41] truncate">
                       {quiz.quizTitle || 'Generated Practice Paper'}
                     </h4>
-                    <div className="flex items-center gap-2 mt-0.5 text-[10px] text-[#78716C]">
-                      <span className="text-[#173F3D] font-semibold">{quiz.difficulty || 'Custom'}</span>
+                    <div className="flex items-center gap-2 mt-0.5 text-[10px] text-[#675F7C]">
+                      <span className="text-[#5143A4] font-semibold">{quiz.difficulty || 'Custom'}</span>
                       <span>•</span>
                       <span>{quiz.questions?.length || quiz.totalQuestions || 0} Qs</span>
                     </div>
@@ -239,7 +240,7 @@ export default function AIStudio({
                     <button
                       type="button"
                       onClick={() => onLaunchExam(quiz)}
-                      className="px-3 py-1 bg-[#173F3D] hover:bg-[#102B2A] text-white rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                      className="px-3 py-1 bg-[#5143A4] hover:bg-[#3D2E86] text-white rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
                       title="Launch exam"
                     >
                       <Play className="w-3 h-3 fill-current" />
@@ -248,7 +249,7 @@ export default function AIStudio({
                     <button
                       type="button"
                       onClick={() => onDeleteRecentQuiz(idx)}
-                      className="p-1 text-[#78716C] hover:text-rose-500 rounded transition-colors cursor-pointer"
+                      className="p-1 text-[#675F7C] hover:text-rose-500 rounded transition-colors cursor-pointer"
                       title="Remove"
                     >
                       <Trash2 className="w-3 h-3" />
