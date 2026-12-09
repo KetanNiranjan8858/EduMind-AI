@@ -106,7 +106,7 @@ Open `http://localhost:3000` in your browser. You can immediately click **"Try D
 - Sign in to use personal workspaces, sources, AI chat, and saved exam history. Guests can browse the question bank and published practice tests.
 - Admin access is granted to specific account IDs. Use the setup steps below to authorize your account.
 - Set `GOOGLE_CLIENT_ID` to a Google OAuth web client ID and allow the frontend's origin in Google Cloud. Existing password accounts keep using password sign-in.
-- To send password reset codes, configure `EMAIL_USER` and `EMAIL_PASS` with a Gmail address and its app password.
+- To send password reset codes locally, configure `EMAIL_USER` and `EMAIL_PASS` with a Gmail address and its app password, or use the Brevo settings below.
 - Serve the frontend and API on the same browser origin. Vite's development proxy handles this locally. In production, use HTTPS and set `APP_ORIGINS` to the public frontend URL. Sessions expire after 12 hours. MySQL sessions survive a backend restart, and local JSON sessions live in memory.
 
 ## Production deployment on Vercel
@@ -133,7 +133,9 @@ Select **New → Blueprint**, connect `KetanNiranjan8858/EduMind-AI`, choose bra
 
 After deployment, copy the HTTPS URL from the Render service and open `/api/health` on it. Expect HTTP 200 with `"storage":"mysql"`. Database startup errors appear under **Logs**. Aiven connections use encrypted TLS with certificate and hostname verification.
 
-Add `GEMINI_API_KEY` in Render to enable AI. The model defaults to `gemini-3.5-flash-lite` and can be set using `GEMINI_MODEL`. Use `ADMIN_USER_IDS` for the account IDs that can administer the dashboard. For Google sign-in, add `GOOGLE_CLIENT_ID` and register `https://edu-mind-ai-pearl.vercel.app` under **Google Auth Platform → Clients → your Web application → Authorized JavaScript origins**. If the Google OAuth app is in testing, add your Google account under **Audience → Test users**. For password reset emails, set `EMAIL_USER` and `EMAIL_PASS` to the Gmail address and app password. Enter all secrets directly in Render. [Google sign-in setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+Add `GEMINI_API_KEY` in Render to enable AI. The model defaults to `gemini-3.5-flash-lite` and can be set using `GEMINI_MODEL`. Use `ADMIN_USER_IDS` for the account IDs that can administer the dashboard. For Google sign-in, add `GOOGLE_CLIENT_ID` and register `https://edu-mind-ai-pearl.vercel.app` under **Google Auth Platform → Clients → your Web application → Authorized JavaScript origins**. If the Google OAuth app is in testing, add your Google account under **Audience → Test users**. Enter all secrets directly in Render. [Google sign-in setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+
+For password reset on Render Free, verify a sender in Brevo and create a restricted API key with Transactional email Write access. Add `BREVO_API_KEY` and `RESET_EMAIL_FROM` to Render, using the verified sender address for `RESET_EMAIL_FROM`. Select **Save and deploy**, then request a code from **Forgot Password?** using a registered password account. Brevo sends over HTTPS, which works on Render Free. [Brevo senders](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email) · [Brevo key permissions](https://help.brevo.com/hc/en-us/articles/40158285046930-About-API-key-permissions)
 
 ### 3. Connect the existing Vercel project
 

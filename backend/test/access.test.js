@@ -43,7 +43,8 @@ test('sessions isolate data and enforce administrator access', async (t) => {
     env: {
       ...process.env, NODE_ENV: 'test', PORT: String(port), DB_MODE: 'auto', DB_HOST: '127.0.0.1', DB_PORT: '1',
       EDUMIND_DATA_DIR: dataDir, UPLOAD_DIR: path.join(dataDir, 'uploads'), ADMIN_USER_IDS: `${adminId},${secondAdminId}`,
-      APP_ORIGINS: 'https://edumind.vercel.test', EMAIL_USER: '', EMAIL_PASS: '', GOOGLE_CLIENT_ID: '', GEMINI_API_KEY: ''
+      APP_ORIGINS: 'https://edumind.vercel.test', EMAIL_USER: '', EMAIL_PASS: '', BREVO_API_KEY: '', RESET_EMAIL_FROM: '',
+      GOOGLE_CLIENT_ID: '', GEMINI_API_KEY: ''
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
