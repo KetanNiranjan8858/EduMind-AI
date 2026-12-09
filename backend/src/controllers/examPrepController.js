@@ -62,7 +62,8 @@ export const GATE_SUBJECTS_METADATA = [
   { id: 'cd', name: 'Compiler Design', shortName: 'Compiler Design', icon: 'terminal', color: 'violet' },
   { id: 'os', name: 'Operating Systems', shortName: 'OS', icon: 'activity', color: 'rose' },
   { id: 'dbms', name: 'Database Management Systems', shortName: 'DBMS', icon: 'database', color: 'blue' },
-  { id: 'cn', name: 'Computer Networks', shortName: 'Networks', icon: 'network', color: 'teal' }
+  { id: 'cn', name: 'Computer Networks', shortName: 'Networks', icon: 'network', color: 'teal' },
+  { id: 'aptitude', name: 'Quantitative Aptitude', shortName: 'Aptitude', icon: 'sigma', color: 'emerald' }
 ];
 
 /**

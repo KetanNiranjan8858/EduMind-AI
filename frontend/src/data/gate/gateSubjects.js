@@ -89,5 +89,12 @@ export const GATE_SUBJECTS = [
     "shortName": "Networks",
     "icon": "wifi",
     "color": "sky"
+  },
+  {
+    "id": "aptitude",
+    "name": "Quantitative Aptitude",
+    "shortName": "Aptitude",
+    "icon": "sigma",
+    "color": "emerald"
   }
 ];

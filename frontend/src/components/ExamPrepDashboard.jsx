@@ -345,7 +345,7 @@ export default function ExamPrepDashboard({
     );
 
   return (
-    <div className="prep-dashboard flex h-dvh flex-col overflow-hidden font-sans text-slate-100">
+    <div className={`prep-dashboard flex h-dvh flex-col overflow-hidden font-sans text-slate-100${section === 'overview' ? ' prep-dashboard-overview' : ''}`}>
       <ExamPrepHeader exam={exam} currentUser={currentUser} section={section} onSectionChange={onSectionChange}
         onReturnToStudio={onReturnToStudio} onReturnHome={onReturnHome} onOpenAccount={onOpenAccount} />
 
@@ -353,8 +353,9 @@ export default function ExamPrepDashboard({
         <div className="prep-shell">
           {section === 'overview' && (
             <StudyOverview exam={exam} content={overview} questions={dbQuestions} bankStatus={questionBankStatus}
-              weakTopics={prepPerformance.weakTopics} attempts={examHistory} activity={practiceActivity}
-              progress={studyProgress} tasks={studyTasks.tasks} onNavigate={onSectionChange}
+              analysis={prepPerformance} attempts={examHistory} activity={practiceActivity}
+              progress={studyProgress} review={studyData.review} now={studyData.now} onNavigate={onSectionChange}
+              onOpenRevision={() => { setActiveTool('revision'); onSectionChange('tools'); }}
               onResumeExam={onResumeExam} onStartPractice={onStartPractice} onOpenLatestResult={onOpenLatestResult} />
           )}
 

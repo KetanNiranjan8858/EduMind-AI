@@ -89,14 +89,19 @@ export function todaysQuestionActivity(attempts, activity, progress = {}, now = 
 }
 
 export function last30DaysActivity(attempts, activity, progress = {}, now = new Date()) {
-  const keyForDate = date => date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
-  const days = Array.from({ length: 30 }, (_, index) => {
+  return activityByDay(activityEvents(attempts, activity, progress), 30, now);
+}
+
+const keyForDate = date => date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+
+function activityByDay(events, length, now) {
+  const days = Array.from({ length }, (_, index) => {
     const date = new Date(now);
-    date.setDate(date.getDate() - (29 - index));
+    date.setDate(date.getDate() - (length - 1 - index));
     return { date, attempted: 0, correct: 0, unscored: 0 };
   });
   const byDate = new Map(days.map(day => [keyForDate(day.date), day]));
-  for (const event of activityEvents(attempts, activity, progress)) {
+  for (const event of events) {
     const day = byDate.get(keyForDate(new Date(event.completedAt)));
     if (!day) continue;
     const attempted = Number(event.attempted) || 0;
@@ -109,4 +114,25 @@ export function last30DaysActivity(attempts, activity, progress = {}, now = new 
     wrong: day.unscored ? null : day.attempted - day.correct,
     accuracy: day.attempted > 0 && !day.unscored ? (day.correct / day.attempted) * 100 : null
   }));
+}
+
+export function overviewQuestionActivity(attempts, activity, progress, now = new Date()) {
+  const events = [...activityEvents(attempts, activity, progress)];
+  const days = activityByDay(events, 7, now);
+  const activeDates = new Set(events.filter(event => event.attempted > 0)
+    .map(event => keyForDate(new Date(event.completedAt))));
+  const date = new Date(now);
+  if (!activeDates.has(keyForDate(date))) date.setDate(date.getDate() - 1);
+  let streak = 0;
+  while (activeDates.has(keyForDate(date))) {
+    streak++;
+    date.setDate(date.getDate() - 1);
+  }
+  return {
+    days,
+    today: days.at(-1),
+    streak,
+    total: events.reduce((sum, event) => sum + (Number(event.attempted) || 0), 0),
+    weekTotal: days.reduce((sum, day) => sum + day.attempted, 0)
+  };
 }

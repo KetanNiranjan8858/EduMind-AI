@@ -30,6 +30,7 @@ export function getSubjectIcon(id) {
     case 'ssc_awareness':
       return Globe;
     case 'ssc_quant':
+    case 'aptitude':
     case 'math':
       return Sigma;
     case 'dl':
