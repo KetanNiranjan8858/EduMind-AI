@@ -95,7 +95,8 @@
 .overview-hero { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: center; gap: 1.25rem; overflow: hidden; min-height: 14rem; padding: clamp(1.1rem, 2.55vw, 2.6rem); padding-block: 1.25rem; border-radius: 1.4rem; color: #fff; background: radial-gradient(ellipse at 82% -23%, #237452, transparent 73%), linear-gradient(120deg, #0c4b3e, #114637); }
 .overview-hero::after { z-index: -1; }
 .overview-eyebrow { display: flex; align-items: center; gap: .5rem; color: #edf9f1; font-size: .95rem; font-weight: 720; }
-.overview-hero h2 { margin-top: .45rem; font-size: clamp(1.6rem, 2.45vw, 2.35rem); font-weight: 790; line-height: 1.1; letter-spacing: -.045em; }
+.overview-hero h2 { margin-top: .45rem; font-size: clamp(1.6rem, 2.3vw, 2.35rem); font-weight: 790; line-height: 1.1; letter-spacing: -.045em; }
+.overview-hero h2 span { white-space: nowrap; }
 .overview-hero h2 svg { display: inline-block; width: .86em; height: .86em; vertical-align: .02em; }
 .overview-hero-description { max-width: 33rem; margin-top: .55rem; color: #edf9f1; font-size: clamp(.88rem, 1.2vw, 1.1rem); line-height: 1.35; }
 .overview-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin-top: .85rem; }

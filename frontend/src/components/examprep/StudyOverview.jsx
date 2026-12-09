@@ -137,7 +137,9 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
         <section className="prep-overview-hero overview-hero" aria-labelledby="study-overview-heading">
           <div className="overview-hero-main">
             <p className="overview-eyebrow"><Target size={18} aria-hidden="true" />{exam.name}</p>
-            <h2 id="study-overview-heading">{goalReached ? 'Daily goal reached' : 'Keep your momentum going'} <Rocket aria-hidden="true" /></h2>
+            <h2 id="study-overview-heading">{goalReached ? 'Daily goal ' : 'Keep your momentum '}
+              <span>{goalReached ? 'reached' : 'going'} <Rocket aria-hidden="true" /></span>
+            </h2>
             <p className="overview-hero-description">{heroDescription}</p>
             <div className="overview-hero-actions">
               <button type="button" className="prep-hero-action" onClick={onResumeExam || startRecommended}>
