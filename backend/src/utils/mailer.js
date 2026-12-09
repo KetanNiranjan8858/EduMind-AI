@@ -26,7 +26,10 @@ export async function sendOtpEmail({ toEmail, otp }) {
       signal: AbortSignal.timeout(10_000)
     });
     await response.body?.cancel();
-    if (!response.ok) throw new Error(`Brevo rejected the password reset email (HTTP ${response.status}).`);
+    if (!response.ok) {
+      console.error('[EduMind Mailer] Brevo rejected the reset email.', { status: response.status });
+      throw new Error(`Brevo rejected the password reset email (HTTP ${response.status}).`);
+    }
     return;
   }
 

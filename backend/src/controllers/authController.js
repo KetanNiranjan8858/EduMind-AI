@@ -200,10 +200,13 @@ export async function forgotPassword(req, res, next) {
       resets.set(email, reset);
       try {
         await sendOtpEmail({ toEmail: email, otp });
+        console.info('[EduMind Mailer] Password reset email accepted by the mail provider.');
       } catch {
         if (resets.get(email) === reset) resets.delete(email);
         console.error('[EduMind Mailer] Password reset email delivery failed.');
       }
+    } else {
+      console.info('[EduMind Mailer] Password reset skipped for an address without a password account.');
     }
     return res.json(reply);
   } catch (err) {
