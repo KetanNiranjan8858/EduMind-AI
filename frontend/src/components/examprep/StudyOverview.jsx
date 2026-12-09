@@ -1,12 +1,19 @@
 import React from 'react';
-import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, CircleHelp, FileText, Flame, Layers, ListChecks, Play, Rocket, Sparkles, Target, TrendingUp, Trophy } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BookOpen, CalendarCheck, CalendarDays, CircleHelp, FileText, Flame, Layers, ListChecks, Play, Rocket, Sparkles, Target, TrendingUp, Trophy } from 'lucide-react';
+import { examPrepPath } from '../../data/examTracks';
 import { overviewQuestionActivity } from '../../utils/dailyActivity';
 import { pickPracticeQuestions, questionTopicKey, studyQuestionKey } from '../../utils/studyProgress';
+import { followAppLink } from '../LandingPage';
 
 const dailyGoal = 10;
 const number = new Intl.NumberFormat();
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const fullDay = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+const shortcuts = [
+  { section: 'tools', label: 'Study Tools', detail: 'Plan study time, review bookmarks, or ask the AI tutor.', icon: CalendarCheck },
+  { section: 'library', label: 'Study Library', detail: 'Find notes and previous-year question books by subject.', icon: BookOpen },
+  { section: 'progress', label: 'My progress', detail: 'Review weak topics and compare your latest mock papers.', icon: TrendingUp }
+];
 
 function IconTile({ icon: Icon }) {
   return <span className="overview-icon"><Icon size={21} aria-hidden="true" /></span>;
@@ -73,8 +80,8 @@ function revisionTopics(review) {
 }
 
 export default function StudyOverview({ exam, content, questions, analysis, bankStatus, attempts, activity,
-  progress, review, now, onNavigate, onOpenRevision, onResumeExam, onStartPractice, onOpenLatestResult }) {
-  const { days, today, streak, total, weekTotal } = overviewQuestionActivity(attempts, activity, progress, new Date(now));
+  progress, review, now, streak, onNavigate, onOpenRevision, onResumeExam, onStartPractice, onOpenLatestResult }) {
+  const { days, today, total, weekTotal } = overviewQuestionActivity(attempts, activity, progress, new Date(now));
   const { weakTopics, papers } = analysis;
   const [latest, previous] = papers;
   const scoreChange = previous ? latest.overallPercentage - previous.overallPercentage : null;
@@ -122,6 +129,7 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
 
   const goalReached = today.attempted >= dailyGoal;
   const heroDescription = onResumeExam ? 'Pick up where you left off in your mock test.'
+    : first?.missedKeys?.length ? 'Revisit ' + first.topic + ', a topic you’ve missed or skipped recently.'
     : goalReached ? 'You’ve reached today’s goal. Keep practicing to build on your progress.'
       : today.attempted ? 'Practice a few more questions today to stay on track for your goal.'
         : 'Start a short practice session to make progress toward today’s goal.';
@@ -145,7 +153,7 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
               <button type="button" className="prep-hero-action" onClick={onResumeExam || startRecommended}>
                 {onResumeExam ? 'Resume mock' : 'Practice now'} <ArrowRight size={19} aria-hidden="true" />
               </button>
-              {onOpenLatestResult && <button type="button" onClick={onOpenLatestResult} className="overview-result-link">Latest result</button>}
+              {onOpenLatestResult && <button type="button" onClick={onOpenLatestResult} className="overview-result-link">View latest result</button>}
             </div>
           </div>
           <div className="overview-goal">
@@ -227,6 +235,17 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
           <Play size={18} aria-hidden="true" /> Start Practice
         </button>
       </section>
+
+      <nav className="overview-shortcuts" aria-label="Study shortcuts">
+        {shortcuts.map(({ section, label, detail, icon }) => (
+          <a key={section} className="prep-surface overview-shortcut" href={examPrepPath(exam.id, section)}
+            onClick={event => followAppLink(event, () => onNavigate(section))}>
+            <IconTile icon={icon} />
+            <div><strong>{label}</strong><p>{detail}</p></div>
+            <ArrowRight size={17} aria-hidden="true" />
+          </a>
+        ))}
+      </nav>
 
       {content && <section className="prep-surface p-4 sm:p-5">
         <h2 className="text-lg font-bold">{content.heading}</h2>

@@ -34,6 +34,7 @@ const studyTools = [
 export default function ExamPrepDashboard({
   exam,
   currentUser,
+  studyStreak,
   examHistory = [],
   practiceActivity,
   section = 'overview',
@@ -346,7 +347,7 @@ export default function ExamPrepDashboard({
 
   return (
     <div className={`prep-dashboard flex h-dvh flex-col overflow-hidden font-sans text-slate-100${section === 'overview' ? ' prep-dashboard-overview' : ''}`}>
-      <ExamPrepHeader exam={exam} currentUser={currentUser} section={section} onSectionChange={onSectionChange}
+      <ExamPrepHeader exam={exam} currentUser={currentUser} streak={studyStreak} section={section} onSectionChange={onSectionChange}
         onReturnToStudio={onReturnToStudio} onReturnHome={onReturnHome} onOpenAccount={onOpenAccount} />
 
       <main key={section} id={'examprep-' + section} className="min-h-0 flex-1 overflow-y-auto">
@@ -354,7 +355,7 @@ export default function ExamPrepDashboard({
           {section === 'overview' && (
             <StudyOverview exam={exam} content={overview} questions={dbQuestions} bankStatus={questionBankStatus}
               analysis={prepPerformance} attempts={examHistory} activity={practiceActivity}
-              progress={studyProgress} review={studyData.review} now={studyData.now} onNavigate={onSectionChange}
+              progress={studyProgress} review={studyData.review} now={studyData.now} streak={studyStreak} onNavigate={onSectionChange}
               onOpenRevision={() => { setActiveTool('revision'); onSectionChange('tools'); }}
               onResumeExam={onResumeExam} onStartPractice={onStartPractice} onOpenLatestResult={onOpenLatestResult} />
           )}

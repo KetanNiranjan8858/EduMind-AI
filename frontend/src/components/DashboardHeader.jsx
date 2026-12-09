@@ -1,10 +1,10 @@
 import React from 'react';
-import { Brain, Layers3, Target, UserRound } from 'lucide-react';
+import { Brain, Flame, Layers3, Target, UserRound } from 'lucide-react';
 import { followAppLink } from './LandingPage';
 import './DashboardHeader.css';
 
 export default function DashboardHeader({
-  studio = false, examName, onHome, onSwitch, switchPath, user, onAccount, onSignIn, children
+  studio = false, examName, onHome, onSwitch, switchPath, user, streak, onAccount, onSignIn, children
 }) {
   const SwitchIcon = studio ? Target : Layers3;
   return (
@@ -23,6 +23,13 @@ export default function DashboardHeader({
       </a>
       <div className="dashboard-header-actions">
         {children}
+        {user && Number.isInteger(streak) && (
+          <span className="dashboard-streak" title={streak + (streak === 1 ? ' day' : ' days') + ' study streak'}>
+            <Flame size={16} aria-hidden="true" />
+            <span aria-hidden="true">{streak}<span className="dashboard-streak-label"> {streak === 1 ? 'day' : 'days'}</span></span>
+            <span className="sr-only">{streak} {streak === 1 ? 'day' : 'days'} study streak</span>
+          </span>
+        )}
         <button type="button" className="dashboard-account" aria-label={user ? 'My account' : undefined}
           onClick={user ? onAccount : onSignIn}>
           <UserRound size={16} aria-hidden="true" />

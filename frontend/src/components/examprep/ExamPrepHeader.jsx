@@ -12,10 +12,10 @@ const sections = [
   ['tools', 'Study Tools', ClipboardList]
 ];
 
-export default function ExamPrepHeader({ exam, currentUser, onReturnToStudio, onReturnHome, onOpenAccount, section, onSectionChange }) {
+export default function ExamPrepHeader({ exam, currentUser, streak, onReturnToStudio, onReturnHome, onOpenAccount, section, onSectionChange }) {
   return (
     <>
-      <DashboardHeader examName={exam.name} onHome={onReturnHome} user={currentUser}
+      <DashboardHeader examName={exam.name} onHome={onReturnHome} user={currentUser} streak={streak}
         onAccount={onOpenAccount} switchPath="/studio" onSwitch={onReturnToStudio} />
       <nav aria-label="Exam Prep sections" className="prep-navigation">
         <div className="prep-navigation-links">

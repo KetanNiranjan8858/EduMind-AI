@@ -43,7 +43,7 @@ import {
 } from './utils/api';
 import { calculateScore } from './utils/helpers';
 import useStudyTasks from './utils/useStudyTasks';
-import { practiceRunsToSync, recordDailyActivity } from './utils/dailyActivity';
+import { currentQuestionStreak, practiceRunsToSync, recordDailyActivity } from './utils/dailyActivity';
 import { buildPrepPerformance, summarizePaper } from './utils/prepPerformance';
 import { clearRouteSnapshots, readRouteSnapshot, saveRouteSnapshot } from './utils/routeSnapshots';
 import { emptyStudyProgress, loadStudyProgress, previousWeeklyBest, recordStudyResult, studyQuestionKey, updateBookmark, weeklyScores } from './utils/studyProgress';
@@ -280,6 +280,15 @@ export default function App() {
   }, [sessionReady, currentUser?.id, studyStorageKey]);
 
   const showPrepAnalytics = viewMode === 'analytics' && examOrigin === 'examprep';
+  const [activityNow, setActivityNow] = useState(Date.now);
+  useEffect(() => {
+    const refresh = () => setActivityNow(Date.now());
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener('focus', refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+  }, []);
+  const studyStreak = useMemo(() => currentQuestionStreak(examPrepHistory, practiceActivity, studyProgress, new Date(activityNow)),
+    [examPrepHistory, practiceActivity, studyProgress, activityNow]);
   const loadPrepBank = showPrepAnalytics || viewMode === 'examprep';
   useEffect(() => {
     if (!currentUser || !sessionReady || !loadPrepBank) return;
@@ -842,7 +851,8 @@ export default function App() {
   function openExamPrep(section = 'overview', examId = prepExamId, search = '') {
     setPrepExamId(examId);
     setPrepSection(section);
-    navigateTo(examPrepPath(examId, section) + search, 'examprep');
+    const sameDashboard = viewMode === 'examprep' && prepExamId === examId;
+    navigateTo(examPrepPath(examId, section) + search, 'examprep', sameDashboard);
   }
 
   function openProfile() {
@@ -1137,7 +1147,7 @@ export default function App() {
   if (viewMode === 'profile') {
     return withStudyTaskAlerts(
       <>
-        <StudentProfileDashboard key={accountKey} student={currentUser} progress={studyProgress}
+        <StudentProfileDashboard key={accountKey} student={currentUser} progress={studyProgress} activityNow={activityNow}
           onBack={leaveProfile} onSignOut={handleLogoutUser}
           onUpdated={user => { if (accountRef.current === user.id) setCurrentUser(user); }}
           onOpenExam={examId => { if (accountRef.current === accountKey) openExamPrep('overview', examId); }}
@@ -1157,6 +1167,7 @@ export default function App() {
           exam={getExamTrack(prepExamId)}
           key={accountKey + prepExamId}
           currentUser={currentUser}
+          studyStreak={studyStreak}
           examHistory={trackHistory}
           practiceActivity={trackPracticeActivity}
           section={prepSection}
@@ -1230,7 +1241,7 @@ export default function App() {
   const studioExamId = profileExamTrack(currentUser?.targetExam)?.id || 'gate_cs';
   return withStudyTaskAlerts(
     <div className="studio-workspace h-dvh flex flex-col overflow-hidden font-sans">
-      <DashboardHeader studio onHome={openLanding} user={currentUser} onAccount={openProfile}
+      <DashboardHeader studio onHome={openLanding} user={currentUser} onAccount={openProfile} streak={studyStreak}
         switchPath={examPrepPath(studioExamId)} onSwitch={() => openExamPrep('overview', studioExamId)}
         onSignIn={() => { setLoginPromptMessage(''); setIsLoginModalOpen(true); }} />
 

@@ -5,13 +5,14 @@ import { examTracks, profileExamTrack } from '../data/examTracks';
 import { formatTime } from '../utils/helpers';
 import StudentProfileFields from './StudentProfileFields';
 import ProfileActivityChart from './ProfileActivityChart';
+import ProfileActivityCalendar from './ProfileActivityCalendar';
 
 const card = 'prep-surface space-y-4 p-4 sm:p-5';
 const action = 'prep-secondary';
 const primary = 'prep-primary';
 const field = 'block min-h-10 w-full rounded-lg border border-sand-300 bg-white px-2.5 text-sm text-slate-100 focus-visible:outline-teal-800';
 
-export default function StudentProfileDashboard({ student, progress, onBack, onSignIn, onSignOut, onUpdated, onOpenExam }) {
+export default function StudentProfileDashboard({ student, progress, activityNow, onBack, onSignIn, onSignOut, onUpdated, onOpenExam }) {
   const [details, setDetails] = useState(null);
   const [fetchError, setFetchError] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -93,6 +94,7 @@ export default function StudentProfileDashboard({ student, progress, onBack, onS
   }
 
   const earlier = details?.attempts || [];
+  const prepAttempts = earlier.filter(attempt => attempt.category === 'examprep');
   return (
     <div className="prep-dashboard min-h-dvh text-slate-100">
       <header className="border-b border-sand-300 bg-white">
@@ -157,7 +159,8 @@ export default function StudentProfileDashboard({ student, progress, onBack, onS
         </section>
 
         {student && <>
-          <ProfileActivityChart attempts={earlier.filter(attempt => attempt.category === 'examprep')} activity={details?.practiceActivity} progress={progress} />
+          <ProfileActivityCalendar attempts={prepAttempts} activity={details?.practiceActivity} progress={progress} now={activityNow} />
+          <ProfileActivityChart attempts={prepAttempts} activity={details?.practiceActivity} progress={progress} />
           <section className={card}>
             <h2 className="text-sm font-bold">Exam history</h2>
             {!details && !fetchError && <p role="status" className="text-sm text-slate-300">Loading exam history…</p>}

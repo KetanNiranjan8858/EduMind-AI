@@ -164,6 +164,13 @@
 .overview-recommendation strong { display: block; font-size: .85rem; line-height: 1.22; overflow-wrap: anywhere; }
 .overview-recommendation small { display: block; margin-top: .2rem; color: #43514c; font-size: .75rem; }
 .overview-start { min-width: 11rem; background: #0b523d; font-size: .95rem; }
+.overview-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: inherit; }
+.overview-shortcut { display: flex; align-items: flex-start; gap: .65rem; min-width: 0; padding: .9rem; text-align: left; }
+.overview-shortcut > div { flex: 1; }
+.overview-shortcut > svg { flex: none; margin-top: .2rem; color: #0b573c; }
+.overview-shortcut strong { font-size: .95rem; font-weight: 750; }
+.overview-shortcut p { margin-top: .18rem; color: #43514c; font-size: .84rem; }
+.prep-overview .overview-shortcut:hover { border-color: #b9d6ba; background: #f8fbf5; }
 
 @media (max-width: 1130px) {
   .overview-today dt { align-items: flex-start; flex-direction: column; }
@@ -177,7 +184,7 @@
 }
 @media (max-width: 595px) {
   .overview-hero, .overview-recommended { grid-template-columns: 1fr; }
-  .overview-metrics { grid-template-columns: 1fr; }
+  .overview-metrics, .overview-shortcuts { grid-template-columns: 1fr; }
   .overview-goal { gap: .55rem; padding: .85rem 0 0; border-top: 1px solid #cfeadc70; border-left: 0; }
   .overview-goal svg { width: 1.75rem; height: 1.75rem; }
   .overview-goal > div p { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .6rem; }

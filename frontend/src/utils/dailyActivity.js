@@ -94,33 +94,37 @@ export function last30DaysActivity(attempts, activity, progress = {}, now = new 
 
 const keyForDate = date => date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
 
-function activityByDay(events, length, now) {
-  const days = Array.from({ length }, (_, index) => {
-    const date = new Date(now);
-    date.setDate(date.getDate() - (length - 1 - index));
-    return { date, attempted: 0, correct: 0, unscored: 0 };
-  });
-  const byDate = new Map(days.map(day => [keyForDate(day.date), day]));
+function dailyTotals(events) {
+  const byDate = new Map();
   for (const event of events) {
-    const day = byDate.get(keyForDate(new Date(event.completedAt)));
-    if (!day) continue;
+    const date = new Date(event.completedAt);
     const attempted = Number(event.attempted) || 0;
+    if (!event.completedAt || Number.isNaN(date.getTime()) || attempted < 1) continue;
+    const key = keyForDate(date);
+    const day = byDate.get(key) || { date, attempted: 0, correct: 0, unscored: 0 };
     day.attempted += attempted;
     if (validCorrect(event)) day.correct += event.correct;
     else day.unscored += attempted;
+    byDate.set(key, day);
   }
-  return days.map(day => ({
-    date: day.date, attempted: day.attempted,
-    wrong: day.unscored ? null : day.attempted - day.correct,
-    accuracy: day.attempted > 0 && !day.unscored ? (day.correct / day.attempted) * 100 : null
-  }));
+  return byDate;
 }
 
-export function overviewQuestionActivity(attempts, activity, progress, now = new Date()) {
-  const events = [...activityEvents(attempts, activity, progress)];
-  const days = activityByDay(events, 7, now);
-  const activeDates = new Set(events.filter(event => event.attempted > 0)
-    .map(event => keyForDate(new Date(event.completedAt))));
+function dayActivity(date, { attempted = 0, correct = 0, unscored = 0 } = {}) {
+  return { date, attempted, wrong: unscored ? null : attempted - correct,
+    accuracy: attempted > 0 && !unscored ? (correct / attempted) * 100 : null };
+}
+
+function activityByDay(events, length, now) {
+  const totals = dailyTotals(events);
+  return Array.from({ length }, (_, index) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() - (length - 1 - index));
+    return dayActivity(date, totals.get(keyForDate(date)));
+  });
+}
+
+function streakForDates(activeDates, now) {
   const date = new Date(now);
   if (!activeDates.has(keyForDate(date))) date.setDate(date.getDate() - 1);
   let streak = 0;
@@ -128,10 +132,41 @@ export function overviewQuestionActivity(attempts, activity, progress, now = new
     streak++;
     date.setDate(date.getDate() - 1);
   }
+  return streak;
+}
+
+export function currentQuestionStreak(attempts, activity, progress, now = new Date()) {
+  return streakForDates(dailyTotals(activityEvents(attempts, activity, progress)), now);
+}
+
+export function yearlyQuestionActivity(attempts, activity, progress, now = new Date()) {
+  const totals = dailyTotals(activityEvents(attempts, activity, progress));
+  const today = keyForDate(now);
+  const years = new Set([now.getFullYear()]);
+  for (const [key, { date }] of totals) {
+    if (key <= today) years.add(date.getFullYear());
+  }
+  return {
+    years: [...years].sort((a, b) => b - a),
+    streak: streakForDates(totals, now),
+    daysForYear(year) {
+      const days = [];
+      const date = new Date(year, 0, 1, 12);
+      for (; date.getFullYear() === year; date.setDate(date.getDate() + 1)) {
+        const key = keyForDate(date);
+        days.push({ ...dayActivity(new Date(date), key <= today ? totals.get(key) : undefined), future: key > today });
+      }
+      return days;
+    }
+  };
+}
+
+export function overviewQuestionActivity(attempts, activity, progress, now = new Date()) {
+  const events = [...activityEvents(attempts, activity, progress)];
+  const days = activityByDay(events, 7, now);
   return {
     days,
     today: days.at(-1),
-    streak,
     total: events.reduce((sum, event) => sum + (Number(event.attempted) || 0), 0),
     weekTotal: days.reduce((sum, day) => sum + day.attempted, 0)
   };
