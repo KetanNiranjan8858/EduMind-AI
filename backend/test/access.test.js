@@ -113,7 +113,11 @@ test('sessions isolate data and enforce administrator access', async (t) => {
     return { cookie: cookie.split(';')[0], id: user.id };
   }
   const alice = await signup('Alice', aliceEmail);
-  const bob = await signup('Bob', 'fixture-bob@gmail.com');
+  const bobEmail = 'fixture-bob@outlook.com';
+  const bob = await signup('Bob', bobEmail);
+  await post('/api/auth/signup', { name: 'Duplicate', email: ` ${bobEmail.toUpperCase()} `, password }, null, 409);
+  const bobLogin = await post('/api/auth/login', { email: ` ${bobEmail.toUpperCase()} `, password });
+  assert.equal((await bobLogin.json()).user.id, bob.id);
   const adminSession = await post('/api/auth/login', { email: 'fixture-owner@edumind.test', password });
   const adminCookie = adminSession.headers.get('set-cookie').split(';')[0];
   const adminHeaders = { 'X-Admin-Password': encodeURIComponent(password) };

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { normalizeAccountEmail } from '../../../backend/src/utils/accountEmail.js';
 import {
   X,
   User,
@@ -138,13 +139,11 @@ export default function LoginModal({
   function validateEmail(val, allowLocalAdmin = false) {
     const trimmed = (val || '').trim();
     if (!trimmed) {
-      setEmailError(allowLocalAdmin ? 'Email address is required.' : 'Gmail address is required.');
+      setEmailError('Email address is required.');
       return false;
     }
-    const isGmail = /^[a-zA-Z0-9._%+-]+@(gmail|googlemail)\.com$/i.test(trimmed);
-    const isLocalAdmin = allowLocalAdmin && /^[a-z0-9][a-z0-9._-]*@edumind\.test$/i.test(trimmed);
-    if (!isGmail && !isLocalAdmin) {
-      setEmailError(allowLocalAdmin ? 'Enter your Gmail or local admin email address.' : 'Enter a valid Gmail address.');
+    if (!normalizeAccountEmail(trimmed, { allowLocalAdmin })) {
+      setEmailError('Enter a valid email address.');
       return false;
     }
     setEmailError('');
@@ -246,7 +245,7 @@ export default function LoginModal({
 
     const targetEmail = (forgotEmail || email).trim();
     if (!targetEmail || !validateEmail(targetEmail)) {
-      setErrorMessage('Please enter a valid registered Gmail address.');
+      setErrorMessage('Please enter your registered email address.');
       return;
     }
 
@@ -340,7 +339,7 @@ export default function LoginModal({
                 {currentUser
                   ? 'Manage your credentials and preparation track'
                   : isForgotPassword
-                  ? 'Verify with 6-digit OTP sent to your registered Gmail'
+                  ? 'Enter the six-digit code sent to your registered email'
                   : 'Grounded Computer-Based Testing & Study Workspace'}
               </p>
             </div>
@@ -393,7 +392,7 @@ export default function LoginModal({
               <div className="flex items-center justify-between pt-1 border-t border-slate-800/60">
                 <span className="text-slate-400">Sign-In Method:</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-medium">
-                  {currentUser.authProvider === 'google' ? 'Google Account' : 'Gmail & Password'}
+                  {currentUser.authProvider === 'google' ? 'Google Account' : 'Email & Password'}
                 </span>
               </div>
             </div>
@@ -445,16 +444,16 @@ export default function LoginModal({
               </div>
             )}
 
-            {/* STEP 1: Enter Registered Gmail */}
+            {/* STEP 1: Enter Registered Email */}
             {forgotStep === 1 && (
               <form onSubmit={handleSendOtp} className="space-y-4">
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Enter your registered Gmail address below. We will send a secure <strong>6-digit OTP verification code</strong> to reset your password.
+                  Enter your registered email address to receive a <strong>six-digit reset code</strong>.
                 </p>
 
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Registered Gmail Address <span className="text-rose-400">*</span>
+                    Registered email address <span className="text-rose-400">*</span>
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
@@ -465,7 +464,7 @@ export default function LoginModal({
                         setForgotEmail(e.target.value);
                         setEmail(e.target.value);
                       }}
-                      placeholder="e.g. yourname@gmail.com"
+                      placeholder="you@example.com"
                       required
                       className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs transition-colors"
                       autoFocus
@@ -684,7 +683,7 @@ export default function LoginModal({
               {/* TAB A: SIGN IN FORM */}
               {authTab === 'signin' && (
                 <form onSubmit={handleSignInSubmit} className="space-y-4">
-                  {/* Gmail Field */}
+                  {/* Email Field */}
                   <div>
                     <label className="block text-xs font-medium text-slate-300 mb-1.5 flex items-center justify-between">
                       <span>Email address <span className="text-rose-400">*</span></span>
@@ -792,11 +791,10 @@ export default function LoginModal({
                     </div>
                   </div>
 
-                  {/* Gmail Address */}
+                  {/* Email Address */}
                   <div>
                     <label className="block text-xs font-medium text-slate-300 mb-1 flex items-center justify-between">
-                      <span>Gmail Address <span className="text-rose-400">*</span></span>
-                      <span className="text-[10px] text-brand-300 font-mono">@gmail.com</span>
+                      <span>Email address <span className="text-rose-400">*</span></span>
                     </label>
                     <div className="relative">
                       <Mail className={`w-4 h-4 absolute left-3.5 top-3 transition-colors ${emailError ? 'text-rose-400' : 'text-slate-500'}`} />
@@ -804,7 +802,7 @@ export default function LoginModal({
                         type="email"
                         value={email}
                         onChange={handleEmailChange}
-                        placeholder="e.g. ketan@gmail.com"
+                        placeholder="you@example.com"
                         required
                         className={`w-full pl-10 pr-3.5 py-2 rounded-xl bg-dark-950 border text-slate-100 placeholder:text-slate-600 focus:outline-none text-xs transition-colors ${
                           emailError ? 'border-rose-500 focus:border-rose-400' : 'border-slate-800 focus:border-brand-500'

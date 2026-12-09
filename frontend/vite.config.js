@@ -8,7 +8,11 @@ export default defineConfig({
     port: 3000,
     host: true,
     fs: {
-      allow: [searchForWorkspaceRoot(process.cwd()), fileURLToPath(new URL('../backend/src/utils/examScoring.js', import.meta.url))]
+      allow: [
+        searchForWorkspaceRoot(process.cwd()),
+        fileURLToPath(new URL('../backend/src/utils/examScoring.js', import.meta.url)),
+        fileURLToPath(new URL('../backend/src/utils/accountEmail.js', import.meta.url))
+      ]
     },
     proxy: {
       '/api': {

@@ -5,14 +5,13 @@ import db from '../config/db.js';
 import { generateOTP, hashPassword, isValidGmail, verifyPassword } from '../utils/security.js';
 import { emailConfigured, sendOtpEmail } from '../utils/mailer.js';
 import { endSession, revokeUserSessions, startSession, userProfile } from '../utils/session.js';
+import { isLocalAdminEmail, normalizeAccountEmail as normalizeEmail } from '../utils/accountEmail.js';
 
 const google = new OAuth2Client();
 const resets = new Map();
 const resetRequests = new Map();
 const resetLifetime = 10 * 60 * 1000;
 
-const normalizeEmail = email => isValidGmail(email) ? email.trim().toLowerCase() : null;
-const localAdminEmail = /^[a-z0-9][a-z0-9._-]*@edumind\.test$/;
 const validPassword = value => typeof value === 'string' && value.length >= 6 && value.length <= 256;
 
 async function replyWithSession(req, res, user, status = 200) {
@@ -48,7 +47,7 @@ export async function signup(req, res, next) {
     const { name, email, password, candidateId, targetExam } = req.body;
     const cleanEmail = normalizeEmail(email);
     if (!cleanEmail || typeof name !== 'string' || !name.trim() || !validPassword(password)) {
-      return res.status(400).json({ success: false, message: 'Enter a name, valid Gmail address, and a password of 6–256 characters.' });
+      return res.status(400).json({ success: false, message: 'Enter a name, valid email address, and a password of 6–256 characters.' });
     }
     if (await findUser(cleanEmail)) {
       return res.status(409).json({ success: false, message: 'An account already exists for this email.' });
@@ -64,10 +63,9 @@ export async function signup(req, res, next) {
 export async function login(req, res, next) {
   try {
     const { email, password } = req.body;
-    const address = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    const isLocalAdmin = localAdminEmail.test(address);
-    const user = (isLocalAdmin || normalizeEmail(address)) && validPassword(password) ? await findUser(address) : null;
-    if (!user || (isLocalAdmin && userProfile(user).role !== 'admin') ||
+    const address = normalizeEmail(email, { allowLocalAdmin: true });
+    const user = address && validPassword(password) ? await findUser(address) : null;
+    if (!user || (isLocalAdminEmail(address) && userProfile(user).role !== 'admin') ||
         user.auth_provider?.startsWith('google') || !verifyPassword(password, user.password_hash)) {
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
@@ -96,7 +94,7 @@ export async function googleLogin(req, res, next) {
   } catch {
     return res.status(401).json({ success: false, message: 'Google could not verify this sign-in.' });
   }
-  const email = normalizeEmail(claims?.email);
+  const email = isValidGmail(claims?.email) ? normalizeEmail(claims.email) : null;
   if (!email || claims.email_verified !== true || typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 255) {
     return res.status(401).json({ success: false, message: 'A verified Google account is required.' });
   }
@@ -143,7 +141,7 @@ export async function updateOwnProfile(req, res, next) {
     if (requestedEmail !== undefined && requestedEmail !== email) {
       const address = normalizeEmail(requestedEmail);
       if (!address || userProfile(user).authProvider !== 'local' || userProfile(user).role === 'admin') {
-        return res.status(400).json({ success: false, message: 'Only student password accounts can change to another Gmail address.' });
+        return res.status(400).json({ success: false, message: 'Only student password accounts can change to another email address.' });
       }
       if (!validPassword(req.body.currentPassword) || !verifyPassword(req.body.currentPassword, user.password_hash)) {
         return res.status(403).json({ success: false, message: 'Enter your current password to change your email.' });
@@ -182,7 +180,7 @@ export async function logout(req, res, next) {
 
 export async function forgotPassword(req, res, next) {
   const email = normalizeEmail(req.body.email);
-  if (!email) return res.status(400).json({ success: false, message: 'Enter a valid Gmail address.' });
+  if (!email) return res.status(400).json({ success: false, message: 'Enter a valid email address.' });
   if (!emailConfigured()) return res.status(503).json({ success: false, message: 'Password reset email is unavailable.' });
 
   const now = Date.now();
