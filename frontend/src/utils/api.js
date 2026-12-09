@@ -228,8 +228,8 @@ export async function authSignup(data) {
   return json;
 }
 
-export async function authLogin(data) {
-  const res = await fetch(`${API_BASE}/auth/login`, {
+export async function authLogin(data, { admin = false } = {}) {
+  const res = await fetch(`${API_BASE}/auth/${admin ? 'admin/' : ''}login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data)

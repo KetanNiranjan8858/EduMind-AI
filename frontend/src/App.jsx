@@ -1202,20 +1202,11 @@ export default function App() {
     const isAdmin = currentUser?.role === 'admin';
     if (!isAdmin) {
       return (
-        <>
-          <AdminAccessGate
-            currentUser={currentUser}
-            onSignIn={() => setIsLoginModalOpen(true)}
-            onReturnToPrep={() => openExamPrep()}
-          />
-          <LoginModal
-            isOpen={isLoginModalOpen}
-            onClose={() => setIsLoginModalOpen(false)}
-            currentUser={currentUser}
-            onLogin={handleLoginUser}
-            onLogout={handleLogoutUser}
-          />
-        </>
+        <AdminAccessGate
+          currentUser={currentUser}
+          onLogin={handleLoginUser}
+          onReturnToPrep={() => openExamPrep()}
+        />
       );
     }
     return (

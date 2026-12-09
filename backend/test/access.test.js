@@ -118,7 +118,11 @@ test('sessions isolate data and enforce administrator access', async (t) => {
   await post('/api/auth/signup', { name: 'Duplicate', email: ` ${bobEmail.toUpperCase()} `, password }, null, 409);
   const bobLogin = await post('/api/auth/login', { email: ` ${bobEmail.toUpperCase()} `, password });
   assert.equal((await bobLogin.json()).user.id, bob.id);
-  const adminSession = await post('/api/auth/login', { email: 'fixture-owner@edumind.test', password });
+  const deniedAdminLogin = await post('/api/auth/admin/login', { email: bobEmail, password }, bob.cookie, 403);
+  assert.equal(deniedAdminLogin.headers.get('set-cookie'), null);
+  assert.equal((await deniedAdminLogin.json()).message, 'This account does not have administrator access.');
+  await post('/api/auth/admin/login', { email: 'fixture-owner@edumind.test', password: 'wrong-password' }, null, 401);
+  const adminSession = await post('/api/auth/admin/login', { email: 'fixture-owner@edumind.test', password });
   const adminCookie = adminSession.headers.get('set-cookie').split(';')[0];
   const adminHeaders = { 'X-Admin-Password': encodeURIComponent(password) };
   assert.equal((await adminSession.json()).user.role, 'admin');

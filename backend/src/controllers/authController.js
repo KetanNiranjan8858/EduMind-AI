@@ -60,7 +60,7 @@ export async function signup(req, res, next) {
   }
 }
 
-export async function login(req, res, next) {
+async function passwordLogin(req, res, next, adminOnly) {
   try {
     const { email, password } = req.body;
     const address = normalizeEmail(email, { allowLocalAdmin: true });
@@ -69,11 +69,17 @@ export async function login(req, res, next) {
         user.auth_provider?.startsWith('google') || !verifyPassword(password, user.password_hash)) {
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
+    if (adminOnly && userProfile(user).role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'This account does not have administrator access.' });
+    }
     return await replyWithSession(req, res, user);
   } catch (err) {
     next(err);
   }
 }
+
+export const login = (req, res, next) => passwordLogin(req, res, next, false);
+export const adminLogin = (req, res, next) => passwordLogin(req, res, next, true);
 
 export function googleConfig(req, res) {
   res.json({ clientId: process.env.GOOGLE_CLIENT_ID || null });

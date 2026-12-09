@@ -2,6 +2,7 @@ import express from 'express';
 import {
   signup,
   login,
+  adminLogin,
   googleLogin,
   googleConfig,
   getSession,
@@ -45,6 +46,7 @@ router.use(limitAuthRequests);
 
 router.post('/signup', signup);
 router.post('/login', login);
+router.post('/admin/login', adminLogin);
 router.post('/google', googleLogin);
 router.post('/forgot-password', forgotPassword);
 router.post('/verify-otp', verifyOtp);

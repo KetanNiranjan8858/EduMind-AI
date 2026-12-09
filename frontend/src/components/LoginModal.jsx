@@ -55,16 +55,19 @@ export default function LoginModal({
   currentUser,
   onLogin,
   onLogout,
-  loginPromptMessage = ''
+  loginPromptMessage = '',
+  passwordResetOnly = false,
+  initialEmail = ''
 }) {
   // Tab state: 'signin' | 'signup'
   const [authTab, setAuthTab] = useState('signin');
   // Sub-view: whether forgot password flow is active
-  const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [showPasswordReset, setIsForgotPassword] = useState(false);
+  const isForgotPassword = passwordResetOnly || showPasswordReset;
 
   // Common form inputs
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [candidateId, setCandidateId] = useState('');
@@ -300,6 +303,10 @@ export default function LoginModal({
 
   // Reset back to signin view
   function handleBackToSignIn() {
+    if (passwordResetOnly) {
+      onClose();
+      return;
+    }
     setIsForgotPassword(false);
     setForgotStep(1);
     setAuthTab('signin');
