@@ -87,7 +87,10 @@ export default function ResourceLibrary({ active, examId = 'gate_cs', examName =
                 {item.description && <p className="whitespace-pre-wrap break-words text-sm text-slate-300">{item.description}</p>}
                 {item.content && <details className="rounded-lg bg-cream-50 px-3 py-2 text-sm">
                   <summary className="cursor-pointer font-semibold text-teal-800">Read notes</summary>
-                  <div className="mt-2 break-words"><FormattedChatMessage content={item.content} /></div>
+                  <div role="region" aria-label={item.title} tabIndex={0}
+                    className="mt-2 max-h-[60dvh] overflow-x-hidden overflow-y-scroll overscroll-contain pr-2 [overflow-wrap:anywhere] [scrollbar-gutter:stable] [&_pre]:whitespace-pre-wrap">
+                    <FormattedChatMessage content={item.content} />
+                  </div>
                 </details>}
               </article>
             ))
