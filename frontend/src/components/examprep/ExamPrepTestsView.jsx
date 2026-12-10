@@ -1,11 +1,8 @@
-import { pickPracticeQuestions } from '../../utils/studyProgress';
 import React, { useState, useMemo } from 'react';
 import {
   Sparkles,
-  Target,
   Play,
   Clock,
-  BookOpen,
   Layers,
   Trash2,
   Search,
@@ -33,29 +30,12 @@ export default function ExamPrepTestsView({
   isAllSelected = true,
   exam,
   dbSubjects = [],
-  questions = [],
-  bankStatus,
-  onStartPractice,
-  onOpenLatestResult,
-  onReviewMistakes,
   onLaunchExam,
   onReviewAttempt,
   onOpenGenerateModal,
   onDeleteTest,
   canDeleteTest
 }) {
-  const [practiceSubject, setPracticeSubject] = useState('all');
-  const [practiceTopic, setPracticeTopic] = useState('');
-  const availableSubjects = new Set(questions.map(question => question.subjectId));
-  const subjectPool = practiceSubject === 'all' ? questions : questions.filter(question => question.subjectId === practiceSubject);
-  const topicOptions = [...new Set(subjectPool.map(question => question.topic?.trim()).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b));
-  const pool = practiceTopic ? subjectPool.filter(question => question.topic?.trim() === practiceTopic) : subjectPool;
-
-  function startQuickPractice() {
-    onStartPractice(pickPracticeQuestions(pool), practiceTopic ? practiceTopic + ' Practice' : 'Quick Practice');
-  }
-
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDifficulty, setSelectedDifficulty] = useState('all'); // 'all' | 'Hard' | 'Medium' | 'Easy'
 
@@ -125,40 +105,6 @@ export default function ExamPrepTestsView({
 
   return (
     <div className="min-w-0 space-y-3">
-      <section aria-labelledby="quick-practice-heading" className="prep-surface space-y-3 p-4">
-        <div>
-          <h3 id="quick-practice-heading" className="text-base font-bold text-teal-900">Quick practice</h3>
-          <p className="mt-1 text-sm text-slate-300">{bankStatus === 'loading' ? 'Loading practice questions…' : bankStatus === 'unavailable'
-            ? 'Practice questions couldn’t load.' : 'Choose a subject and topic for up to five questions.'}</p>
-        </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-36 flex-1 text-sm font-semibold text-teal-900">
-            Practice subject
-            <select value={practiceSubject} onChange={event => { setPracticeSubject(event.target.value); setPracticeTopic(''); }}
-              className="mt-1 block min-h-10 w-full rounded-lg border border-sand-300 bg-white px-2 font-normal">
-              <option value="all">All subjects</option>
-              {dbSubjects.filter(subject => availableSubjects.has(subject.id)).map(subject => (
-                <option key={subject.id} value={subject.id}>{subject.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="min-w-36 flex-1 text-sm font-semibold text-teal-900">
-            Practice topic
-            <select value={practiceTopic} disabled={!topicOptions.length} onChange={event => setPracticeTopic(event.target.value)}
-              className="mt-1 block min-h-10 w-full rounded-lg border border-sand-300 bg-white px-2 font-normal">
-              <option value="">All topics</option>
-              {topicOptions.map(topic => <option key={topic} value={topic}>{topic}</option>)}
-            </select>
-          </label>
-          <button type="button" disabled={!pool.length} onClick={startQuickPractice} className="prep-primary">
-            {pool.length ? 'Practice ' + Math.min(5, pool.length) + (pool.length === 1 ? ' question' : ' questions') : 'Practice questions'}
-          </button>
-        </div>
-        {(onOpenLatestResult || onReviewMistakes) && <div className="flex flex-wrap gap-2">
-          {onOpenLatestResult && <button type="button" onClick={onOpenLatestResult} className="prep-secondary">Latest result</button>}
-          {onReviewMistakes && <button type="button" onClick={onReviewMistakes} className="prep-secondary">Review mistakes</button>}
-        </div>}
-      </section>
       {mobileFilters}
       <section aria-label="Timed mock tests" className="prep-surface overflow-hidden">
         <div className="space-y-3 border-b border-sand-300 p-4">
@@ -211,7 +157,7 @@ export default function ExamPrepTestsView({
             </div>
 
             {/* Difficulty Filter Pills */}
-            <div className="flex items-center gap-1 bg-[#FAF7F2] p-1 rounded-xl border border-[#E6DFD3]">
+            <div className="flex flex-wrap items-center gap-1 bg-[#FAF7F2] p-1 rounded-xl border border-[#E6DFD3]">
               {['all', 'Mixed', 'Hard', 'Medium', 'Easy'].map((diff) => (
                 <button
                   key={diff}

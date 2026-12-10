@@ -1,4 +1,4 @@
-export { default as ExamPrepHeader } from './ExamPrepHeader';
+export { default as ExamPrepNavigation } from './ExamPrepNavigation';
 export { default as ExamPrepAnalyticsBar } from './ExamPrepAnalyticsBar';
 export { default as ExamPrepSubjectSidebar } from './ExamPrepSubjectSidebar';
 export { default as ExamPrepTestsView } from './ExamPrepTestsView';

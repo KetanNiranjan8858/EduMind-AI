@@ -2,8 +2,9 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Bookmark, BookOpen, ClipboardList, MessageSquare, Trophy } from 'lucide-react';
 import { sendChatMessage, fetchExamDashboard, fetchExamPrepSubjects, fetchExamPrepTests, deleteExamPrepTest } from '../utils/api';
 import { useAdminPasswordConfirmation } from './admin/AdminPasswordConfirmation';
+import DashboardHeader from './DashboardHeader';
 import {
-  ExamPrepHeader,
+  ExamPrepNavigation,
   ExamPrepAnalyticsBar,
   ExamPrepSubjectSidebar,
   ExamPrepTestsView,
@@ -346,11 +347,12 @@ export default function ExamPrepDashboard({
     );
 
   return (
-    <div className={`prep-dashboard flex h-dvh flex-col overflow-hidden font-sans text-slate-100${section === 'overview' ? ' prep-dashboard-overview' : ''}`}>
-      <ExamPrepHeader exam={exam} currentUser={currentUser} streak={studyStreak} section={section} onSectionChange={onSectionChange}
-        onReturnToStudio={onReturnToStudio} onReturnHome={onReturnHome} onOpenAccount={onOpenAccount} />
+    <div className={`prep-dashboard h-dvh overflow-hidden font-sans text-slate-100${section === 'overview' ? ' prep-dashboard-overview' : ''}`}>
+      <DashboardHeader examName={exam.name} onHome={onReturnHome} user={currentUser} streak={studyStreak}
+        onAccount={onOpenAccount} switchPath="/studio" onSwitch={onReturnToStudio} />
+      <ExamPrepNavigation examId={exam.id} section={section} onSectionChange={onSectionChange} />
 
-      <main key={section} id={'examprep-' + section} className="min-h-0 flex-1 overflow-y-auto">
+      <main key={section} id={'examprep-' + section} className="prep-main min-w-0 min-h-0 overflow-y-auto">
         <div className="prep-shell">
           {section === 'overview' && (
             <StudyOverview exam={exam} content={overview} questions={dbQuestions} bankStatus={questionBankStatus}
@@ -363,23 +365,26 @@ export default function ExamPrepDashboard({
           {section === 'practice' && (
             <div className="space-y-4">
               <header className="prep-page-title flex flex-wrap items-end justify-between gap-3">
-                <div><h2>Practice</h2><p>Drill a topic or take a timed mock for {exam.name}.</p></div>
-                <button type="button" className="prep-secondary" onClick={() => onSectionChange('library', exam.id, '?kind=pyq')}>
-                  <BookOpen size={16} aria-hidden="true" /> Previous-year question books
-                </button>
+                <div><h2>Practice</h2><p>Generate a timed mock or retake a saved test for {exam.name}.</p></div>
+                <div className="flex flex-wrap gap-2">
+                  {onOpenLatestResult && <button type="button" className="prep-secondary" onClick={onOpenLatestResult}>Latest result</button>}
+                  {onReviewMistakes && <button type="button" className="prep-secondary" onClick={onReviewMistakes}>Review mistakes</button>}
+                  <button type="button" className="prep-secondary" onClick={() => onSectionChange('library', exam.id, '?kind=pyq')}>
+                    <BookOpen size={16} aria-hidden="true" /> Previous-year question books
+                  </button>
+                </div>
               </header>
-              <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(13rem,16rem)]">
-                <ExamPrepTestsView exam={exam} questions={dbQuestions} bankStatus={questionBankStatus} onStartPractice={onStartPractice}
-                  onOpenLatestResult={onOpenLatestResult} onReviewMistakes={onReviewMistakes}
+              <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
+                <ExamPrepTestsView exam={exam}
                   tests={publishedTests} attempts={examHistory} loading={loadingDb}
                   selectedSubjectIds={selectedSubjectIds} isAllSelected={isAllSelected} dbSubjects={dbSubjects}
                   onLaunchExam={onLaunchExam} onReviewAttempt={onReviewAttempt} onOpenGenerateModal={() => setShowGenerateModal(true)}
                   onDeleteTest={handleDeleteTest} canDeleteTest={test => test.isPrivate || currentUser.role === 'admin'}
-                  mobileFilters={<details className="prep-surface lg:hidden">
+                  mobileFilters={<details className="prep-surface xl:hidden">
                     <summary className="cursor-pointer p-3 text-sm font-semibold text-teal-900">Filter mock tests by subject</summary>
                     <div className="px-2 pb-2">{subjectFilters}</div>
                   </details>} />
-                <div className="hidden lg:block">{subjectFilters}</div>
+                <div className="hidden xl:block">{subjectFilters}</div>
               </div>
             </div>
           )}
