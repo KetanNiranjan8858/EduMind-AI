@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { BookOpen, Download, FileText, RefreshCw, Search } from 'lucide-react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
+import { BookOpen, FileText, RefreshCw, Search } from 'lucide-react';
 import { fetchLibraryResources } from '../../utils/api';
 import FormattedChatMessage from '../FormattedChatMessage';
+
+const LibraryPdfReader = lazy(() => import('./LibraryPdfReader'));
 
 export default function ResourceLibrary({ active, examId = 'gate_cs', examName = 'GATE CS/IT' }) {
   const [kind, setKind] = useState(() => new URLSearchParams(window.location.search).get('kind') === 'pyq' ? 'pyq' : 'notes');
@@ -11,6 +13,7 @@ export default function ResourceLibrary({ active, examId = 'gate_cs', examName =
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [openDocument, setOpenDocument] = useState(null);
 
   useEffect(() => {
     if (!active) return;
@@ -78,7 +81,8 @@ export default function ResourceLibrary({ active, examId = 'gate_cs', examName =
                     {item.subject && <p className="text-xs font-semibold text-teal-800">{item.subject}</p>}
                     <h3 className="break-words font-bold text-teal-900">{item.title}</h3>
                   </div>
-                  {item.fileUrl && <a href={item.fileUrl} download className="inline-flex items-center gap-1.5 rounded-lg border border-sand-300 px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-cream-50"><Download className="h-4 w-4" /> Download PDF</a>}
+                  {(item.hasFile ?? Boolean(item.fileUrl)) && <button type="button" className="prep-secondary" onClick={() => setOpenDocument(item)}
+                    aria-label={'Read ' + item.title + ' (PDF)'}><BookOpen className="h-4 w-4" aria-hidden="true" /> Read PDF</button>}
                 </div>
                 {item.description && <p className="whitespace-pre-wrap break-words text-sm text-slate-300">{item.description}</p>}
                 {item.content && <details className="rounded-lg bg-cream-50 px-3 py-2 text-sm">
@@ -89,6 +93,11 @@ export default function ResourceLibrary({ active, examId = 'gate_cs', examName =
             ))
         }
       </div>
+      {openDocument && (
+        <Suspense fallback={<p role="status" className="text-sm">Opening the PDF reader…</p>}>
+          <LibraryPdfReader key={openDocument.id} resource={openDocument} onClose={() => setOpenDocument(null)} />
+        </Suspense>
+      )}
     </section>
   );
 }

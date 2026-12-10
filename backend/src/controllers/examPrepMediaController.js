@@ -6,10 +6,12 @@ import multer from 'multer';
 import db from '../config/db.js';
 import { extractQuestionFromImage } from '../services/geminiService.js';
 import { resourceNotFound } from '../utils/ownership.js';
+import { renderLibraryPage } from '../services/libraryReader.js';
 
 const imageNamePattern = /^[0-9a-f-]{36}\.(png|jpg|webp)$/;
 const mediaRoot = () => path.resolve(process.env.UPLOAD_DIR || 'uploads', 'exam-prep');
 const libraryKinds = ['notes', 'pyq'];
+let activePreviews = 0;
 
 export const imageUrl = name => imageNamePattern.test(name || '') ? '/api/examprep/images/' + name : null;
 export function parseQuestionImage(value) {
@@ -87,9 +89,8 @@ export async function extractQuestion(req, res) {
   }
 }
 
-function sendFile(res, next, filename, type, downloadName) {
+function sendFile(res, next, filename, type) {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'" });
-  if (downloadName) res.attachment(downloadName);
   res.type(type);
   res.sendFile(filename, { root: mediaRoot(), cacheControl: false }, err => {
     if (!err) return;
@@ -109,7 +110,7 @@ function formatResource(record) {
   return {
     id: record.id, kind: record.kind, title: record.title,
     subject: record.subject, description: record.description,
-    content: record.content, fileUrl: record.file_name ? '/api/examprep/library/' + record.id + '/file' : null,
+    content: record.content, hasFile: Boolean(record.file_name),
     createdAt: record.created_at
   };
 }
@@ -164,13 +165,38 @@ export async function saveLibraryResource(req, res, next) {
   }
 }
 
-export async function getLibraryFile(req, res, next) {
+export async function getLibraryPage(req, res, next) {
+  const page = Number(req.params.page);
+  if (!/^\d+$/.test(req.params.page) || !Number.isSafeInteger(page) || page < 1) {
+    return invalid(res, 'Choose a valid page number.');
+  }
+  if (activePreviews >= 2) {
+    res.set('Retry-After', '2');
+    return res.status(503).json({ success: false, message: 'The Library reader is busy. Please try again.' });
+  }
+
+  activePreviews += 1;
   try {
     const [resource] = await db.query('SELECT * FROM exam_prep_library WHERE id = ?', [req.params.id]);
     if (!resource?.file_name || !/^[0-9a-f-]{36}\.pdf$/.test(resource.file_name)) return resourceNotFound(res);
-    sendFile(res, next, resource.file_name, 'application/pdf', resource.title + '.pdf');
+    const file = await fs.readFile(path.join(mediaRoot(), resource.file_name));
+    const result = await renderLibraryPage(file, page, req.user.candidateId || req.user.id);
+    if (!result) return res.status(404).json({ success: false, message: 'That page is outside this document.' });
+    res.set({
+      'Cache-Control': 'private, no-store',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Library-Page-Count': String(result.pageCount)
+    });
+    res.type('png').send(result.image);
   } catch (err) {
+    if (err.code === 'ENOENT') return resourceNotFound(res);
+    if (['InvalidPDFException', 'PasswordException', 'FormatError'].includes(err.name)) {
+      return res.status(422).json({ success: false, message: 'This PDF could not be opened. It may be damaged or password-protected.' });
+    }
     next(err);
+  } finally {
+    activePreviews -= 1;
   }
 }
 

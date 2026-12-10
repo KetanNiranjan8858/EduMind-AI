@@ -488,3 +488,16 @@ export const saveAdminLibraryResource = (form, id, password) => examPrepRequest(
   method: id ? 'PUT' : 'POST', body: form
 }, password);
 export const deleteAdminLibraryResource = (id, password) => examPrepRequest('/admin/library/' + encodeURIComponent(id), { method: 'DELETE' }, password);
+
+export async function fetchLibraryPage(id, page, signal) {
+  const res = await fetch(`${API_BASE}/examprep/library/${encodeURIComponent(id)}/pages/${page}`, { cache: 'no-store', signal });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.message || 'Could not load this page.');
+  }
+  const pageCount = Number(res.headers.get('X-Library-Page-Count'));
+  if (!Number.isSafeInteger(pageCount) || pageCount < page || !res.headers.get('Content-Type')?.startsWith('image/png')) {
+    throw new Error('The Library reader returned an invalid page.');
+  }
+  return { image: await res.blob(), pageCount };
+}

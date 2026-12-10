@@ -8,7 +8,7 @@ import {
   deleteExamPrepTest
 } from '../controllers/examPrepController.js';
 
-import { getQuestionImage, getLibraryResources, getLibraryFile } from '../controllers/examPrepMediaController.js';
+import { getQuestionImage, getLibraryResources, getLibraryPage } from '../controllers/examPrepMediaController.js';
 import { listPracticeActivity, savePracticeActivity } from '../controllers/practiceActivityController.js';
 import { createQuestionReport } from '../controllers/questionReportController.js';
 import { requireUser } from '../utils/session.js';
@@ -17,8 +17,8 @@ const router = express.Router();
 router.get('/dashboards/:examId', getExamDashboard);
 
 router.get('/images/:file', getQuestionImage);
-router.get('/library', getLibraryResources);
-router.get('/library/:id/file', getLibraryFile);
+router.get('/library', requireUser, getLibraryResources);
+router.get('/library/:id/pages/:page', requireUser, getLibraryPage);
 router.get('/questions', getExamPrepQuestions);
 router.post('/questions/:id/reports', createQuestionReport);
 router.get('/subjects', getExamPrepSubjects);

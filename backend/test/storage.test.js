@@ -13,12 +13,35 @@ import { hashPassword } from '../src/utils/security.js';
 const mysqlPort = Number(process.env.EDUMIND_TEST_MYSQL_PORT);
 const userId = 'fixture-admin';
 const email = 'fixture-owner@gmail.com';
+const studentEmail = 'fixture-student@gmail.com';
 const password = 'fixture-password';
 const legacyQuestion = {
   id: 'legacy-q', exam_id: 'gate_cs', subject_id: 'os', subject_name: 'Operating Systems',
   difficulty: 'Hard', question_text: 'Legacy question', correct_answer: 'A',
   option_a: 'A1', option_b: 'B1', option_c: 'C1', option_d: 'D1'
 };
+
+function libraryPdfFixture() {
+  const firstPage = 'BT /F1 20 Tf 20 350 Td (First preview page) Tj ET';
+  const secondPage = 'BT /F1 20 Tf 20 350 Td (Second preview page) Tj ET';
+  const resource = '/MediaBox [0 0 300 380] /Resources << /Font << /F1 7 0 R >> >>';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+    '<< /Type /Page /Parent 2 0 R ' + resource + ' /Contents 5 0 R >>',
+    '<< /Type /Page /Parent 2 0 R ' + resource + ' /Contents 6 0 R >>',
+    ...[firstPage, secondPage].map(page => `<< /Length ${page.length} >>\nstream\n${page}\nendstream`),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const offset = pdf.length;
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return String(offset).padStart(10, '0') + ' 00000 n \n';
+  });
+  const xref = pdf.length;
+  return pdf + `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+}
 
 async function prepareMySQL(port, passwordHash) {
   const db = await mysql.createConnection({ host: '127.0.0.1', port, user: 'root' });
@@ -34,6 +57,9 @@ async function prepareMySQL(port, passwordHash) {
   await db.query(userTable);
   await db.query('INSERT INTO exam_prep_questions SET ?', [legacyQuestion]);
   await db.query('INSERT INTO users SET ?', [{ id: userId, email, name: 'Fixture Admin', password_hash: passwordHash }]);
+  await db.query('INSERT INTO users SET ?', [{
+    id: 'fixture-student', name: 'Fixture Student', email: studentEmail, password_hash: passwordHash
+  }]);
   return { db, name };
 }
 
@@ -44,7 +70,9 @@ async function exercisePersistence(t, mode) {
   const landingFile = path.join(dataDir, 'landing_studio_db.json');
   const prepFile = path.join(dataDir, 'exam_prep_db.json');
   await writeFile(landingFile, JSON.stringify({
-    users: [{ id: userId, name: 'Fixture Admin', email, password_hash: passwordHash }],
+    users: [{ id: userId, name: 'Fixture Admin', email, password_hash: passwordHash }, {
+      id: 'fixture-student', name: 'Fixture Student', email: studentEmail, password_hash: passwordHash
+    }],
     exam_attempts: [{
       id: 'legacy-attempt', user_id: userId, workspace_id: 'ws_gate_prep',
       quiz_json: JSON.stringify({ quizTitle: 'Legacy Exam', questions: [] })
@@ -177,7 +205,7 @@ async function exercisePersistence(t, mode) {
   const book = new FormData();
   book.set('kind', 'pyq');
   book.set('title', 'Fixture PYQ book');
-  book.set('file', new Blob(['%PDF-1.4\n%%EOF'], { type: 'application/pdf' }), 'book.pdf');
+  book.set('file', new Blob([libraryPdfFixture()], { type: 'application/pdf' }), 'book.pdf');
   const { id: bookId } = await request('/api/admin/library', { method: 'POST', form: book, expected: 201 });
 
   const { questions: initialQuestions } = await request('/api/admin/questions');
@@ -349,14 +377,36 @@ async function exercisePersistence(t, mode) {
   assert.equal(imageResponse.status, 200);
   assert.equal(imageResponse.headers.get('content-type'), 'image/png');
   assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()), png);
-  const { resources } = await request('/api/examprep/library');
-  const publicBook = resources.find(resource => resource.id === bookId);
-  assert.equal(publicBook.kind, 'pyq');
+  const libraryUrl = '/api/examprep/library';
+  const previewUrl = libraryUrl + '/' + bookId + '/pages/';
+  const originalUrl = libraryUrl + '/' + bookId + '/file';
+  await request(libraryUrl, { expected: 401 });
+  await request(previewUrl + '1', { expected: 401 });
+  await request('/api/auth/login', { method: 'POST', payload: { email: studentEmail, password } });
+  const { resources } = await request(libraryUrl);
+  const studentBook = resources.find(resource => resource.id === bookId);
+  assert.equal(studentBook.kind, 'pyq');
+  assert.equal(studentBook.hasFile, true);
+  assert.equal(studentBook.fileUrl, undefined);
   assert.equal(resources.find(resource => resource.id === noteId).content, 'A note on scheduling.');
-  const pdf = await fetch(base + publicBook.fileUrl);
-  assert.equal(pdf.status, 200);
-  assert.match(pdf.headers.get('content-disposition'), /attachment/);
-  assert.match(await pdf.text(), /^%PDF-/);
+  await request(originalUrl, { expected: 404 });
+  await request(previewUrl + '0', { expected: 400 });
+  await request(previewUrl + '3', { expected: 404 });
+  async function readPreview(page) {
+    const response = await fetch(base + previewUrl + page, { headers: { Cookie: cookie } });
+    assert.equal(response.status, 200, response.ok ? '' : await response.clone().text());
+    assert.equal(response.headers.get('content-type'), 'image/png');
+    assert.equal(response.headers.get('content-disposition'), null);
+    assert.equal(response.headers.get('x-library-page-count'), '2');
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    return bytes;
+  }
+  const studentPage = await readPreview(1);
+  assert.notDeepEqual(await readPreview(2), studentPage);
+  cookie = sessionCookie;
+  assert.notDeepEqual(await readPreview(1), studentPage);
   assert.equal(publicEdited.correctAnswer, '1234567890.125');
   assert.equal(publicEdited.explanation, 'Saved explanation');
   assert.ok(publicQuestions.some(question => question.id === questionId && question.questionType === 'MSQ'));
@@ -391,18 +441,18 @@ async function exercisePersistence(t, mode) {
   notes.set('title', 'Updated notes');
   notes.set('content', 'Updated instructions for scheduling.');
   await request('/api/admin/library/' + noteId, { method: 'PUT', form: notes });
-  cookie = null;
   const { resources: visibleResources } = await request('/api/examprep/library');
   const publishedNote = visibleResources.find(resource => resource.id === noteId);
   assert.equal(publishedNote.title, 'Updated notes');
   assert.equal(publishedNote.content, 'Updated instructions for scheduling.');
   assert.ok(visibleResources.every(resource => ['notes', 'pyq'].includes(resource.kind)));
+  cookie = null;
   const readOnlyRoute = await fetch(base + '/api/examprep/library/' + noteId, { method: 'PUT', body: notes });
   assert.equal(readOnlyRoute.status, 404);
   await request('/api/admin/library/' + noteId, { method: 'PUT', form: notes, expected: 401 });
   cookie = sessionCookie;
   await request('/api/admin/library/' + bookId, { method: 'DELETE' });
-  assert.equal((await fetch(base + publicBook.fileUrl)).status, 404);
+  await request(previewUrl + '1', { expected: 404 });
   await request('/api/admin/questions/' + questionId, { method: 'DELETE' });
   const { questions: afterDeletion } = await request('/api/examprep/questions');
   assert.ok(!afterDeletion.some(question => question.id === questionId));

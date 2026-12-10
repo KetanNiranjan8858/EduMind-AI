@@ -12,6 +12,7 @@ function ResourceForm({ item, examId, onClose, onSaved }) {
   const [kind, setKind] = useState(item.kind || 'notes');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const hasFile = item.hasFile ?? Boolean(item.fileUrl);
 
   async function submit(event) {
     event.preventDefault();
@@ -43,10 +44,10 @@ function ResourceForm({ item, examId, onClose, onSaved }) {
         <label className="text-xs font-semibold">Description<input className={field} name="description" defaultValue={item.description} maxLength={1000} /></label>
       </div>
       {kind === 'notes' && <label className="block text-xs font-semibold">Notes text<textarea className={field} name="content" defaultValue={item.content} rows={5} maxLength={100000} /></label>}
-      <label className="block text-xs font-semibold">{item.fileUrl ? 'Replace PDF' : 'Attach PDF'} <span className="font-normal text-slate-300">(20 MB maximum)</span>
+      <label className="block text-xs font-semibold">{hasFile ? 'Replace PDF' : 'Attach PDF'} <span className="font-normal text-slate-300">(20 MB maximum)</span>
         <input className={field} name="file" type="file" accept="application/pdf,.pdf" />
       </label>
-      {item.fileUrl && kind === 'notes' && <label className="flex gap-2 text-xs font-semibold"><input type="checkbox" name="removeFile" value="true" /> Remove current PDF</label>}
+      {hasFile && kind === 'notes' && <label className="flex gap-2 text-xs font-semibold"><input type="checkbox" name="removeFile" value="true" /> Remove current PDF</label>}
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={saving} className={primary}>{saving ? 'Saving…' : 'Save resource'}</button>
         <button type="button" disabled={saving} onClick={onClose} className={button}>Cancel</button>
