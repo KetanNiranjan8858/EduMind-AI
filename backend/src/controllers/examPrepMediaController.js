@@ -68,8 +68,17 @@ export async function createQuestionImage(req, res, next) {
   const format = getImageFormat(req.file?.buffer);
   if (!format) return invalid(res, 'Choose a PNG, JPEG, or WebP image.');
   try {
-    const name = await storeFile(req.file.buffer, format.ext);
-    return res.status(201).json({ success: true, imageUrl: imageUrl(name) });
+    const storage = db.getStorageMode();
+    let name;
+    if (storage === 'mysql') {
+      name = randomUUID() + '.' + format.ext;
+      await db.query('INSERT INTO exam_prep_question_images (filename, image_bytes) VALUES (?, ?)', [
+        name, req.file.buffer
+      ]);
+    } else {
+      name = await storeFile(req.file.buffer, format.ext);
+    }
+    return res.status(201).json({ success: true, imageUrl: imageUrl(name), storage });
   } catch (err) {
     next(err);
   }
@@ -99,11 +108,22 @@ function sendFile(res, next, filename, type) {
   });
 }
 
-export function getQuestionImage(req, res, next) {
+export async function getQuestionImage(req, res, next) {
   const filename = req.params.file;
   if (!imageNamePattern.test(filename)) return resourceNotFound(res);
   const type = filename.endsWith('.jpg') ? 'jpeg' : path.extname(filename).slice(1);
-  sendFile(res, next, filename, 'image/' + type);
+  try {
+    if (db.getStorageMode() === 'mysql') {
+      const [stored] = await db.query('SELECT image_bytes FROM exam_prep_question_images WHERE filename = ?', [filename]);
+      if (stored) {
+        res.set('X-Content-Type-Options', 'nosniff');
+        return res.type('image/' + type).send(stored.image_bytes);
+      }
+    }
+    sendFile(res, next, filename, 'image/' + type);
+  } catch (err) {
+    next(err);
+  }
 }
 
 function formatResource(record) {

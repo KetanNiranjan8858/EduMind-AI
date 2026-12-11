@@ -132,6 +132,11 @@ CREATE TABLE IF NOT EXISTS exam_prep_questions (
   INDEX idx_prep_exam (exam_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS exam_prep_question_images (
+  filename VARCHAR(41) NOT NULL PRIMARY KEY,
+  image_bytes MEDIUMBLOB NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS exam_prep_subject_codes (
   subject_id VARCHAR(64) COLLATE utf8mb4_bin PRIMARY KEY,
   code TINYINT UNSIGNED NOT NULL UNIQUE
