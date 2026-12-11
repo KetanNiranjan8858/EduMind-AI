@@ -6,6 +6,13 @@ import {
 } from 'lucide-react';
 import './LandingPage.css';
 
+const compactLandingQuery = '(max-width: 767px), (hover: none) and (pointer: coarse)';
+
+function usesCompactLanding(media) {
+  const phoneScreen = Math.min(window.screen.width, window.screen.height) <= 600;
+  return media.matches || (navigator.maxTouchPoints > 0 && phoneScreen);
+}
+
 const features = [
   { icon: Target, title: 'Practice and timed mocks', text: 'Drill by subject, build a custom mock, resume an attempt, and report questions for review.' },
   { icon: Sparkles, title: 'AI Tutor', text: 'Ask for a worked example or get coaching based on your weak topics and two latest papers.' },
@@ -29,12 +36,14 @@ const previewBadges = [
   { icon: GraduationCap, title: 'Exam Dashboard', detail: 'GATE and SSC CHSL' }
 ];
 
-function DashboardPreview({ phase }) {
+function DashboardPreview({ phase, compact = false }) {
   const { icon: BadgeIcon, title, detail } = previewBadges[phase];
   return (
     <div className="landing-art" aria-hidden="true">
-      <div className="landing-orbit landing-orbit-outer" />
-      <div className="landing-orbit" />
+      {!compact && <>
+        <div className="landing-orbit landing-orbit-outer" />
+        <div className="landing-orbit" />
+      </>}
       <div className="landing-console">
         <div className="landing-console-top">
           <span className="landing-console-mark"><Target size={23} /></span>
@@ -56,12 +65,14 @@ function DashboardPreview({ phase }) {
           </div>
         </div>
       </div>
-      <div className="landing-float landing-float-feature">
-        <span><BadgeIcon size={21} /></span><div><strong>{title}</strong><small>{detail}</small></div>
-      </div>
-      <div className="landing-float landing-float-progress">
-        <span><Target size={21} /></span><div><strong>Weak topics</strong><small>Know what to revise</small></div>
-      </div>
+      {!compact && <>
+        <div className="landing-float landing-float-feature">
+          <span><BadgeIcon size={21} /></span><div><strong>{title}</strong><small>{detail}</small></div>
+        </div>
+        <div className="landing-float landing-float-progress">
+          <span><Target size={21} /></span><div><strong>Weak topics</strong><small>Know what to revise</small></div>
+        </div>
+      </>}
     </div>
   );
 }
@@ -238,8 +249,6 @@ function ScrollPreview({ storyRef }) {
     const scenes = [...story.querySelectorAll('[data-landing-scene]')];
     const slots = scenes.map(scene => scene.querySelector('.landing-preview-slot'));
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const narrow = window.matchMedia('(max-width: 700px)');
-    const dashboardPanel = scenes[2].querySelector('.landing-panel');
     let frame = 0;
     let currentPhase = 0;
 
@@ -279,18 +288,9 @@ function ScrollPreview({ storyRef }) {
       const scale = blend(from.width, to.width) / artWidth;
       const fromY = from.top + from.height / 2 - start;
       const toY = to.top + to.height / 2 - end;
-      let y = index === scenes.length - 2 && progress >= 1
+      const y = index === scenes.length - 2 && progress >= 1
         ? to.top + to.height / 2 - originY
         : blend(fromY, toY);
-      if (narrow.matches && index === 0) {
-        const introY = Math.max(-45, from.top + from.height / 2 - originY);
-        y = blend(introY, to.top + to.height / 2 - end);
-      }
-      if (narrow.matches && nextPhase === 2) {
-        // Keep the artwork above the heading while the panels are stacked.
-        const maxY = dashboardPanel.getBoundingClientRect().top - originY - art.offsetHeight * scale / 2 - 12;
-        y = Math.min(y, maxY);
-      }
 
       art.style.setProperty('--preview-x', (blend(from.left + from.width / 2, to.left + to.width / 2) - originX) + 'px');
       art.style.setProperty('--preview-y', y + 'px');
@@ -359,6 +359,21 @@ function FeatureShowcase() {
 
 export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpenStudio, onOpenProfile, onOpenAdmin, onSignIn }) {
   const storyRef = useRef(null);
+  const [compact, setCompact] = useState(() =>
+    typeof window !== 'undefined' && usesCompactLanding(window.matchMedia(compactLandingQuery)));
+
+  useEffect(() => {
+    const media = window.matchMedia(compactLandingQuery);
+    const update = () => setCompact(usesCompactLanding(media));
+    media.addEventListener('change', update);
+    window.addEventListener('resize', update);
+    update();
+    return () => {
+      media.removeEventListener('change', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
   const destinations = [
     {
       id: 'exam', name: 'Exam Dashboard', path: examTrack.path, icon: GraduationCap,
@@ -371,9 +386,9 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
   ];
 
   return (
-    <div className="landing-page">
+    <div className={compact ? 'landing-page landing-compact' : 'landing-page'}>
       <a href="#dashboard-choice" className="landing-skip">Skip to dashboards</a>
-      <div className="landing-dark landing-nav-shell" onPointerMove={moveSpotlight}>
+      <div className="landing-dark landing-nav-shell" onPointerMove={compact ? undefined : moveSpotlight}>
         <header className="landing-nav landing-wrap">
           <a className="landing-brand" href="/" aria-label="EduMind AI home"><span><Brain size={21} /></span> EduMind<span className="landing-ai">AI</span></a>
           <nav aria-label="Main navigation">
@@ -388,12 +403,12 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
 
       <main className="landing-story">
         <div className="landing-preview-story" ref={storyRef}>
-          <ScrollPreview storyRef={storyRef} />
-          <section className="landing-dark landing-scene" data-landing-scene onPointerMove={moveSpotlight} aria-labelledby="landing-title">
+          {!compact && <ScrollPreview storyRef={storyRef} />}
+          <section className="landing-dark landing-scene" data-landing-scene onPointerMove={compact ? undefined : moveSpotlight} aria-labelledby="landing-title">
             <div className="landing-hero landing-wrap">
               <div className="landing-hero-copy">
                 <p className="landing-kicker"><span /> GATE CS / IT &amp; SSC CHSL</p>
-                <h1 id="landing-title">Study with a<br /><em>clear plan.</em></h1>
+                <h1 id="landing-title">Study with a<br /> <em>clear plan.</em></h1>
                 <p className="landing-lead">Practice for your exam, find the topics costing you marks, and decide what to study next.</p>
                 <div className="landing-actions">
                   {currentUser
@@ -403,7 +418,7 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
                 </div>
               </div>
               <figure className="landing-hero-figure">
-                <div className="landing-preview-slot" aria-hidden="true" />
+                {compact ? <DashboardPreview phase={0} compact /> : <div className="landing-preview-slot" aria-hidden="true" />}
                 <figcaption className="landing-preview-caption">
                   <strong>Inside Exam Prep</strong>
                   <p>The activity chart shows your recent practice. Use the revision queue to revisit bookmarks and topics you struggled with.</p>
@@ -412,14 +427,16 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
             </div>
           </section>
 
-          <div className="landing-center landing-dark landing-scene" data-landing-scene aria-hidden="true" onPointerMove={moveSpotlight}>
-            <div className="landing-preview-slot" />
-          </div>
+          {!compact && (
+            <div className="landing-center landing-dark landing-scene" data-landing-scene aria-hidden="true" onPointerMove={moveSpotlight}>
+              <div className="landing-preview-slot" />
+            </div>
+          )}
 
           <section className="landing-dashboards landing-scene" data-landing-scene id="dashboard-choice" aria-labelledby="dashboard-title">
-            <LandingStars />
+            {!compact && <LandingStars />}
             <div className="landing-split landing-wrap">
-              <div className="landing-preview-slot" aria-hidden="true" />
+              {!compact && <div className="landing-preview-slot" aria-hidden="true" />}
               <div className="landing-panel">
                 <div className="landing-section-head">
                   <h2 id="dashboard-title">Choose your dashboard</h2>
