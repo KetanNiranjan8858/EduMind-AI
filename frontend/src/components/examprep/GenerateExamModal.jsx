@@ -28,6 +28,7 @@ export default function GenerateExamModal({
 }) {
   // Form State
   const [difficulty, setDifficulty] = useState('Mixed');
+  const [topic, setTopic] = useState('');
   const [questionCount, setQuestionCount] = useState(10);
   const [syllabusScope, setSyllabusScope] = useState(isAllSelected ? 'all' : 'selected'); // 'all' | 'selected'
   const [generating, setGenerating] = useState(false);
@@ -64,9 +65,14 @@ export default function GenerateExamModal({
     ? questionsPool
     : questionsPool.filter(question => selectedSubjectIds.includes(question.subjectId));
 
+  const pyqTopics = [...new Set(questionsPool.map(question => question.topic).filter(name => name?.endsWith(' PYQ')))].sort();
+  const selectedTopic = pyqTopics.includes(topic) ? topic : '';
+  const sourceQuestions = selectedTopic
+    ? scopedQuestions.filter(question => question.topic === selectedTopic)
+    : scopedQuestions;
   const availableQuestions = difficulty === 'Mixed'
-    ? scopedQuestions
-    : scopedQuestions.filter(question => question.difficulty?.toLowerCase() === difficulty.toLowerCase());
+    ? sourceQuestions
+    : sourceQuestions.filter(question => question.difficulty?.toLowerCase() === difficulty.toLowerCase());
 
   // Active Subject Scope Description
   const activeSubjectNames = React.useMemo(() => {
@@ -92,6 +98,7 @@ export default function GenerateExamModal({
       const res = await generateExamPrepTest({
         examId: exam.id,
         subjectIds: targetSubjectIds,
+        topic: selectedTopic || undefined,
         difficulty,
         questionCount,
         timeLimitMinutes,
@@ -167,6 +174,17 @@ export default function GenerateExamModal({
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
               <span>{error}</span>
             </div>
+          )}
+
+          {pyqTopics.length > 0 && (
+            <label className="block space-y-2 text-sm font-bold text-[#1C1917]">
+              <span>Question source</span>
+              <select className="w-full rounded-lg border border-[#E6DFD3] bg-white p-2.5 font-normal"
+                value={selectedTopic} onChange={event => { setTopic(event.target.value); setError(null); }}>
+                <option value="">All questions</option>
+                {pyqTopics.map(name => <option value={name} key={name}>{name}</option>)}
+              </select>
+            </label>
           )}
 
           {/* 1. Syllabus Scope */}

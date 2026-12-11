@@ -176,6 +176,7 @@ export async function generateExamPrepTest(req, res) {
     const {
       subjectIds = ['all'],
       difficulty = 'Mixed',
+      topic,
       questionCount = 20,
       timeLimitMinutes = null,
       examId = 'gate_cs',
@@ -186,6 +187,9 @@ export async function generateExamPrepTest(req, res) {
     } = req.body;
     if (!supportedExam(examId) || !Array.isArray(subjectIds)) {
       return res.status(400).json({ success: false, message: 'Choose a valid exam and subject list.' });
+    }
+    if (topic !== undefined && (typeof topic !== 'string' || !topic.trim() || topic.length > 120)) {
+      return res.status(400).json({ success: false, message: 'Choose a valid question topic.' });
     }
     const level = ['Easy', 'Medium', 'Hard', 'Mixed'].find(name => name.toLowerCase() === String(difficulty).toLowerCase());
     if (!level) return res.status(400).json({ success: false, message: 'Choose Easy, Medium, Hard, or Mixed.' });
@@ -213,6 +217,11 @@ export async function generateExamPrepTest(req, res) {
     const isAll = subjectIds.includes('all') || subjectIds.length === 0;
     if (!isAll) {
       pool = pool.filter(q => subjectIds.includes(q.subject_id));
+    }
+
+    if (topic) {
+      const selectedTopic = topic.trim().toLowerCase();
+      pool = pool.filter(question => question.topic?.trim().toLowerCase() === selectedTopic);
     }
 
     if (pool.length === 0) {
