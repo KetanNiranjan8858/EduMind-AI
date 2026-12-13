@@ -285,6 +285,21 @@ test('sessions isolate data and enforce administrator access', async (t) => {
   assert.equal(inbox.total, 1);
   assert.equal(inbox.reports[0].question, 'Fixture question');
   assert.equal(inbox.reports[0].status, 'open');
+  assert.equal(inbox.reports[0].examId, 'gate_cs');
+  assert.equal((await (await request('/api/admin/question-reports?examId=ssc_chsl', { cookie: adminCookie })).json()).total, 0);
+  const enquiry = { category: 'Problem', email: 'candidate@example.test', message: 'I need help with my exam.', examId: 'ssc_chsl' };
+  await post('/api/support', { ...enquiry, examId: 'unknown' }, null, 400);
+  await post('/api/support', enquiry, null, 201);
+  await request('/api/admin/candidate-messages?examId=ssc_chsl', { cookie: bob.cookie, status: 403 });
+  const gateInbox = await (await request('/api/admin/candidate-messages?examId=gate_cs', { cookie: adminCookie })).json();
+  assert.equal(gateInbox.messages.length, 0);
+  const sscInbox = await (await request('/api/admin/candidate-messages?examId=ssc_chsl', { cookie: adminCookie })).json();
+  assert.equal(sscInbox.messages[0].message, enquiry.message);
+  await post('/api/examprep/questions/ssc-starter-1/reports', { reason: 'unclear_wording', details: 'The instructions need clarification.' }, null, 201);
+  const sscReports = await (await request('/api/admin/question-reports?examId=ssc_chsl', { cookie: adminCookie })).json();
+  assert.equal(sscReports.reports[0].questionId, 'ssc-starter-1');
+  const gateReports = await (await request('/api/admin/question-reports?examId=gate_cs', { cookie: adminCookie })).json();
+  assert.equal(gateReports.total, 1);
 
   const bulkDelete = (json, cookie, status = 200, headers = {}) => request('/api/admin/questions/bulk', {
     method: 'DELETE', json, cookie, status, headers: { ...headers }

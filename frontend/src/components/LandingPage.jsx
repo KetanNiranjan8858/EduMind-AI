@@ -498,7 +498,7 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
             <a href="/profile" onClick={event => followAppLink(event, onOpenProfile)}>My Profile</a>
             {currentUser?.role === 'admin' && <a href="/admin" onClick={event => followAppLink(event, onOpenAdmin)}><Shield size={15} aria-hidden="true" /> Admin portal</a>}
           </nav>
-          <LandingSupport email={currentUser?.email} />
+          <LandingSupport email={currentUser?.email} examId={examTrack.id} />
         </div>
       </footer>
     </div>

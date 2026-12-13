@@ -165,6 +165,7 @@ CREATE TABLE IF NOT EXISTS practice_activity (
 CREATE TABLE IF NOT EXISTS question_reports (
   id VARCHAR(64) PRIMARY KEY,
   question_id VARCHAR(64) NOT NULL,
+  exam_id VARCHAR(50) DEFAULT NULL,
   reason VARCHAR(24) NOT NULL,
   details VARCHAR(500) NOT NULL,
   subject_id VARCHAR(64) NOT NULL,
@@ -176,6 +177,17 @@ CREATE TABLE IF NOT EXISTS question_reports (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   resolved_at TIMESTAMP NULL DEFAULT NULL,
   INDEX idx_report_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS candidate_messages (
+  id VARCHAR(64) PRIMARY KEY,
+  exam_id VARCHAR(50) NOT NULL,
+  email VARCHAR(254) NOT NULL,
+  category VARCHAR(24) NOT NULL,
+  message TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  resolved_at TIMESTAMP NULL DEFAULT NULL,
+  INDEX idx_candidate_messages_exam (exam_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS exam_prep_tests (

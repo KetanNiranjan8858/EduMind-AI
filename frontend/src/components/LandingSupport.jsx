@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { ChevronDown, MessageSquare } from 'lucide-react';
+import { examTracks } from '../data/examTracks';
 
-export default function LandingSupport({ email }) {
+export default function LandingSupport({ email, examId }) {
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState(null);
 
@@ -37,6 +38,11 @@ export default function LandingSupport({ email }) {
       </summary>
       <form onSubmit={sendMessage}>
         <div className="landing-support-fields">
+          <label>Exam dashboard
+            <select name="examId" defaultValue={examId} required>
+              {examTracks.map(exam => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
+            </select>
+          </label>
           <label>Message type
             <select name="category" defaultValue="Enquiry">
               <option>Enquiry</option>

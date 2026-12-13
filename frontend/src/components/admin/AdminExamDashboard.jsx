@@ -4,7 +4,7 @@ import { useAdminPasswordConfirmation } from './AdminPasswordConfirmation';
 
 const field = 'mt-1 block min-h-10 w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm';
 
-export default function AdminExamDashboard({ onPreview }) {
+export default function AdminExamDashboard({ exam, onPreview }) {
   const confirmAdminChange = useAdminPasswordConfirmation();
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -15,11 +15,11 @@ export default function AdminExamDashboard({ onPreview }) {
   useEffect(() => {
     let active = true;
     setError('');
-    fetchExamDashboard('ssc_chsl').then(result => {
+    fetchExamDashboard(exam.id).then(result => {
       if (active) setForm(result.dashboard);
     }).catch(err => { if (active) setError(err.message); });
     return () => { active = false; };
-  }, [revision]);
+  }, [exam.id, revision]);
 
   async function save(event) {
     event.preventDefault();
@@ -28,9 +28,9 @@ export default function AdminExamDashboard({ onPreview }) {
     setError('');
     setNotice('');
     try {
-      const { dashboard } = await confirmAdminChange('Save changes to the SSC CHSL dashboard?', password => saveExamDashboard('ssc_chsl', form, password));
+      const { dashboard } = await confirmAdminChange('Save changes to the ' + exam.name + ' dashboard?', password => saveExamDashboard(exam.id, form, password));
       setForm(dashboard);
-      setNotice('SSC CHSL dashboard updated.');
+      setNotice(exam.name + ' dashboard updated.');
     } catch (err) {
       if (err.name !== 'AbortError') setError(err.message);
     } finally { setBusy(false); }
@@ -39,7 +39,7 @@ export default function AdminExamDashboard({ onPreview }) {
   return (
     <section className="space-y-3 p-3 sm:p-5">
       <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sand-300 bg-white p-3">
-        <h2 className="text-lg font-bold">SSC CHSL dashboard</h2>
+        <h2 className="text-lg font-bold">{exam.name} dashboard</h2>
         <button type="button" onClick={onPreview} className="min-h-9 rounded-lg border border-sand-300 px-3 text-xs font-semibold text-teal-800">Preview dashboard</button>
       </header>
       {error && <p role="alert" className="text-sm text-rose-800">{error} {!form && <button type="button" className="font-semibold underline" onClick={() => setRevision(value => value + 1)}>Retry</button>}</p>}

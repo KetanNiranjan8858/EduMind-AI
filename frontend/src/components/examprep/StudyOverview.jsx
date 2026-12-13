@@ -251,7 +251,7 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
         <h2 className="text-lg font-bold">{content.heading}</h2>
         <p className="mt-1 whitespace-pre-wrap text-sm text-slate-300">{content.summary}</p>
         {content.announcement && <p className="mt-2 whitespace-pre-wrap text-sm font-semibold">{content.announcement}</p>}
-        <a href={exam.schemeUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex rounded text-sm font-semibold text-teal-800 underline">Official SSC exam scheme</a>
+        {exam.schemeUrl && <a href={exam.schemeUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex rounded text-sm font-semibold text-teal-800 underline">Official SSC exam scheme</a>}
       </section>}
     </div>
   );

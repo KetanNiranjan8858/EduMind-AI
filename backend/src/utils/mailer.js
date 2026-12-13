@@ -21,11 +21,12 @@ export function supportEmailConfigured() {
   return emailConfigured() && Boolean(supportRecipient());
 }
 
-export function sendSupportEmail({ email, category, message }) {
+export function sendSupportEmail({ email, category, message, examId }) {
+  const examName = examId === 'ssc_chsl' ? 'SSC CHSL' : 'GATE CS / IT';
   return sendEmail({
     toEmail: supportRecipient(),
     replyTo: email,
-    subject: 'EduMind AI candidate ' + category.toLowerCase(),
+    subject: examName + ' | EduMind AI candidate ' + category.toLowerCase(),
     message: 'Reply to: ' + email + '\n\n' + message
   });
 }

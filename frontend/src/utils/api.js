@@ -361,6 +361,11 @@ export async function fetchAdminQuestions(params = {}) {
   return await res.json();
 }
 
+export const fetchCandidateMessages = filters => examPrepRequest('/admin/candidate-messages?' + new URLSearchParams(filters));
+export const resolveCandidateMessage = (examId, id, password) => examPrepRequest(
+  '/admin/candidate-messages/' + encodeURIComponent(examId) + '/' + encodeURIComponent(id) + '/resolve',
+  { method: 'PATCH' }, password
+);
 export function createAdminQuestion(data, password) {
   return examPrepRequest('/admin/questions', {
     method: 'POST',

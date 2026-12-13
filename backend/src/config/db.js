@@ -54,6 +54,7 @@ const initialExamPrepStore = {
   exam_prep_library: [],
   exam_dashboard_content: [],
   question_reports: [],
+  candidate_messages: [],
   practice_activity: [],
   exam_attempts: [],
   chat_messages: []
@@ -298,6 +299,14 @@ async function initializeStorage() {
       if (statement.trim()) await connection.query(statement);
     }
     await migrateQuestionColumns(connection);
+    const [reportExamColumn] = await connection.query("SHOW COLUMNS FROM question_reports LIKE 'exam_id'");
+    if (!reportExamColumn.length) {
+      try {
+        await connection.query('ALTER TABLE question_reports ADD COLUMN exam_id VARCHAR(50) DEFAULT NULL');
+      } catch (error) {
+        if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+      }
+    }
     const [libraryExamColumn] = await connection.query("SHOW COLUMNS FROM exam_prep_library LIKE 'exam_id'");
     if (!libraryExamColumn.length) {
       try {
@@ -1062,12 +1071,12 @@ export async function query(sql, params = []) {
 
   if (lowerSql.startsWith('insert into question_reports')) {
     const store = readExamPrepStore();
-    const [id, question_id, reason, details, subject_id, subject_name, topic, question_text, image_name, active_key] = params;
+    const [id, question_id, reason, details, subject_id, subject_name, topic, question_text, image_name, active_key, exam_id] = params;
     if (store.question_reports.some(report => report.active_key === active_key)) {
       throw Object.assign(new Error('An open report already exists.'), { code: 'ER_DUP_ENTRY' });
     }
     store.question_reports.unshift({
-      id, question_id, reason, details, subject_id, subject_name, topic, question_text, image_name, active_key,
+      id, question_id, reason, details, subject_id, subject_name, topic, question_text, image_name, active_key, exam_id,
       created_at: new Date().toISOString(), resolved_at: null
     });
     writeExamPrepStore(store);
@@ -1109,6 +1118,28 @@ export async function query(sql, params = []) {
 
   if (lowerSql.startsWith('insert into exam_prep_tests')) {
     const store = readExamPrepStore();
+  if (lowerSql.startsWith('insert into candidate_messages')) {
+    const [id, exam_id, email, category, message] = params;
+    const store = readExamPrepStore();
+    store.candidate_messages.unshift({ id, exam_id, email, category, message, created_at: new Date().toISOString(), resolved_at: null });
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
+  }
+
+  if (lowerSql.startsWith('select * from candidate_messages')) {
+    return readExamPrepStore().candidate_messages.filter(message => message.exam_id === params[0])
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+  }
+
+  if (lowerSql.startsWith('update candidate_messages set resolved_at')) {
+    const store = readExamPrepStore();
+    const message = store.candidate_messages.find(item => item.id === params[0] && item.exam_id === params[1]);
+    if (!message) return { affectedRows: 0 };
+    message.resolved_at ||= new Date().toISOString();
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
+  }
+
     const [id, exam_id, title, subject_ids, difficulty, total_questions, time_limit_minutes, questions_json] = params;
     const testRecord = {
       id,

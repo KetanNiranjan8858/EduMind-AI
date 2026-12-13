@@ -1,24 +1,27 @@
 import React, { useState } from 'react';
-import { ArrowLeft, BookOpen, ExternalLink, Flag, LayoutDashboard, Library, ShieldCheck, Sparkles, Users } from 'lucide-react';
-import { examTracks } from '../../data/examTracks';
+import { ArrowLeft, BookOpen, ExternalLink, Flag, LayoutDashboard, Library, Mail, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { examTracks, getExamTrack } from '../../data/examTracks';
 import AdminExamDashboard from './AdminExamDashboard';
 import AdminQuestionManager from './AdminQuestionManager';
 import AdminQuestionReports from './AdminQuestionReports';
 import AdminMockTestManager from './AdminMockTestManager';
 import AdminStudentManager from './AdminStudentManager';
 import AdminLibraryManager from './AdminLibraryManager';
+import AdminCandidateMessages from './AdminCandidateMessages';
 
 const sections = [
   { id: 'questions', label: 'Question Bank', icon: BookOpen },
   { id: 'reports', label: 'Reported Questions', icon: Flag },
+  { id: 'messages', label: 'Candidate Messages', icon: Mail },
   { id: 'students', label: 'Students', icon: Users },
   { id: 'library', label: 'Library', icon: Library },
   { id: 'mocktests', label: 'Mock Tests', icon: Sparkles },
-  { id: 'dashboard', label: 'SSC Dashboard', icon: LayoutDashboard }
+  { id: 'dashboard', label: 'Dashboard Settings', icon: LayoutDashboard }
 ];
 
-export default function AdminPortal({ currentUser, onReturnToPrep, onPreviewLibrary, onPreviewDashboard, onLaunchExam }) {
+export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDashboard, onLaunchExam }) {
   const [examId, setExamId] = useState('gate_cs');
+  const exam = getExamTrack(examId);
   const [activeSection, setActiveSection] = useState('questions');
   const navLink = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sand-300 bg-white px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50';
 
@@ -32,11 +35,18 @@ export default function AdminPortal({ currentUser, onReturnToPrep, onPreviewLibr
             </div>
             <div className="min-w-0">
               <h1 className="text-lg font-bold tracking-tight text-teal-900">Exam Prep Admin</h1>
-              <p className="truncate text-xs text-slate-300">{currentUser.name}</p>
+              <p className="truncate text-xs text-slate-300">{exam.name} · {currentUser.name}</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={onReturnToPrep} className={navLink}>
+            <label className="flex items-center gap-2 text-xs font-semibold">
+              Exam dashboard
+              <select value={examId} onChange={event => setExamId(event.target.value)}
+                className="min-h-9 rounded-lg border border-sand-300 bg-white px-2 text-sm">
+                {examTracks.map(track => <option key={track.id} value={track.id}>{track.name}</option>)}
+              </select>
+            </label>
+            <button type="button" onClick={() => onPreviewDashboard(examId)} className={navLink}>
               <ArrowLeft className="h-4 w-4" /> Exam Prep
             </button>
             <button type="button" onClick={() => onPreviewLibrary(examId)} className={navLink}>
@@ -61,24 +71,18 @@ export default function AdminPortal({ currentUser, onReturnToPrep, onPreviewLibr
       </header>
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-7xl">
-          {['library', 'mocktests'].includes(activeSection) && (
-            <label className="flex flex-wrap items-center gap-2 px-3 pt-3 text-xs font-semibold sm:px-5">
-              Manage exam
-              <select value={examId} onChange={event => setExamId(event.target.value)} className="min-h-9 rounded-lg border border-sand-300 bg-white px-2.5 text-sm">
-                {examTracks.map(exam => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
-              </select>
-            </label>
-          )}
           {activeSection === 'questions' ? (
-            <AdminQuestionManager key={examId} examId={examId} onExamChange={setExamId} />
+            <AdminQuestionManager key={examId} examId={examId} />
           ) : activeSection === 'reports' ? (
-            <AdminQuestionReports />
+            <AdminQuestionReports key={examId} examId={examId} />
+          ) : activeSection === 'messages' ? (
+            <AdminCandidateMessages key={examId} exam={exam} />
           ) : activeSection === 'students' ? (
             <AdminStudentManager />
           ) : activeSection === 'library' ? (
             <AdminLibraryManager key={examId} examId={examId} />
           ) : activeSection === 'dashboard' ? (
-            <AdminExamDashboard onPreview={() => onPreviewDashboard('ssc_chsl')} />
+            <AdminExamDashboard key={examId} exam={exam} onPreview={() => onPreviewDashboard(examId)} />
           ) : (
             <AdminMockTestManager key={examId} examId={examId} onLaunchExam={onLaunchExam} />
           )}

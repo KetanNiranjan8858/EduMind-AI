@@ -11,7 +11,7 @@ const initialFilters = { search: '', status: 'open', reason: '', subjectId: '', 
 const field = 'min-h-9 min-w-0 rounded-lg border border-sand-300 bg-white px-2.5 text-sm text-slate-100 focus-visible:outline-teal-800';
 const button = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-sand-300 bg-white px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50 disabled:opacity-45';
 
-export default function AdminQuestionReports() {
+export default function AdminQuestionReports({ examId }) {
   const confirmAdminChange = useAdminPasswordConfirmation();
   const [filters, setFilters] = useState(initialFilters);
   const [result, setResult] = useState(null);
@@ -27,13 +27,13 @@ export default function AdminQuestionReports() {
     setLoading(true);
     setError('');
     const timer = window.setTimeout(() => {
-      fetchQuestionReports({ ...filters, search: filters.search.trim() })
+      fetchQuestionReports({ ...filters, examId, search: filters.search.trim() })
         .then(data => { if (active) setResult(data); })
         .catch(err => { if (active) { setResult(null); setError(err.message); } })
         .finally(() => { if (active) setLoading(false); });
     }, filters.search ? 180 : 0);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [filters, refresh]);
+  }, [examId, filters, refresh]);
 
   function changeFilter(key, value) {
     setFilters(previous => ({ ...previous, page: 1, [key]: value }));
@@ -94,7 +94,7 @@ export default function AdminQuestionReports() {
           </select>
           <select aria-label="Filter by subject" value={filters.subjectId} className={field + ' col-span-2 sm:max-w-48'} onChange={event => changeFilter('subjectId', event.target.value)}>
             <option value="">All subjects</option>
-            {examTracks.map(exam => (
+            {examTracks.filter(exam => exam.id === examId).map(exam => (
               <optgroup key={exam.id} label={exam.name}>
                 {exam.subjects.filter(subject => subject.id !== 'all').map(subject => (
                   <option key={subject.id} value={subject.id}>{subject.name}</option>

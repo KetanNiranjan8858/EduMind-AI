@@ -95,7 +95,7 @@ export default function ExamPrepDashboard({
     setLoadingDb(true);
     Promise.allSettled([
       fetchExamPrepSubjects(exam.id), fetchExamPrepTests(exam.id),
-      exam.schemeUrl ? fetchExamDashboard(exam.id) : null
+      fetchExamDashboard(exam.id)
     ]).then(([subjects, tests, content]) => {
       if (!active) return;
       if (subjects.status === 'fulfilled' && subjects.value.subjects?.length) {

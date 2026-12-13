@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Image, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { addAdminTopic, bulkDeleteAdminQuestions, createAdminQuestion, deleteAdminQuestion, fetchAdminQuestions, fetchAdminTopics, updateAdminQuestion } from '../../utils/api';
-import { examTracks, getExamTrack } from '../../data/examTracks';
+import { getExamTrack } from '../../data/examTracks';
 import QuestionModal from './QuestionModal';
 import BulkUploadModal from './BulkUploadModal';
 import QuestionImage from '../QuestionImage';
@@ -128,7 +128,7 @@ function QuestionCategories({ examId, subjects, activeSubject, activeTopic, tota
   );
 }
 
-export default function AdminQuestionManager({ examId = 'gate_cs', onExamChange }) {
+export default function AdminQuestionManager({ examId = 'gate_cs' }) {
   const confirmAdminChange = useAdminPasswordConfirmation();
   const [search, setSearch] = useState('');
   const [selection, setSelection] = useState(filters);
@@ -293,11 +293,6 @@ export default function AdminQuestionManager({ examId = 'gate_cs', onExamChange 
           </div>
           {activeSubjectName && <p className="break-words text-sm font-semibold text-teal-900">{activeSubjectName}{selection.topic && ` / ${selection.topic}`}</p>}
           <div className="flex flex-wrap items-end gap-2">
-            <label className="min-w-36 text-xs font-semibold text-teal-900">Manage exam
-              <select value={examId} onChange={event => onExamChange(event.target.value)} className={field + ' mt-1 block w-full'}>
-                {examTracks.map(exam => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
-              </select>
-            </label>
             <label className="relative min-w-44 flex-1">
               <span className="sr-only">Search question bank</span>
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-300" />

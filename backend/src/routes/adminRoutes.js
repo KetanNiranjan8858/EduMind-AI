@@ -23,12 +23,15 @@ import { getQuestionReports, resolveQuestionReport } from '../controllers/questi
 
 import { getStudentPerformance } from '../controllers/studentProfileController.js';
 import { requireAdminPassword } from '../utils/session.js';
+import { getCandidateMessages, resolveCandidateMessage } from './supportRoutes.js';
 
 const router = express.Router();
 router.put('/dashboards/:examId', requireAdminPassword, updateExamDashboard);
 
 router.get('/question-reports', getQuestionReports);
 router.patch('/question-reports/:id/resolve', requireAdminPassword, resolveQuestionReport);
+router.get('/candidate-messages', getCandidateMessages);
+router.patch('/candidate-messages/:examId/:id/resolve', requireAdminPassword, resolveCandidateMessage);
 
 router.post('/question-images', requireAdminPassword, uploadQuestionFile, createQuestionImage);
 router.post('/questions/extract', uploadQuestionFile, extractQuestion);
