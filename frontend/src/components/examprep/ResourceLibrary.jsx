@@ -37,18 +37,18 @@ export default function ResourceLibrary({ active, examId = 'gate_cs', examName =
     (!term || [item.title, item.subject, item.description].some(value => value?.toLowerCase().includes(term))));
 
   return (
-    <section aria-labelledby="library-heading" className="space-y-4">
+    <section aria-labelledby="library-heading" className="min-w-0 space-y-4">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="prep-page-title">
-            <h2 id="library-heading">Study Library</h2>
-            <p>Notes and previous-year question books for {examName}.</p>
+            <h2 id="library-heading">{examName} Study Library</h2>
+            <p>Notes and previous-year question books.</p>
           </div>
           <button type="button" className="prep-secondary disabled:opacity-50" disabled={loading} onClick={() => { setSubject(''); setRevision(value => value + 1); }}>
             <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh library
           </button>
         </div>
-        <div className="prep-surface flex flex-wrap items-center gap-2 p-3 sm:p-4">
+        <div className="flex flex-wrap items-center gap-2">
           <div aria-label="Library categories" className="inline-flex rounded-xl border border-sand-300 bg-cream-50 p-1">
             {[['notes', 'Notes', FileText], ['pyq', 'PYQ Books', BookOpen]].map(([value, label, Icon]) => (
               <button key={value} type="button" aria-pressed={kind === value} onClick={() => { setKind(value); setSubject(''); }}
@@ -57,7 +57,7 @@ export default function ResourceLibrary({ active, examId = 'gate_cs', examName =
               </button>
             ))}
           </div>
-          <label className="relative min-w-40 flex-1">
+          <label className="relative w-full min-w-0 basis-full sm:w-auto sm:flex-1">
             <span className="sr-only">Search library resources</span>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
             <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by title or subject" className="min-h-11 w-full rounded-lg border border-sand-300 bg-white pl-9 pr-3 text-sm" />
@@ -68,17 +68,17 @@ export default function ResourceLibrary({ active, examId = 'gate_cs', examName =
           </select>
         </div>
       </div>
-      <div className="grid items-start gap-3 md:grid-cols-2">
+      <div className="divide-y divide-sand-300 border-y border-sand-300">
         {loading ? <p role="status" className="p-3 text-sm text-slate-300">Loading resources…</p>
           : error ? <p role="alert" className="p-3 text-sm text-rose-800">Couldn’t load resources. Use Refresh library to try again.</p>
-          : !matches.length ? <p className="prep-surface p-4 text-sm text-slate-300 md:col-span-2">
+          : !matches.length ? <p className="py-4 text-sm text-slate-300">
               {term || subject ? 'No resources match these filters.' : (kind === 'notes' ? 'No notes published yet.' : 'No PYQ books published yet.')}
             </p>
           : matches.map(item => (
-              <article key={item.id} className="prep-surface space-y-3 p-4">
+              <article key={item.id} className="min-w-0 space-y-3 py-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    {item.subject && <p className="text-xs font-semibold text-teal-800">{item.subject}</p>}
+                    {item.subject && <p className="break-words text-xs font-semibold text-teal-800">{item.subject}</p>}
                     <h3 className="break-words font-bold text-teal-900">{item.title}</h3>
                   </div>
                   {(item.hasFile ?? Boolean(item.fileUrl)) && <button type="button" className="prep-secondary" onClick={() => setOpenDocument(item)}

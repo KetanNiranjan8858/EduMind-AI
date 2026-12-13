@@ -121,15 +121,16 @@ export function rankCoinEarners(userId, totals, users) {
   return { coins: viewer?.coins ?? 0, rank: viewer?.rank ?? null, milestone: rewardMilestone, entries, viewer };
 }
 
-export async function getCoinLeaderboard(userId) {
+export async function getCoinLeaderboard(userId, examId) {
   const [totals, users] = await Promise.all([
-    db.query('SELECT user_id, SUM(coins) AS coins FROM exam_question_progress GROUP BY user_id'),
+    db.query('SELECT user_id, SUM(coins) AS coins FROM exam_question_progress WHERE exam_id = ? GROUP BY user_id', [examId]),
     db.query('SELECT id, name FROM users')
   ]);
   return rankCoinEarners(userId, totals, users);
 }
 
-export async function getStudentCoinTotal(userId) {
-  const [total] = await db.query('SELECT SUM(coins) AS coins FROM exam_question_progress WHERE user_id = ?', [userId]);
+export async function getStudentCoinTotal(userId, examId) {
+  if (!examId) return 0;
+  const [total] = await db.query('SELECT SUM(coins) AS coins FROM exam_question_progress WHERE user_id = ? AND exam_id = ?', [userId, examId]);
   return Number(total?.coins ?? 0);
 }

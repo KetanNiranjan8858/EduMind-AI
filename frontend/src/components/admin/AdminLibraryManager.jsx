@@ -56,7 +56,7 @@ function ResourceForm({ item, examId, onClose, onSaved }) {
   );
 }
 
-export default function AdminLibraryManager({ examId = 'gate_cs' }) {
+export default function AdminLibraryManager({ examId, examName }) {
   const confirmAdminChange = useAdminPasswordConfirmation();
   const [resources, setResources] = useState([]);
   const [notice, setNotice] = useState('');
@@ -94,7 +94,7 @@ export default function AdminLibraryManager({ examId = 'gate_cs' }) {
   return (
     <section className="space-y-3 p-3 sm:p-5">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-bold"><BookOpen className="h-5 w-5 text-teal-800" /> Library resources</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><BookOpen className="h-5 w-5 shrink-0 text-teal-800" /> {examName} library resources</h2>
         <button type="button" className={primary} onClick={() => { setNotice(''); setEditing({}); }}><Plus className="h-4 w-4" /> Add resource</button>
       </header>
       {notice && <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900">{notice}</p>}

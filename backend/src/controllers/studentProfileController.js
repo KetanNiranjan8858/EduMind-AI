@@ -31,7 +31,7 @@ async function showStudentProfile(req, res, userId, owner = false) {
     const [allAttempts, allPractice, coins] = await Promise.all([
       db.query('SELECT * FROM exam_attempts WHERE user_id = ? ORDER BY submitted_at DESC', [userId]),
       getPracticeActivity(userId),
-      owner ? null : getStudentCoinTotal(userId)
+      owner ? null : getStudentCoinTotal(userId, examId ?? targetExamId(student.target_exam))
     ]);
     const studentAttempts = examId ? allAttempts.filter(attempt => attemptExamId(attempt) === examId) : allAttempts;
     const practiceActivity = examId ? allPractice.filter(run => (run.examId || 'gate_cs') === examId) : allPractice;

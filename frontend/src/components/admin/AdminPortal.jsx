@@ -67,11 +67,11 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
               <p className="truncate text-xs text-slate-300">{exam.name} · {currentUser.name}</p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <label className="flex items-center gap-2 text-xs font-semibold">
+          <div className="flex min-w-0 flex-wrap gap-2">
+            <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-semibold">
               Exam dashboard
               <select value={examId} onChange={event => setExamId(event.target.value)}
-                className="min-h-9 rounded-lg border border-sand-300 bg-white px-2 text-sm">
+                className="min-h-9 min-w-0 max-w-full rounded-lg border border-sand-300 bg-white px-2 text-sm">
                 {examTracks.map(track => <option key={track.id} value={track.id}>{track.name}
                   {examDashboardStatus(track.id) === 'deleted' ? ' (deleted)' : examDashboardStatus(track.id) === 'coming-soon' ? ' (coming soon)' : ''}
                 </option>)}
@@ -119,7 +119,7 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
           ) : activeSection === 'students' ? (
             <AdminStudentManager key={examId} exam={exam} />
           ) : activeSection === 'library' ? (
-            <AdminLibraryManager key={examId} examId={examId} />
+            <AdminLibraryManager key={examId} examId={examId} examName={exam.name} />
           ) : activeSection === 'dashboard' ? (
             <AdminExamDashboard key={examId} exam={exam} onPreview={() => onPreviewDashboard(examId)}
               onStatusChange={(id, status) => { setExamDashboardStatus(id, status); refreshVisibility(value => value + 1); }} />

@@ -58,7 +58,7 @@ export default function StudentProfileDashboard({ student, progress, activityNow
     setNotice('');
     setError('');
     setForm({
-      name: student.name || '', email: student.email || '', mobileNumber: student.mobileNumber || '',
+      name: student.name || '', email: student.email || '', mobileNumber: (student.mobileNumber || '').replace(/^\+91(?=[0-9]{10}$)/, ''),
       targetExam: student.targetExam || '', currentPassword: ''
     });
   }
@@ -126,7 +126,9 @@ export default function StudentProfileDashboard({ student, progress, activityNow
             <form onSubmit={save} className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 {input('Full name', 'name', { required: true, maxLength: 150, autoComplete: 'name' })}
-                {input('Mobile number', 'mobileNumber', { type: 'tel', autoComplete: 'tel', maxLength: 32, required: student.role === 'student' })}
+                {input('Mobile number (10 digits)', 'mobileNumber', {
+                  type: 'tel', autoComplete: 'tel-national', inputMode: 'numeric', pattern: '[0-9]{10}', required: student.role === 'student'
+                })}
                 <label className="min-w-0 space-y-1 text-xs font-semibold text-teal-900">Target exam
                   <select className={field} value={profileExamTrack(form.targetExam)?.name || form.targetExam}
                     onChange={event => setForm({ ...form, targetExam: event.target.value })}>

@@ -409,7 +409,7 @@ export default function ExamPrepDashboard({
             </div>
           )}
 
-          {section === 'library' && <ResourceLibrary key={librarySearch} active examId={exam.id} examName={exam.name} />}
+          {section === 'library' && <ResourceLibrary key={exam.id + ':' + librarySearch} active examId={exam.id} examName={exam.name} />}
 
           {section === 'progress' && (
             <div className="space-y-4">
@@ -440,7 +440,7 @@ export default function ExamPrepDashboard({
           {section === 'leaderboard' && (
             <div className="mx-auto max-w-3xl space-y-4">
               <button type="button" className="prep-secondary" onClick={() => onSectionChange('progress', exam.id)}>Back to Progress</button>
-              <PrepRewards data={rewards} error={rewardError} onRefresh={refreshRewards} />
+              <PrepRewards examName={exam.name} data={rewards} error={rewardError} onRefresh={refreshRewards} />
             </div>
           )}
 
@@ -466,7 +466,7 @@ export default function ExamPrepDashboard({
         </div>
       </main>
 
-      <CoinLeaderboardSidebar open={showLeaderboard} onClose={() => setShowLeaderboard(false)}
+      <CoinLeaderboardSidebar examName={exam.name} open={showLeaderboard} onClose={() => setShowLeaderboard(false)}
         data={rewards} error={rewardError} onRefresh={refreshRewards} />
 
       {/* 4. Subject-Wise Detailed Analytics Modal */}

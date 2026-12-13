@@ -1081,14 +1081,15 @@ export async function query(sql, params = []) {
 
   if (lowerSql.startsWith('select sum(coins) as coins from exam_question_progress where user_id =')) {
     const coins = readExamPrepStore().exam_question_progress.reduce((total, row) =>
-      row.user_id === params[0] ? total + Number(row.coins) : total, 0);
+      row.user_id === params[0] && row.exam_id === params[1] ? total + Number(row.coins) : total, 0);
     return [{ coins }];
   }
 
   if (lowerSql.startsWith('select user_id, sum(coins) as coins from exam_question_progress')) {
     const totals = new Map();
     for (const row of readExamPrepStore().exam_question_progress) {
-      totals.set(row.user_id, (totals.get(row.user_id) || 0) + row.coins);
+      if (row.exam_id !== params[0]) continue;
+      totals.set(row.user_id, (totals.get(row.user_id) || 0) + Number(row.coins));
     }
     return [...totals].map(([user_id, coins]) => ({ user_id, coins }));
   }

@@ -14,9 +14,8 @@ const resetLifetime = 10 * 60 * 1000;
 
 const validPassword = value => typeof value === 'string' && value.length >= 6 && value.length <= 256;
 const normalizeMobile = value => {
-  if (typeof value !== 'string' || value.length > 32) return null;
-  const number = value.trim().replace(/[\s()-]/g, '');
-  return /^\+?[1-9]\d{9,14}$/.test(number) ? number : null;
+  const number = typeof value === 'string' ? value.trim() : '';
+  return /^[0-9]{10}$/.test(number) ? number : null;
 };
 
 async function replyWithSession(req, res, user, status = 200) {
@@ -60,7 +59,7 @@ export async function signup(req, res, next) {
     }
     const normalizedMobile = mobileNumber === undefined ? null : normalizeMobile(mobileNumber);
     if (mobileNumber !== undefined && !normalizedMobile) {
-      return res.status(400).json({ message: 'Enter a valid mobile number with 10–15 digits.' });
+      return res.status(400).json({ message: 'Enter a 10-digit mobile number without a country code.' });
     }
     const user = await createAccount({ email: cleanEmail, name, passwordHash: hashPassword(password), authProvider: 'local', candidateId, targetExam, mobileNumber: normalizedMobile });
     return await replyWithSession(req, res, user, 201);
@@ -153,7 +152,7 @@ export async function updateOwnProfile(req, res, next) {
     }
     const mobileNumber = req.body.mobileNumber === undefined ? null : normalizeMobile(req.body.mobileNumber);
     if (req.body.mobileNumber !== undefined && !mobileNumber) {
-      return res.status(400).json({ message: 'Enter a valid mobile number with 10–15 digits.' });
+      return res.status(400).json({ message: 'Enter a 10-digit mobile number without a country code.' });
     }
 
     const requestedEmail = req.body.email;

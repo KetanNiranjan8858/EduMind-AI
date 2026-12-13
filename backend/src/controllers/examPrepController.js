@@ -28,9 +28,10 @@ export async function getGenerationReadiness(req, res, next) {
 export async function listCoinLeaderboard(req, res, next) {
   const { examId = 'gate_cs' } = req.query;
   if (!supportedExam(examId)) return res.status(400).json({ message: 'Choose a valid exam.' });
+  if (!dashboardAvailable(req, res, examId)) return;
   try {
     const [rewards, progress] = await Promise.all([
-      getCoinLeaderboard(req.user.id),
+      getCoinLeaderboard(req.user.id, examId),
       db.query('SELECT * FROM exam_question_progress WHERE user_id = ? AND exam_id = ?', [req.user.id, examId])
     ]);
     return res.json({ ...rewards, answered: progress.map(row => ({ id: row.question_id, correct: Boolean(Number(row.correct)) })) });

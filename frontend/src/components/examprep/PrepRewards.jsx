@@ -32,7 +32,7 @@ function CoinRank({ entry }) {
   );
 }
 
-export default function PrepRewards({ data, error, onRefresh, onClose }) {
+export default function PrepRewards({ examName, data, error, onRefresh, onClose }) {
   const titleId = useId();
   const viewer = data?.viewer;
   return (
@@ -43,6 +43,7 @@ export default function PrepRewards({ data, error, onRefresh, onClose }) {
           <X size={18} aria-hidden="true" />
         </button>}
       </header>
+      <p className="text-sm font-semibold">{examName}</p>
       <p className="text-sm">Each question earns coins once per day. Hard earns 2 coins. Other levels earn 1.</p>
       <p className="flex items-center gap-2 text-sm font-semibold"><Gift size={16} aria-hidden="true" />
         {data && data.coins >= data.milestone ? 'Goodies milestone reached' : 'Earn 10,000 coins to unlock the goodies milestone'}
@@ -69,7 +70,7 @@ export default function PrepRewards({ data, error, onRefresh, onClose }) {
   );
 }
 
-export function CoinLeaderboardSidebar({ open, onClose, data, error, onRefresh }) {
+export function CoinLeaderboardSidebar({ examName, open, onClose, data, error, onRefresh }) {
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -84,7 +85,7 @@ export function CoinLeaderboardSidebar({ open, onClose, data, error, onRefresh }
       onClick={event => {
         if (event.target === event.currentTarget && event.clientX < event.currentTarget.getBoundingClientRect().left) onClose();
       }}>
-      <PrepRewards data={data} error={error} onRefresh={onRefresh} onClose={onClose} />
+      <PrepRewards examName={examName} data={data} error={error} onRefresh={onRefresh} onClose={onClose} />
     </dialog>
   );
 }

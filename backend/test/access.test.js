@@ -238,6 +238,18 @@ test('sessions isolate data and enforce administrator access', async (t) => {
     await request('/api/examprep/questions?examId=' + exam.id, { cookie: bob.cookie, status: 404 });
     const { dashboard } = await (await request('/api/examprep/dashboards/' + exam.id, { cookie: adminCookie })).json();
     assert.equal(dashboard.summary, draft.summary);
+    await request('/api/examprep/leaderboard?examId=' + exam.id, { cookie: bob.cookie, status: 404 });
+    const saveNotes = async (examId, title) => {
+      const form = new FormData();
+      for (const [key, value] of Object.entries({ examId, kind: 'notes', title, content: 'Fixture notes' })) form.set(key, value);
+      const saved = await request('/api/admin/library', {
+        method: 'POST', cookie: adminCookie, headers: { 'X-Admin-Password': adminHeaders['X-Admin-Password'] }, form, status: 201
+      });
+      return (await saved.json()).id;
+    };
+    const customNotes = await saveNotes(exam.id, 'Civics notes');
+    const gateNotes = await saveNotes('gate_cs', 'Algorithms notes');
+    await request('/api/examprep/library?examId=' + exam.id, { cookie: bob.cookie, status: 404 });
     const subject = exam.subjects[1];
     const question = {
       examId: exam.id, subjectId: subject.id, topic: 'Elections', difficulty: 'Easy',
@@ -251,6 +263,9 @@ test('sessions isolate data and enforce administrator access', async (t) => {
       method: 'PATCH', cookie: adminCookie, headers: adminHeaders, json: { status }
     });
     await visibility('visible');
+    const resourcesFor = async examId => (await (await request('/api/examprep/library?examId=' + examId, { cookie: bob.cookie })).json()).resources;
+    assert.deepEqual((await resourcesFor(exam.id)).map(item => item.id), [customNotes]);
+    assert.deepEqual((await resourcesFor('gate_cs')).map(item => item.id), [gateNotes]);
     const flag = (important, cookie, status) => request('/api/admin/questions/' + questionId + '/importance', {
       method: 'PATCH', cookie, headers: adminHeaders, json: { examId: exam.id, important }, status
     });
@@ -271,9 +286,11 @@ test('sessions isolate data and enforce administrator access', async (t) => {
     assert.deepEqual((await studentsFor('ssc_chsl')).students, []);
     assert.deepEqual((await studentsFor(exam.id)).students.map(student => student.id), [bob.id]);
     assert.equal((await (await performanceFor(exam.id)).json()).summary.totalTests, 0);
-    await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { mobileNumber: 'invalid' }, status: 400 });
-    await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { mobileNumber: '+91 98765 43210' } });
-    assert.equal((await studentsFor(exam.id)).students[0].mobileNumber, '+919876543210');
+    for (const mobileNumber of ['987654321', '98765432100', '+91 98765 43210', '98765abc10']) {
+      await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { mobileNumber }, status: 400 });
+    }
+    await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { mobileNumber: '9876543210' } });
+    assert.equal((await studentsFor(exam.id)).students[0].mobileNumber, '9876543210');
     await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { targetExam: changes.targetExam } });
 
     const mockOptions = { examId: exam.id, questionCount: 1, selectionMode: 'analytics' };
@@ -310,7 +327,13 @@ test('sessions isolate data and enforce administrator access', async (t) => {
     assert.equal(leaderboard.entries[0].coins, 29);
     assert.equal(leaderboard.entries[0].name, changes.name);
     assert.deepEqual(rewards.viewer, { rank: 1, coins: 29, you: true, name: changes.name });
-    assert.equal((await (await performanceFor('ssc_chsl')).json()).summary.coins, 29);
+    assert.equal((await (await performanceFor('ssc_chsl')).json()).summary.coins, 0);
+    const sscRewards = await (await request('/api/examprep/leaderboard?examId=ssc_chsl', { cookie: bob.cookie })).json();
+    assert.equal(sscRewards.coins, 0);
+    assert.deepEqual(sscRewards.entries, []);
+    await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { targetExam: exam.name } });
+    assert.equal((await (await performanceFor(exam.id)).json()).summary.coins, 29);
+    await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { targetExam: changes.targetExam } });
     const yesterday = { ...practice('earlier-coin-attempt', [ids[0]]), completedAt: Date.now() - 86_400_000 };
     await post('/api/examprep/practice-activity', yesterday, alice.cookie, 201);
     await post('/api/examprep/practice-activity', { ...yesterday, completedAt: Date.now() }, alice.cookie);

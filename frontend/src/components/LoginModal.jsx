@@ -325,7 +325,7 @@ export default function LoginModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="bg-dark-900 border border-slate-700/80 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
+      <div className="bg-dark-900 border border-slate-700/80 rounded-2xl w-full max-w-md max-h-[calc(100dvh-2rem)] shadow-2xl overflow-y-auto overscroll-contain flex flex-col">
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-dark-850">
           <div className="flex items-center gap-3">
@@ -831,7 +831,7 @@ export default function LoginModal({
                   </div>
 
                   {/* Password & Confirm Password side by side */}
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid gap-2.5 min-[420px]:grid-cols-2">
                     <div>
                       <label className="block text-xs font-medium text-slate-300 mb-1">
                         Password <span className="text-rose-400">*</span>
@@ -880,18 +880,19 @@ export default function LoginModal({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid gap-2.5 min-[420px]:grid-cols-2">
                     <div>
                       <label className="block text-xs font-medium text-slate-300 mb-1">
-                        Mobile number
+                        Mobile number (10 digits)
                       </label>
                       <div className="relative">
                         <Phone className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" aria-hidden="true" />
                         <input
                           type="tel"
                           aria-label="Mobile number"
-                          autoComplete="tel"
-                          maxLength={32}
+                          autoComplete="tel-national"
+                          inputMode="numeric"
+                          pattern="[0-9]{10}"
                           required
                           value={mobileNumber}
                           onChange={(e) => setMobileNumber(e.target.value)}

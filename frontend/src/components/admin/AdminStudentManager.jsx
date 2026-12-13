@@ -55,68 +55,28 @@ export default function AdminStudentManager({ exam }) {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 bg-dark-950 overflow-y-auto p-6 space-y-6">
+    <div className="flex-1 flex flex-col min-w-0 bg-dark-950 space-y-4 p-3 sm:p-6">
       <h2 className="text-lg font-bold">{exam.name} candidates</h2>
       {error && <p role="alert" className="text-sm text-rose-400">{error} <button type="button" className="underline" onClick={loadStudents}>Retry</button></p>}
-      {/* Overview Stat Counters */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-dark-900 border border-slate-800 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs text-slate-400 font-medium block">Total Candidates</span>
-            <div className="text-2xl font-black text-white mt-1">
-              {metrics.totalStudents}
-            </div>
-            <span className="text-[10px] text-slate-500">Registered Student Accounts</span>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-y border-sand-300 py-4 sm:grid-cols-4">
+        {[
+          ['Total candidates', metrics.totalStudents, Users],
+          ['CBT tests attempted', metrics.totalExamsConducted, Target],
+          ['System accuracy', `${metrics.systemAvgAccuracy ?? 0}%`, BarChart2],
+          ['Exam Prep questions', metrics.totalQuestionsInBank, ShieldCheck]
+        ].map(([label, value, Icon]) => (
+          <div key={label} className="min-w-0">
+            <dt className="flex items-center gap-2 text-xs font-semibold text-slate-300">
+              <Icon size={16} className="shrink-0 text-teal-800" aria-hidden="true" /> {label}
+            </dt>
+            <dd className="mt-1 text-2xl font-bold tabular-nums text-slate-100">{(value ?? 0).toLocaleString()}</dd>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-brand-500/10 border border-brand-500/20 text-brand-400 flex items-center justify-center">
-            <Users className="w-5 h-5" />
-          </div>
-        </div>
+        ))}
+      </dl>
 
-        <div className="p-4 rounded-2xl bg-dark-900 border border-slate-800 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs text-slate-400 font-medium block">CBT Tests Attempted</span>
-            <div className="text-2xl font-black text-rose-400 mt-1">
-              {metrics.totalExamsConducted}
-            </div>
-            <span className="text-[10px] text-slate-500">Simulations Executed</span>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center">
-            <Target className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-dark-900 border border-slate-800 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs text-slate-400 font-medium block">System Accuracy</span>
-            <div className="text-2xl font-black text-emerald-400 mt-1">
-              {metrics.systemAvgAccuracy}%
-            </div>
-            <span className="text-[10px] text-slate-500">Overall Success Rate</span>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center">
-            <BarChart2 className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-dark-900 border border-slate-800 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs text-slate-400 font-medium block">Exam Prep Questions</span>
-            <div className="text-2xl font-black text-purple-400 mt-1">
-              {metrics.totalQuestionsInBank}
-            </div>
-            <span className="text-[10px] text-slate-500">Managed in Database</span>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400 flex items-center justify-center">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-        </div>
-      </div>
-
-      {/* Search & Actions Bar */}
-      <div className="p-4 rounded-2xl bg-dark-900 border border-slate-800 flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-2.5 flex-1 min-w-[280px]">
-          <div className="relative flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0 basis-full sm:flex-1">
+          <div className="relative min-w-0 flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
             <input
               type="text"
@@ -159,14 +119,14 @@ export default function AdminStudentManager({ exam }) {
             <table className="w-full text-left text-xs">
               <thead className="bg-dark-850/80 text-slate-400 border-b border-slate-800 uppercase tracking-wider text-[10px]">
                 <tr>
-                  <th className="p-3.5">Student / Candidate</th>
-                  <th className="p-3.5">Candidate ID</th>
-                  <th className="p-3.5">Mobile number</th>
-                  <th className="p-3.5">Tests Taken</th>
-                  <th className="p-3.5">Accuracy</th>
-                  <th className="p-3.5">Overall %</th>
-                  <th className="p-3.5">Last Active</th>
-                  <th className="p-3.5 text-right">Actions</th>
+                  <th className="p-2 sm:p-3.5">Student / Candidate</th>
+                  <th className="hidden p-2 md:table-cell sm:p-3.5">Candidate ID</th>
+                  <th className="hidden p-2 md:table-cell sm:p-3.5">Mobile number</th>
+                  <th className="hidden p-2 md:table-cell sm:p-3.5">Tests Taken</th>
+                  <th className="hidden p-2 md:table-cell sm:p-3.5">Accuracy</th>
+                  <th className="hidden p-2 md:table-cell sm:p-3.5">Overall %</th>
+                  <th className="hidden p-2 md:table-cell sm:p-3.5">Last Active</th>
+                  <th className="p-2 sm:p-3.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-slate-300">
@@ -176,35 +136,36 @@ export default function AdminStudentManager({ exam }) {
                     onClick={() => handleOpenStudent(student.id)}
                     className="hover:bg-dark-850/70 transition-colors cursor-pointer group"
                   >
-                    <td className="p-3.5">
+                    <td className="p-2 sm:p-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-600 flex items-center justify-center text-white font-extrabold text-xs shadow-sm">
+                        <div className="hidden h-8 w-8 shrink-0 sm:flex rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-600 items-center justify-center text-white font-extrabold text-xs shadow-sm">
                           {student.name?.charAt(0).toUpperCase()}
                         </div>
-                        <div>
-                          <div className="font-bold text-white group-hover:text-brand-300 transition-colors">
+                        <div className="min-w-0">
+                          <div className="break-words font-bold text-slate-100">
                             {student.name}
                           </div>
-                          <div className="text-[11px] text-slate-400 font-sans">
+                          <div className="text-[11px] text-slate-300 font-sans [overflow-wrap:anywhere]">
                             {student.email}
                           </div>
+                          {student.mobileNumber && <p className="mt-1 text-[11px] md:hidden">{student.mobileNumber}</p>}
                         </div>
                       </div>
                     </td>
 
-                    <td className="p-3.5 font-mono text-brand-400 font-semibold">
+                    <td className="hidden p-2 md:table-cell sm:p-3.5 font-mono text-brand-400 font-semibold">
                       {student.candidateId}
                     </td>
 
-                    <td className="p-3.5 text-slate-300">
+                    <td className="hidden p-2 md:table-cell sm:p-3.5 text-slate-300">
                       {student.mobileNumber || '—'}
                     </td>
 
-                    <td className="p-3.5 font-mono font-bold">
+                    <td className="hidden p-2 md:table-cell sm:p-3.5 font-mono font-bold">
                       {student.stats?.totalTests || 0}
                     </td>
 
-                    <td className="p-3.5 font-mono">
+                    <td className="hidden p-2 md:table-cell sm:p-3.5 font-mono">
                       <span
                         className={`font-bold ${
                           (student.stats?.accuracy || 0) >= 70
@@ -218,17 +179,17 @@ export default function AdminStudentManager({ exam }) {
                       </span>
                     </td>
 
-                    <td className="p-3.5 font-mono text-slate-400">
+                    <td className="hidden p-2 md:table-cell sm:p-3.5 font-mono text-slate-400">
                       {student.stats?.overallPercentage || 0}%
                     </td>
 
-                    <td className="p-3.5 text-[11px] text-slate-500 font-mono">
+                    <td className="hidden p-2 md:table-cell sm:p-3.5 text-[11px] text-slate-500 font-mono">
                       {student.stats?.lastActive
                         ? new Date(student.stats.lastActive).toLocaleDateString()
                         : 'Never'}
                     </td>
 
-                    <td className="p-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                    <td className="p-2 sm:p-3.5 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
@@ -236,7 +197,7 @@ export default function AdminStudentManager({ exam }) {
                           className="px-2.5 py-1 bg-brand-500/10 hover:bg-brand-500/20 text-brand-300 border border-brand-500/30 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>View profile</span>
+                          <span className="whitespace-nowrap">View profile</span>
                         </button>
                       </div>
                     </td>
