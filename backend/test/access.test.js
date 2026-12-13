@@ -463,6 +463,35 @@ test('sessions isolate data and enforce administrator access', async (t) => {
   assert.equal((await (await bulkDelete(gateQuestionIds, adminCookie, 200, adminHeaders)).json()).deletedCount, 0);
   await bulkDelete({ examId: 'ssc_chsl', ids: [sscId] }, adminCookie, 403);
 
+  await t.test('GATE papers load one complete set in original order', async () => {
+    const makeQuestions = (year, set, count) => Array.from({ length: count }, (_, index) => ({
+      subjectId: 'os', questionType: 'MCQ', correctAnswer: 'A',
+      questionText: `(PYQ) GATE ${year} ${set} · Q${count - index}\n\nFixture question`
+    }));
+    await request('/api/admin/questions/bulk', {
+      method: 'POST', cookie: adminCookie, headers: adminHeaders, status: 201,
+      json: { questions: [
+        ...makeQuestions(2026, 'CS1', 65), ...makeQuestions(2026, 'CS2', 65), ...makeQuestions(2025, 'CS1', 1)
+      ] }
+    });
+    const endpoint = '/api/examprep/pyq-papers/start';
+    await post(endpoint, { year: 2026, set: 'CS1' }, null, 401);
+    await post(endpoint, { year: 2026 }, bob.cookie, 400);
+    await post(endpoint, { year: 2025, set: 'CS1' }, bob.cookie, 404);
+    const startPaper = async (set, cookie) => (await (await post(endpoint, { year: 2026, set }, cookie)).json()).quiz;
+    const first = await startPaper('CS1', bob.cookie);
+    const second = await startPaper('CS2', bob.cookie);
+    for (const [quiz, set] of [[first, 'CS1'], [second, 'CS2']]) {
+      assert.equal(quiz.timeLimitMinutes, 180);
+      assert.equal(quiz.totalQuestions, 65);
+      assert.deepEqual(quiz.questions.map(item => item.pyqPaper), Array.from({ length: 65 }, (_, index) =>
+        ({ year: 2026, set, number: index + 1 })));
+    }
+    assert.equal((await startPaper('CS1', bob.cookie)).id, first.id);
+    assert.notEqual((await startPaper('CS1', alice.cookie)).id, first.id);
+    await post('/api/history', { quiz: first, userAnswers: { 1: 'A' } }, alice.cookie, 404);
+  });
+
   await post('/api/auth/google', { email: aliceEmail }, null, 503);
   await post('/api/auth/forgot-password', { email: aliceEmail }, null, 503);
   await request('/api/auth/logout', { method: 'POST', cookie: alice.cookie, status: 204 });

@@ -1208,6 +1208,9 @@ export async function query(sql, params = []) {
   if (lowerSql.startsWith('insert into exam_prep_tests')) {
     const store = readExamPrepStore();
     const [id, exam_id, title, subject_ids, difficulty, total_questions, time_limit_minutes, questions_json] = params;
+    if (store.exam_prep_tests.some(test => test.id === id)) {
+      throw Object.assign(new Error('Exam test already exists.'), { code: 'ER_DUP_ENTRY' });
+    }
     const testRecord = {
       id,
       exam_id: exam_id || 'gate_cs',

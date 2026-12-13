@@ -16,6 +16,7 @@ import StudyTaskList from './examprep/StudyTaskList';
 import StudyOverview from './examprep/StudyOverview';
 import PrepPerformanceAnalysis from './examprep/PrepPerformanceAnalysis';
 import QuestionBankPractice from './examprep/QuestionBankPractice';
+import GatePaperPicker, { availableGatePapers } from './examprep/GatePaperPicker';
 import './examprep/ExamPrepLayout.css';
 import ResourceLibrary from './examprep/ResourceLibrary';
 import { summarizeExamSubjects } from '../utils/helpers';
@@ -324,12 +325,15 @@ export default function ExamPrepDashboard({
   }
 
   const subjectBank = dbQuestions.filter(question => isAllSelected || selectedSubjectIds.includes(question.subjectId));
-  const pyqYears = [...new Set(dbQuestions.map(question => question.pyqYear).filter(Boolean))].sort((a, b) => b - a);
+  const pyqPapers = useMemo(() => availableGatePapers(dbQuestions), [dbQuestions]);
+  const pyqYears = [...new Set(pyqPapers.map(({ year }) => year))];
   const requestedYear = Number(practiceQuery.get('year'));
   const pyqYear = pyqYears.includes(requestedYear) ? requestedYear : null;
+  const pyqSets = pyqPapers.filter(paper => paper.year === pyqYear).map(paper => paper.set);
+  const requestedSet = practiceQuery.get('set');
+  const pyqSet = pyqSets.includes(requestedSet) ? requestedSet : null;
   const filteredBank = subjectBank.filter(question => questionMode === 'saved'
-    ? studyProgress.review[studyQuestionKey(question)]?.bookmarked : questionMode === 'important'
-      ? question.important : question.pyqYear && (!pyqYear || question.pyqYear === pyqYear));
+    ? studyProgress.review[studyQuestionKey(question)]?.bookmarked : question.important);
   const coverage = useMemo(() => questionCoverage(dbQuestions, examHistory, practiceActivity || [],
     studyProgress.topicRuns || [], rewards?.answered || []), [dbQuestions, examHistory, practiceActivity, studyProgress.topicRuns, rewards]);
   const progressTotals = questionProgressTotals(examHistory, practiceActivity || [], studyProgress);
@@ -344,15 +348,16 @@ export default function ExamPrepDashboard({
     onToggleSubject={handleToggleSubject} onSelectAll={() => setSelectedSubjectIds(['all'])}
     onClearAll={() => setSelectedSubjectIds([])} allSubjectIds={allSubjectIds} />;
 
+  function selectPaper(year, set) {
+    const params = new URLSearchParams({ questions: 'pyq', year });
+    if (set) params.set('set', set);
+    onSectionChange('practice', exam.id, '?' + params);
+  }
+
   const pyqFilter = (
-    <select aria-label="PYQ year" className="prep-pyq-filter" value={questionMode === 'pyq' ? (pyqYear || 'all') : ''}
-      onChange={event => {
-        const year = event.target.value;
-        const query = year ? '?questions=pyq' + (year === 'all' ? '' : '&year=' + year) : '';
-        onSectionChange('practice', exam.id, query);
-      }}>
-      <option value="">{questionMode === 'pyq' ? 'Back to mock tests' : 'PYQs by year'}</option>
-      <option value="all">All PYQ years</option>
+    <select aria-label="PYQ year" className="prep-pyq-filter" value={questionMode === 'pyq' ? (pyqYear || '') : ''}
+      disabled={!pyqYears.length} onChange={event => selectPaper(event.target.value)}>
+      <option value="" disabled>{questionMode === 'pyq' ? 'Choose a year' : 'PYQs by year'}</option>
       {pyqYears.map(year => <option key={year} value={year}>{year} PYQs</option>)}
     </select>
   );
@@ -401,7 +406,7 @@ export default function ExamPrepDashboard({
           {section === 'practice' && (
             <div className="space-y-4">
               <header className="prep-page-title flex flex-wrap items-end justify-between gap-3">
-                <div><h2>Practice</h2><p>Browse important questions and PYQs, or take a timed mock for {exam.name}.</p></div>
+                <div><h2>Practice</h2><p>Attempt a full PYQ paper, review important questions, or take a timed mock for {exam.name}.</p></div>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className="prep-secondary"
                     onClick={() => onSectionChange('practice', exam.id, questionMode === 'saved' ? '' : '?questions=saved')}>
@@ -410,7 +415,12 @@ export default function ExamPrepDashboard({
                   {onReviewMistakes && <button type="button" className="prep-secondary" onClick={onReviewMistakes}>Review mistakes</button>}
                 </div>
               </header>
-              <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
+              {questionMode === 'pyq' ? (
+                <GatePaperPicker year={pyqYear} sets={pyqSets} selectedSet={pyqSet} yearFilter={pyqFilter}
+                  bankStatus={questionBankStatus} onSetChange={set => selectPaper(pyqYear, set)}
+                  onBack={() => onSectionChange('practice', exam.id)}
+                  onLaunch={quiz => { handleTestGenerated(quiz); onLaunchExam(quiz); }} />
+              ) : <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
                 <details className="prep-surface xl:hidden">
                   <summary className="cursor-pointer p-3 text-sm font-semibold text-teal-900">Filter by subject</summary>
                   <div className="px-2 pb-2">{subjectFilters}</div>
@@ -421,13 +431,10 @@ export default function ExamPrepDashboard({
                   onLaunchExam={onLaunchExam} onReviewAttempt={onReviewAttempt} onOpenGenerateModal={() => setShowGenerateModal(true)}
                   onDeleteTest={handleDeleteTest} canDeleteTest={test => test.isPrivate || currentUser.role === 'admin'}
                   pyqFilter={pyqFilter} />
-                  : <div className="min-w-0 space-y-3">
-                    {questionMode === 'pyq' && <div className="prep-surface px-3 py-2 sm:px-4">{pyqFilter}</div>}
-                    <QuestionBankPractice key={JSON.stringify([questionMode, pyqYear, selectedSubjectIds])} kind={questionMode}
-                      year={pyqYear} questions={filteredBank} bankStatus={questionBankStatus} onStartPractice={onStartPractice} />
-                  </div>}
+                  : <QuestionBankPractice key={JSON.stringify([questionMode, selectedSubjectIds])} kind={questionMode}
+                      questions={filteredBank} bankStatus={questionBankStatus} onStartPractice={onStartPractice} />}
                 <div className="hidden xl:block">{subjectFilters}</div>
-              </div>
+              </div>}
             </div>
           )}
 

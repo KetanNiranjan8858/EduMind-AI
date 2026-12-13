@@ -4,12 +4,11 @@ import { pickPracticeQuestions } from '../../utils/studyProgress';
 
 const pageSize = 8;
 
-export default function QuestionBankPractice({ questions, kind, year, bankStatus, onStartPractice }) {
+export default function QuestionBankPractice({ questions, kind, bankStatus, onStartPractice }) {
   const [page, setPage] = useState(1);
   const pageCount = Math.max(1, Math.ceil(questions.length / pageSize));
   const currentPage = Math.min(page, pageCount);
-  const title = kind === 'saved' ? 'My important questions' : kind === 'important' ? 'Recommended important questions'
-    : year ? year + ' PYQs' : 'Previous-year questions';
+  const title = kind === 'saved' ? 'My important questions' : 'Recommended important questions';
 
   function start(items) {
     onStartPractice(items, title);

@@ -4,6 +4,7 @@ import {
   getExamPrepQuestions,
   getExamPrepSubjects,
   generateExamPrepTest,
+  createFullGatePaper,
   getExamPrepTests,
   deleteExamPrepTest,
   getGenerationReadiness,
@@ -31,6 +32,7 @@ router.post('/practice-activity', requireUser, savePracticeActivity);
 router.get('/generation-readiness', requireUser, getGenerationReadiness);
 router.get('/leaderboard', requireUser, listCoinLeaderboard);
 router.post('/generate', requireUser, generateExamPrepTest);
+router.post('/pyq-papers/start', requireUser, createFullGatePaper);
 router.post('/tests/generate', requireUser, generateExamPrepTest);
 router.get('/tests', loadViewer, getExamPrepTests);
 router.delete('/tests/:id', requireUser, deleteExamPrepTest);

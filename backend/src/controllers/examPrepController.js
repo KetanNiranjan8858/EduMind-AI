@@ -1,8 +1,9 @@
 import { customExam, dashboardAvailable, examName, SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
 import { v4 as uuidv4 } from 'uuid';
+import { createHash } from 'node:crypto';
 import db from '../config/db.js';
 import { imageUrl } from './examPrepMediaController.js';
-import { questionMetadata } from '../utils/questionMetadata.js';
+import { gatePaperQuestion, questionMetadata } from '../utils/questionMetadata.js';
 import { resourceNotFound } from '../utils/ownership.js';
 import { confirmAdminPassword } from '../utils/session.js';
 import { questionIdentifiers, subjectCodes } from '../utils/questionIdentifiers.js';
@@ -70,6 +71,79 @@ async function attemptedBankQuestions(userId, examId, recentIds) {
 function readTestPayload(test) {
   const stored = typeof test.questions_json === 'string' ? JSON.parse(test.questions_json) : test.questions_json;
   return Array.isArray(stored) ? { ownerId: null, questions: stored } : (stored || { ownerId: null, questions: [] });
+}
+
+function formatTimedQuestion(question, number, examId, codes) {
+  return {
+    id: number,
+    dbQuestionId: question.id,
+    examId,
+    subjectId: question.subject_id,
+    subjectName: question.subject_name,
+    ...questionIdentifiers(question, codes),
+    topic: question.topic,
+    difficulty: question.difficulty,
+    ...questionMetadata(question),
+    imageUrl: imageUrl(question.image_name),
+    question: question.question_text,
+    options: { A: question.option_a, B: question.option_b, C: question.option_c, D: question.option_d },
+    correctAnswer: question.correct_answer,
+    explanation: question.explanation
+  };
+}
+
+export async function createFullGatePaper(req, res, next) {
+  const { year, set } = req.body || {};
+  if (!Number.isInteger(year) || year < 1900 || year > 2099 || !['CS1', 'CS2'].includes(set)) {
+    return res.status(400).json({ message: 'Choose a year and a CS1 or CS2 paper.' });
+  }
+
+  const examId = 'gate_cs';
+  if (!dashboardAvailable(req, res, examId)) return;
+  const ownerId = req.user.id;
+  const ownerKey = createHash('sha256').update(ownerId).digest('hex').slice(0, 32);
+  const id = `test_pyq_${year}_${set.toLowerCase()}_${ownerKey}`;
+  const title = `GATE ${year} ${set} (PYQ)`;
+  const totalQuestions = 65;
+  const timeLimitMinutes = 180;
+  const quiz = {
+    id, track: examId, examId, quizTitle: title, title, subject: 'GATE CS / IT', subjectIds: 'all',
+    difficulty: 'Mixed', totalQuestions, timeLimitMinutes, isPrivate: true
+  };
+  try {
+    const [saved] = await db.query('SELECT * FROM exam_prep_tests WHERE id = ?', [id]);
+    if (saved) {
+      const { ownerId: savedOwner, questions } = readTestPayload(saved);
+      if (savedOwner !== ownerId) return resourceNotFound(res);
+      return res.json({ success: true, quiz: { ...quiz, questions } });
+    }
+
+    const bank = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
+    const paper = bank.flatMap(question => {
+      const label = gatePaperQuestion(question);
+      return label?.year === year && label.set === set ? [{ question, number: label.number }] : [];
+    }).sort((a, b) => a.number - b.number);
+    if (paper.length !== totalQuestions || paper.some(({ number }, index) => number !== index + 1)) {
+      return res.status(404).json({ message: 'This full paper is not available yet.' });
+    }
+
+    const codes = await db.getQuestionSubjectCodes(paper.map(({ question }) => question.subject_id));
+    let questions = paper.map(({ question, number }) => formatTimedQuestion(question, number, examId, codes));
+    try {
+      await db.query(
+        'INSERT INTO exam_prep_tests (id, exam_id, title, subject_ids, difficulty, total_questions, time_limit_minutes, questions_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [id, examId, title, 'all', quiz.difficulty, totalQuestions, timeLimitMinutes, JSON.stringify({ ownerId, questions })]
+      );
+    } catch (error) {
+      if (error.code !== 'ER_DUP_ENTRY') throw error;
+      const [existing] = await db.query('SELECT * FROM exam_prep_tests WHERE id = ?', [id]);
+      if (!existing) throw error;
+      const savedPaper = readTestPayload(existing);
+      if (savedPaper.ownerId !== ownerId) return resourceNotFound(res);
+      questions = savedPaper.questions;
+    }
+    return res.json({ success: true, quiz: { ...quiz, questions } });
+  } catch (error) { next(error); }
 }
 
 function currentChallengeWeek(now = Date.now()) {
@@ -327,27 +401,7 @@ export async function generateExamPrepTest(req, res) {
     const testId = `test_${Date.now()}_${uuidv4().slice(0, 8)}`;
 
     const codes = await db.getQuestionSubjectCodes(selected.map(question => question.subject_id));
-    const questionsFormatted = selected.map((q, idx) => ({
-      id: idx + 1,
-      dbQuestionId: q.id,
-      examId,
-      subjectId: q.subject_id,
-      subjectName: q.subject_name,
-      ...questionIdentifiers(q, codes),
-      topic: q.topic,
-      difficulty: q.difficulty,
-      ...questionMetadata(q),
-      imageUrl: imageUrl(q.image_name),
-      question: q.question_text,
-      options: {
-        A: q.option_a,
-        B: q.option_b,
-        C: q.option_c,
-        D: q.option_d
-      },
-      correctAnswer: q.correct_answer,
-      explanation: q.explanation
-    }));
+    const questionsFormatted = selected.map((question, index) => formatTimedQuestion(question, index + 1, examId, codes));
 
     // Save test to exam_prep_tests table in database
     try {
