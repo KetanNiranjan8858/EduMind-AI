@@ -5,9 +5,19 @@ export function attemptedBankIds(runs = []) {
     question.result !== 'skipped' && question.key.startsWith('bank:') ? [question.key.slice(5)] : [])))];
 }
 
-export function recordDailyActivity(progress, quiz, id, attempted, correct, now) {
+export function recordDailyActivity(progress, quiz, id, attempted, correct, now, userAnswers) {
   const existing = (progress.dailyRuns || []).filter(run => run.id !== id && run.completedAt >= now - 34 * dayMs);
-  return attempted > 0 ? [{ id, attempted, correct, examId: quiz.track, completedAt: now, practice: Boolean(quiz.practice) }, ...existing] : existing;
+  if (!attempted) return existing;
+  const run = { id, attempted, correct, examId: quiz.track, completedAt: now, practice: Boolean(quiz.practice) };
+  if (quiz.practice && userAnswers) {
+    const answers = Object.fromEntries(quiz.questions.flatMap((question, index) => {
+      const id = question.dbQuestionId ?? (typeof question.id === 'string' ? question.id : null);
+      const value = userAnswers[question.id ?? index + 1];
+      return id && (Array.isArray(value) ? value.length : value != null && String(value).trim()) ? [[id, value]] : [];
+    }));
+    if (Object.keys(answers).length) Object.assign(run, { answers, questionIds: Object.keys(answers) });
+  }
+  return [run, ...existing];
 }
 
 function scoreFromOutcomes(run) {

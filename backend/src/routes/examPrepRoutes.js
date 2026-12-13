@@ -5,7 +5,9 @@ import {
   getExamPrepSubjects,
   generateExamPrepTest,
   getExamPrepTests,
-  deleteExamPrepTest
+  deleteExamPrepTest,
+  getGenerationReadiness,
+  listCoinLeaderboard
 } from '../controllers/examPrepController.js';
 
 import { getQuestionImage, getLibraryResources, getLibraryPage } from '../controllers/examPrepMediaController.js';
@@ -26,6 +28,8 @@ router.post('/questions/:id/reports', createQuestionReport);
 router.get('/subjects', loadViewer, getExamPrepSubjects);
 router.get('/practice-activity', requireUser, listPracticeActivity);
 router.post('/practice-activity', requireUser, savePracticeActivity);
+router.get('/generation-readiness', requireUser, getGenerationReadiness);
+router.get('/leaderboard', requireUser, listCoinLeaderboard);
 router.post('/generate', requireUser, generateExamPrepTest);
 router.post('/tests/generate', requireUser, generateExamPrepTest);
 router.get('/tests', loadViewer, getExamPrepTests);

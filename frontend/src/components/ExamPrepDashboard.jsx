@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Bookmark, CheckCircle2, ClipboardList, ListChecks, MessageSquare, Target, Trophy, XCircle } from 'lucide-react';
-import { sendChatMessage, fetchExamDashboard, fetchExamPrepSubjects, fetchExamPrepTests, deleteExamPrepTest } from '../utils/api';
+import { Bookmark, CheckCircle2, ClipboardList, Coins, ListChecks, MessageSquare, Target, Trophy, XCircle } from 'lucide-react';
+import { sendChatMessage, fetchCoinLeaderboard, fetchExamDashboard, fetchExamPrepSubjects, fetchExamPrepTests, deleteExamPrepTest } from '../utils/api';
 import { useAdminPasswordConfirmation } from './admin/AdminPasswordConfirmation';
 import DashboardHeader from './DashboardHeader';
 import {
@@ -21,6 +21,9 @@ import ResourceLibrary from './examprep/ResourceLibrary';
 import { summarizeExamSubjects } from '../utils/helpers';
 import { isPerformanceQuestion, prepCoachingContext } from '../utils/prepPerformance';
 import { questionProgressTotals } from '../utils/dailyActivity';
+import { studyQuestionKey } from '../utils/studyProgress';
+import PrepRewards, { QuestionCoverageRing } from './examprep/PrepRewards';
+import QuestionProgressTable, { questionCoverage } from './examprep/QuestionProgressTable';
 
 const studyTools = [
   { id: 'tasks', label: 'Study to-do list', icon: ClipboardList },
@@ -67,6 +70,29 @@ export default function ExamPrepDashboard({
   const [publishedTests, setPublishedTests] = useState([]);
   const [loadingDb, setLoadingDb] = useState(true);
   const [overview, setOverview] = useState(null);
+  const [rewards, setRewards] = useState(null);
+  const [rewardError, setRewardError] = useState('');
+  const [rewardRefresh, setRewardRefresh] = useState(0);
+  const lastPaperId = examHistory[0]?.id;
+  const lastPracticeId = practiceActivity?.[0]?.id;
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const controller = new AbortController();
+    setRewardError('');
+    fetchCoinLeaderboard(exam.id, controller.signal).then(data => {
+      if (!controller.signal.aborted) setRewards(data);
+    }).catch(error => {
+      if (!controller.signal.aborted) setRewardError(error.message);
+    });
+    return () => controller.abort();
+  }, [currentUser?.id, exam.id, lastPaperId, lastPracticeId, rewardRefresh]);
+
+  useEffect(() => {
+    if (section === 'progress' && new URLSearchParams(librarySearch).get('view') === 'leaderboard') {
+      document.getElementById('coin-leaderboard')?.scrollIntoView({ block: 'start' });
+    }
+  }, [section, librarySearch]);
 
   // Handle test created from modal
   function handleTestGenerated(newTest) {
@@ -114,7 +140,7 @@ export default function ExamPrepDashboard({
   // Left Sidebar: Checkbox selection of subjects (Default: ['all'])
   const [selectedSubjectIds, setSelectedSubjectIds] = useState(['all']);
   const requestedBank = new URLSearchParams(librarySearch).get('questions');
-  const questionMode = ['important', 'pyq'].includes(requestedBank) ? requestedBank : 'mock';
+  const questionMode = ['important', 'pyq', 'saved'].includes(requestedBank) ? requestedBank : 'mock';
   const [pyqYear, setPyqYear] = useState('');
 
   // Modal State: Subject-wise Detailed Analytics Modal
@@ -299,8 +325,11 @@ export default function ExamPrepDashboard({
 
   const subjectBank = dbQuestions.filter(question => isAllSelected || selectedSubjectIds.includes(question.subjectId));
   const pyqYears = [...new Set(dbQuestions.map(question => question.pyqYear).filter(Boolean))].sort((a, b) => b - a);
-  const filteredBank = subjectBank.filter(question => questionMode === 'important'
-    ? question.important : question.pyqYear && (!pyqYear || String(question.pyqYear) === pyqYear));
+  const filteredBank = subjectBank.filter(question => questionMode === 'saved'
+    ? studyProgress.review[studyQuestionKey(question)]?.bookmarked : questionMode === 'important'
+      ? question.important : question.pyqYear && (!pyqYear || String(question.pyqYear) === pyqYear));
+  const coverage = useMemo(() => questionCoverage(dbQuestions, examHistory, practiceActivity || [],
+    studyProgress.topicRuns || [], rewards?.answered || []), [dbQuestions, examHistory, practiceActivity, studyProgress.topicRuns, rewards]);
   const progressTotals = questionProgressTotals(examHistory, practiceActivity || [], studyProgress);
   const progressCards = [
     ['Questions attempted', progressTotals.attempted, ListChecks, 'attempted'],
@@ -317,7 +346,8 @@ export default function ExamPrepDashboard({
         <select aria-label="Question source" value={questionMode} className="prep-bank-select"
           onChange={event => onSectionChange('practice', exam.id, event.target.value === 'mock' ? '' : '?questions=' + event.target.value)}>
           <option value="mock">Mock tests</option>
-          <option value="important">Important questions</option>
+          <option value="saved">My important questions</option>
+          <option value="important">Recommended important questions</option>
           <option value="pyq">PYQs by year</option>
         </select>
       </label>
@@ -351,25 +381,38 @@ export default function ExamPrepDashboard({
     <div className={`prep-dashboard h-dvh overflow-hidden font-sans text-slate-100${section === 'overview' ? ' prep-dashboard-overview' : ''}`}>
       <DashboardHeader examName={exam.name} onHome={onReturnHome} user={currentUser} streak={studyStreak}
         onAccount={onOpenAccount} switchPath="/studio" onSwitch={onReturnToStudio}
-        accountMenu={<ExamPrepNavigation examId={exam.id} section={section} onSectionChange={onSectionChange} mobile />} />
+        accountMenu={<ExamPrepNavigation examId={exam.id} section={section} onSectionChange={onSectionChange} mobile />}>
+        <button type="button" className="prep-coin-button" aria-label={(rewards?.coins ?? 0) + ' coins. Open leaderboard'}
+          onClick={() => {
+            if (section === 'progress') document.getElementById('coin-leaderboard')?.scrollIntoView({ block: 'start' });
+            else onSectionChange('progress', exam.id, '?view=leaderboard');
+          }}>
+          <Coins size={16} aria-hidden="true" />{rewards?.coins?.toLocaleString() ?? '—'}
+        </button>
+      </DashboardHeader>
       <ExamPrepNavigation examId={exam.id} section={section} onSectionChange={onSectionChange} />
 
       <main key={section} id={'examprep-' + section} className="prep-main min-w-0 min-h-0 overflow-y-auto">
         <div className="prep-shell">
-          {section === 'overview' && (
+          {section === 'overview' && (<div className="space-y-3">
             <StudyOverview exam={exam} content={overview} questions={dbQuestions} bankStatus={questionBankStatus}
               analysis={prepPerformance} attempts={examHistory} activity={practiceActivity}
               progress={studyProgress} review={studyData.review} now={studyData.now} streak={studyStreak} onNavigate={onSectionChange}
               onOpenRevision={() => { setActiveTool('revision'); onSectionChange('tools'); }}
               onResumeExam={onResumeExam} onStartPractice={onStartPractice} onOpenLatestResult={onOpenLatestResult} />
-          )}
+            {questionBankStatus === 'ready' &&
+              <QuestionCoverageRing covered={coverage.covered} total={dbQuestions.length} accuracy={progressTotals.accuracy} />}
+          </div>)}
 
           {section === 'practice' && (
             <div className="space-y-4">
               <header className="prep-page-title flex flex-wrap items-end justify-between gap-3">
                 <div><h2>Practice</h2><p>Browse important questions and PYQs, or take a timed mock for {exam.name}.</p></div>
                 <div className="flex flex-wrap gap-2">
-                  {onOpenLatestResult && <button type="button" className="prep-secondary" onClick={onOpenLatestResult}>Latest result</button>}
+                  <button type="button" className="prep-secondary"
+                    onClick={() => onSectionChange('practice', exam.id, questionMode === 'saved' ? '' : '?questions=saved')}>
+                    <Bookmark size={16} aria-hidden="true" /> {questionMode === 'saved' ? 'Back to mock tests' : 'Important questions'}
+                  </button>
                   {onReviewMistakes && <button type="button" className="prep-secondary" onClick={onReviewMistakes}>Review mistakes</button>}
                 </div>
               </header>
@@ -409,10 +452,15 @@ export default function ExamPrepDashboard({
                 ))}
               </dl>
               {progressTotals.unscored > 0 && <p className="text-xs">{progressTotals.unscored.toLocaleString()} older attempts have no saved scores. Correct, wrong, and accuracy use scored answers.</p>}
+              {questionBankStatus === 'ready' && <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
+                <QuestionCoverageRing covered={coverage.covered} total={dbQuestions.length} accuracy={progressTotals.accuracy} />
+                <QuestionProgressTable rows={coverage.rows} />
+              </div>}
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="prep-secondary" onClick={() => setShowSubjectAnalytics(true)}>Subject analytics</button>
                 {examHistory[0] && <button type="button" className="prep-secondary" onClick={() => onReviewAttempt(examHistory[0])}>View last attempted paper</button>}
               </div>
+              <PrepRewards data={rewards} error={rewardError} onRefresh={() => setRewardRefresh(value => value + 1)} />
               <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)]">
                 <div className="prep-surface">
                   <StudyToolsSidebar activeTool="subject-progress" questions={dbQuestions} studyData={studyData}

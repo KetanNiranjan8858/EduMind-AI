@@ -152,6 +152,17 @@ CREATE TABLE IF NOT EXISTS exam_prep_topics (
   PRIMARY KEY (exam_id, subject_id, topic_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS exam_question_progress (
+  user_id VARCHAR(64) NOT NULL,
+  exam_id VARCHAR(50) NOT NULL,
+  question_id VARCHAR(64) NOT NULL,
+  correct BOOLEAN NOT NULL,
+  coins INT UNSIGNED NOT NULL,
+  rewarded_on DATE NOT NULL,
+  answered_at DATETIME(3) NOT NULL,
+  PRIMARY KEY (user_id, exam_id, question_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS practice_activity (
   user_id VARCHAR(64) NOT NULL,
   id VARCHAR(64) NOT NULL,

@@ -1,5 +1,6 @@
 import db from '../config/db.js';
-import { supportedExam } from '../utils/examCatalog.js';
+import { dashboardAvailable, supportedExam } from '../utils/examCatalog.js';
+import { recordQuestionProgress, validProgressAnswer } from '../utils/questionProgress.js';
 
 export function isBankQuestionId(id) {
   return typeof id === 'string' && id.length > 0 && id.length <= 64;
@@ -23,7 +24,7 @@ export async function listPracticeActivity(req, res, next) {
 }
 
 export async function savePracticeActivity(req, res, next) {
-  const { id, attempted, correct = null, examId = null, completedAt = Date.now(), questionIds = null } = req.body || {};
+  const { id, attempted, correct = null, examId = null, completedAt = Date.now(), questionIds = null, answers } = req.body || {};
   const now = Date.now();
   if (typeof id !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(id)
     || !Number.isInteger(attempted) || attempted < 1 || attempted > 1000
@@ -34,20 +35,38 @@ export async function savePracticeActivity(req, res, next) {
     return res.status(400).json({ success: false, message: 'Invalid practice activity.' });
   }
 
+  const answerEntries = answers && typeof answers === 'object' && !Array.isArray(answers) ? Object.entries(answers) : [];
+  const bankIds = new Set(questionIds || []);
+  if (answers !== undefined && (!examId || !answerEntries.length || answerEntries.length !== bankIds.size ||
+    answerEntries.some(([id, answer]) => !bankIds.has(id) || !validProgressAnswer(answer)))) {
+    return res.status(400).json({ message: 'Invalid practice answers.' });
+  }
+  if (answers !== undefined && !dashboardAvailable(req, res, examId)) return;
+
+  let status = 201;
   try {
     await db.query('INSERT INTO practice_activity (user_id, id, attempted, correct, exam_id, completed_at, question_ids_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [req.user.id, id, attempted, correct, examId, new Date(completedAt), questionIds?.length ? JSON.stringify([...new Set(questionIds)]) : null]);
-    return res.status(201).json({ success: true });
   } catch (err) {
     if (err.code !== 'ER_DUP_ENTRY') return next(err);
+    status = 200;
     try {
       if (correct !== null || examId !== null || questionIds?.length) {
         await db.query('UPDATE practice_activity SET correct = COALESCE(correct, ?), exam_id = COALESCE(exam_id, ?), question_ids_json = COALESCE(question_ids_json, ?) WHERE user_id = ? AND id = ? AND attempted = ?',
           [correct, examId, questionIds?.length ? JSON.stringify([...new Set(questionIds)]) : null, req.user.id, id, attempted]);
       }
-      return res.json({ success: true });
     } catch (updateError) {
-      next(updateError);
+      return next(updateError);
     }
   }
+  try {
+    if (req.user.role === 'student' && answerEntries.length) {
+      const saved = status === 200 ? (await getPracticeActivity(req.user.id)).find(run => run.id === id) : null;
+      if (!saved || (saved.examId === examId && saved.attempted === attempted &&
+        saved.questionIds?.length === bankIds.size && saved.questionIds.every(questionId => bankIds.has(questionId)))) {
+        await recordQuestionProgress(req.user.id, examId, new Map(answerEntries), new Date(saved?.completedAt ?? completedAt));
+      }
+    }
+    return res.status(status).json({ success: true });
+  } catch (error) { next(error); }
 }

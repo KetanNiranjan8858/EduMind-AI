@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Sparkles,
   X,
@@ -11,7 +11,7 @@ import {
   Loader2,
   BookOpen
 } from 'lucide-react';
-import { generateExamPrepTest } from '../../utils/api';
+import { fetchGenerationReadiness, generateExamPrepTest } from '../../utils/api';
 import { attemptedBankIds } from '../../utils/dailyActivity';
 
 export default function GenerateExamModal({
@@ -28,6 +28,8 @@ export default function GenerateExamModal({
 }) {
   // Form State
   const [difficulty, setDifficulty] = useState('Mixed');
+  const [selectionMode, setSelectionMode] = useState('normal');
+  const [readiness, setReadiness] = useState(null);
   const [topic, setTopic] = useState('');
   const [questionCount, setQuestionCount] = useState(10);
   const [syllabusScope, setSyllabusScope] = useState(isAllSelected ? 'all' : 'selected'); // 'all' | 'selected'
@@ -35,6 +37,15 @@ export default function GenerateExamModal({
   const [error, setError] = useState(null);
   const [repeatReview, setRepeatReview] = useState(null);
   const repeatPercent = repeatReview ? Math.round(100 * repeatReview.repeatCount / repeatReview.questionCount) : 0;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const controller = new AbortController();
+    fetchGenerationReadiness(exam.id, controller.signal).then(setReadiness).catch(error => {
+      if (error.name !== 'AbortError') setReadiness({ unavailable: true });
+    });
+    return () => controller.abort();
+  }, [exam.id, isOpen]);
 
   const isSsc = exam.id === 'ssc_chsl';
   const fullSyllabus = exam.custom ? exam.name + ' syllabus' : isSsc ? 'Full SSC CHSL Tier I syllabus' : 'Full GATE CS/IT syllabus';
@@ -73,6 +84,9 @@ export default function GenerateExamModal({
   const availableQuestions = difficulty === 'Mixed'
     ? sourceQuestions
     : sourceQuestions.filter(question => question.difficulty?.toLowerCase() === difficulty.toLowerCase());
+  const analyticsReady = Boolean(readiness?.topics?.some(topic => availableQuestions.some(question =>
+    question.subjectId === topic.subjectId && question.topic?.trim().toLowerCase() === topic.topic?.trim().toLowerCase())));
+  const effectiveSelectionMode = analyticsReady ? selectionMode : 'normal';
 
   // Active Subject Scope Description
   const activeSubjectNames = React.useMemo(() => {
@@ -100,6 +114,7 @@ export default function GenerateExamModal({
         subjectIds: targetSubjectIds,
         topic: selectedTopic || undefined,
         difficulty,
+        selectionMode: effectiveSelectionMode,
         questionCount,
         timeLimitMinutes,
         recentAttemptedIds: attemptedBankIds(recentPracticeRuns),
@@ -226,6 +241,24 @@ export default function GenerateExamModal({
             </div>
           </div>
 
+          <fieldset className="rounded-xl border border-sand-300 px-3 pb-3">
+            <legend className="px-1 text-sm font-semibold">Question selection</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 py-1 text-sm">
+              <label className="inline-flex items-center gap-2">
+                <input type="radio" name="selection-mode" checked={effectiveSelectionMode === 'normal'}
+                  onChange={() => setSelectionMode('normal')} /> Normal
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <input type="radio" name="selection-mode" checked={effectiveSelectionMode === 'analytics'}
+                  onChange={() => setSelectionMode('analytics')} disabled={!analyticsReady} /> Analytics-based
+              </label>
+            </div>
+            <p className="mt-1 text-xs text-slate-300">
+              {analyticsReady ? 'Prioritizes topics where your recent answers need more work.' :
+                readiness?.unavailable ? 'Topic analytics are temporarily unavailable.' : readiness ?
+                  'Answer 15 different questions in a topic in this selection to unlock.' : 'Checking your topic history…'}
+            </p>
+          </fieldset>
           {/* 2. Question Difficulty (Crucial: "ask for question and difficulty") */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">

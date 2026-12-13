@@ -8,7 +8,8 @@ export default function QuestionBankPractice({ questions, kind, year, bankStatus
   const [page, setPage] = useState(1);
   const pageCount = Math.max(1, Math.ceil(questions.length / pageSize));
   const currentPage = Math.min(page, pageCount);
-  const title = kind === 'important' ? 'Important questions' : year ? year + ' PYQs' : 'Previous-year questions';
+  const title = kind === 'saved' ? 'My important questions' : kind === 'important' ? 'Recommended important questions'
+    : year ? year + ' PYQs' : 'Previous-year questions';
 
   function start(items) {
     onStartPractice(items, title);
@@ -27,7 +28,8 @@ export default function QuestionBankPractice({ questions, kind, year, bankStatus
         </button>}
       </header>
       {!questions.length && <p role="status" className="text-sm">
-        {bankStatus === 'loading' ? 'Loading questions…' : bankStatus === 'unavailable' ? 'The question bank is temporarily unavailable.' : 'No questions match these filters.'}
+        {bankStatus === 'loading' ? 'Loading questions…' : bankStatus === 'unavailable' ? 'The question bank is temporarily unavailable.'
+          : kind === 'saved' ? 'Use Mark as important on a question during a practice session or mock to save it here.' : 'No questions match these filters.'}
       </p>}
       <ul className="grid gap-2 sm:grid-cols-2">
         {questions.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(question => (

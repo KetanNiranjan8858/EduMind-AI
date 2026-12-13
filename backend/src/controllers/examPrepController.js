@@ -9,6 +9,33 @@ import { questionIdentifiers, subjectCodes } from '../utils/questionIdentifiers.
 import { hasResponse } from '../utils/examScoring.js';
 import { getPracticeActivity, isBankQuestionId } from './practiceActivityController.js';
 import { isExamPrep } from './historyController.js';
+import { adaptiveMinimum, adaptiveOrder, getAdaptiveTopics, getCoinLeaderboard } from '../utils/questionProgress.js';
+
+export async function getGenerationReadiness(req, res, next) {
+  const { examId = 'gate_cs' } = req.query;
+  if (!supportedExam(examId) || !dashboardAvailable(req, res, examId)) {
+    if (res.headersSent) return;
+    return res.status(400).json({ message: 'Choose a valid exam.' });
+  }
+  try {
+    const bank = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
+    const topics = await getAdaptiveTopics(req.user.id, examId, bank);
+    return res.json({ topics, minimum: adaptiveMinimum });
+  } catch (error) { next(error); }
+}
+
+export async function listCoinLeaderboard(req, res, next) {
+  const { examId = 'gate_cs' } = req.query;
+  if (!supportedExam(examId)) return res.status(400).json({ message: 'Choose a valid exam.' });
+  try {
+    const [rewards, progress] = await Promise.all([
+      getCoinLeaderboard(req.user.id),
+      db.query('SELECT * FROM exam_question_progress WHERE user_id = ? AND exam_id = ?', [req.user.id, examId])
+    ]);
+    return res.json({ ...rewards, answered: progress.map(row => ({ id: row.question_id, correct: Boolean(Number(row.correct)) })) });
+  }
+  catch (error) { next(error); }
+}
 
 function shuffle(questions) {
   for (let index = questions.length - 1; index > 0; index--) {
@@ -189,7 +216,8 @@ export async function generateExamPrepTest(req, res) {
       publish = false,
       weeklyQuestionIds,
       recentAttemptedIds = [],
-      repeatMode
+      repeatMode,
+      selectionMode = 'normal'
     } = req.body;
     if (!supportedExam(examId) || !Array.isArray(subjectIds)) {
       return res.status(400).json({ success: false, message: 'Choose a valid exam and subject list.' });
@@ -201,6 +229,9 @@ export async function generateExamPrepTest(req, res) {
     const level = ['Easy', 'Medium', 'Hard', 'Mixed'].find(name => name.toLowerCase() === String(difficulty).toLowerCase());
     if (!level) return res.status(400).json({ success: false, message: 'Choose Easy, Medium, Hard, or Mixed.' });
     const weekly = weeklyQuestionIds !== undefined;
+    if (!['normal', 'analytics'].includes(selectionMode) || (selectionMode === 'analytics' && (weekly || publish === true))) {
+      return res.status(400).json({ message: 'Choose a valid mock generation mode.' });
+    }
     if ((publish === true || weekly) && req.user.role !== 'admin') {
       return res.status(403).json({ success: false, message: 'Administrator access is required to publish a mock test.' });
     }
@@ -251,6 +282,15 @@ export async function generateExamPrepTest(req, res) {
         return res.status(404).json({ success: false, message: 'No ' + level + ' questions match this selection. Choose Mixed or another level.' });
       }
       const count = Math.min(Math.max(1, Math.trunc(Number(questionCount)) || 10), candidates.length);
+      let adaptiveTopics = [];
+      if (selectionMode === 'analytics') {
+        adaptiveTopics = await getAdaptiveTopics(ownerId, examId, pool);
+        const ready = candidates.some(question => adaptiveTopics.some(topic =>
+          question.subject_id === topic.subjectId && question.topic?.trim().toLowerCase() === topic.topic?.trim().toLowerCase()));
+        if (!ready) {
+          return res.status(400).json({ message: 'Attempt at least 15 different questions in a topic in this selection to unlock analytics mode.' });
+        }
+      }
       shuffle(candidates);
       if (!ownerId) {
         selected = candidates.slice(0, count);
@@ -266,7 +306,9 @@ export async function generateExamPrepTest(req, res) {
         const size = repeatMode === 'limited' ? recommendedCount : count;
         const repeatCount = Math.max(0, size - fresh.length);
         repeatSummary = { newCount: size - repeatCount, repeatCount };
-        selected = shuffle([...fresh.slice(0, size), ...repeats.slice(0, repeatCount)]);
+        const orderedFresh = adaptiveTopics.length ? adaptiveOrder(fresh, adaptiveTopics) : fresh;
+        const orderedRepeats = adaptiveTopics.length ? adaptiveOrder(repeats, adaptiveTopics) : repeats;
+        selected = shuffle([...orderedFresh.slice(0, size), ...orderedRepeats.slice(0, repeatCount)]);
       }
     }
 
@@ -288,6 +330,7 @@ export async function generateExamPrepTest(req, res) {
     const questionsFormatted = selected.map((q, idx) => ({
       id: idx + 1,
       dbQuestionId: q.id,
+      examId,
       subjectId: q.subject_id,
       subjectName: q.subject_name,
       ...questionIdentifiers(q, codes),
@@ -332,6 +375,7 @@ export async function generateExamPrepTest(req, res) {
       isPrivate: Boolean(ownerId),
       weeklyChallenge,
       repeatSummary,
+      selectionMode,
       subject: isAll ? (customExam(examId)?.name || (examId === 'ssc_chsl' ? 'SSC CHSL Tier I' : 'GATE CS/IT Full Syllabus')) : subjectNames.join(', '),
       quizTitle: title.slice(0, 255),
       difficulty: weekly ? 'Mixed' : level,

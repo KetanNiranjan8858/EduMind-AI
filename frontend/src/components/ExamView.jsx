@@ -16,6 +16,7 @@ import {
   Award
 } from 'lucide-react';
 import { getQuestionRules, hasResponse, formatTime, cleanQuestionStatement } from '../utils/helpers';
+import { studyQuestionKey } from '../utils/studyProgress';
 
 export default function ExamView(props) {
   const { quiz, onExit } = props;
@@ -42,7 +43,7 @@ export default function ExamView(props) {
   return <TimedExam {...props} />;
 }
 
-function TimedExam({ quiz, onSubmitExam, onExit, accountKey }) {
+function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggleBookmark }) {
   const questions = quiz.questions;
   const totalQuestions = questions.length;
 
@@ -280,6 +281,10 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey }) {
               </p>
               <QuestionImage url={activeQuestion.imageUrl} />
               <QuestionAnswerInput question={activeQuestion} value={userAnswers[activeQuestionId]} onChange={handleSelectOption} disabled={remaining === 0} />
+              {onToggleBookmark && <label className="flex w-fit items-center gap-2 text-sm font-semibold text-teal-800">
+                <input type="checkbox" checked={Boolean(bookmarked?.[studyQuestionKey(activeQuestion)]?.bookmarked)}
+                  onChange={() => onToggleBookmark(activeQuestion)} /> Mark as important
+              </label>}
               {isExamPrepTrack(quiz.track) && <ReportQuestionButton key={activeQuestionId} question={activeQuestion} />}
             </div>
           </div>

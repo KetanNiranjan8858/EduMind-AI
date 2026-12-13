@@ -58,6 +58,7 @@ const initialExamPrepStore = {
   question_reports: [],
   candidate_messages: [],
   practice_activity: [],
+  exam_question_progress: [],
   exam_attempts: [],
   chat_messages: []
 };
@@ -1068,6 +1069,42 @@ export async function query(sql, params = []) {
     }
     writeExamPrepStore(store);
     return { affectedRows: 1 };
+  }
+
+  if (lowerSql.startsWith('select * from exam_question_progress where user_id =')) {
+    return readExamPrepStore().exam_question_progress.filter(row => row.user_id === params[0] && row.exam_id === params[1]);
+  }
+
+  if (lowerSql.startsWith('select user_id, sum(coins) as coins from exam_question_progress')) {
+    const totals = new Map();
+    for (const row of readExamPrepStore().exam_question_progress) {
+      totals.set(row.user_id, (totals.get(row.user_id) || 0) + row.coins);
+    }
+    return [...totals].map(([user_id, coins]) => ({ user_id, coins }));
+  }
+
+  if (lowerSql.startsWith('insert into exam_question_progress')) {
+    const store = readExamPrepStore();
+    const index = new Map(store.exam_question_progress.map(row =>
+      [JSON.stringify([row.user_id, row.exam_id, row.question_id]), row]));
+    for (const [user_id, exam_id, question_id, correct, coins, answeredAt, rewarded_on] of params[0]) {
+      const answered_at = answeredAt.toISOString();
+      const key = JSON.stringify([user_id, exam_id, question_id]);
+      const existing = index.get(key);
+      if (!existing) {
+        const row = { user_id, exam_id, question_id, correct, coins, answered_at, rewarded_on };
+        store.exam_question_progress.push(row);
+        index.set(key, row);
+      } else {
+        if (rewarded_on > existing.rewarded_on) {
+          existing.coins += coins;
+          existing.rewarded_on = rewarded_on;
+        }
+        if (answered_at > existing.answered_at) Object.assign(existing, { correct, answered_at });
+      }
+    }
+    writeExamPrepStore(store);
+    return { affectedRows: params[0].length };
   }
 
   if (lowerSql.startsWith('select * from practice_activity where user_id =')) {

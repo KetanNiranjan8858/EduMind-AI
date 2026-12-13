@@ -7,6 +7,18 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import { hashPassword } from '../src/utils/security.js';
+import { adaptiveOrder } from '../src/utils/questionProgress.js';
+
+test('adaptive mock ordering gives a weaker topic a larger share', () => {
+  const bank = ['Strong', 'Weak'].flatMap(topic => Array.from({ length: 12 }, () => ({ subject_id: 'os', topic })));
+  const topics = [
+    { subjectId: 'os', topic: 'Strong', attempted: 15, correct: 15 },
+    { subjectId: 'os', topic: 'Weak', attempted: 15, correct: 3 }
+  ];
+  const mock = adaptiveOrder(bank, topics).slice(0, 10);
+  assert.ok(mock.filter(question => question.topic === 'Weak').length >= 7);
+  assert.ok(mock.some(question => question.topic === 'Strong'));
+});
 
 test('sessions isolate data and enforce administrator access', async (t) => {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'edumind-access-'));
@@ -252,6 +264,48 @@ test('sessions isolate data and enforce administrator access', async (t) => {
     await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { mobileNumber: '+91 98765 43210' } });
     assert.equal((await studentsFor(exam.id)).students[0].mobileNumber, '+919876543210');
     await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { targetExam: changes.targetExam } });
+
+    const mockOptions = { examId: exam.id, questionCount: 1, selectionMode: 'analytics' };
+    await post('/api/examprep/generate', mockOptions, bob.cookie, 400);
+    const moreQuestions = Array.from({ length: 14 }, (_, index) => ({
+      ...question, questionText: 'Election question ' + index, difficulty: 'Hard'
+    }));
+    await request('/api/admin/questions/bulk', { method: 'POST', cookie: adminCookie, headers: adminHeaders,
+      json: { examId: exam.id, questions: moreQuestions }, status: 201 });
+    const { questions } = await (await request('/api/examprep/questions?examId=' + exam.id)).json();
+    const ids = questions.filter(item => item.difficulty === 'Hard').map(item => item.id);
+    assert.equal(ids.length, 14);
+    const practice = (id, questionIds) => ({
+      id, examId: exam.id, attempted: questionIds.length, correct: 0, questionIds,
+      answers: Object.fromEntries(questionIds.map(questionId => [questionId, 'B']))
+    });
+    await post('/api/examprep/practice-activity', practice('rewards-fixture', ids), bob.cookie, 201);
+    await post('/api/examprep/generate', mockOptions, bob.cookie, 400);
+    await post('/api/examprep/practice-activity', practice('rewards-retry', [ids[0]]), bob.cookie, 201);
+    await post('/api/examprep/generate', mockOptions, bob.cookie, 400);
+    await post('/api/history', { quiz, userAnswers: { 1: 'A' } }, bob.cookie, 201);
+    const readiness = await (await request('/api/examprep/generation-readiness?examId=' + exam.id, { cookie: bob.cookie })).json();
+    assert.deepEqual(readiness.topics.map(({ attempted, correct }) => [attempted, correct]), [[15, 1]]);
+    const adaptive = await (await post('/api/examprep/generate', { ...mockOptions, repeatMode: 'full' }, bob.cookie)).json();
+    assert.equal(adaptive.quiz.selectionMode, 'analytics');
+    const leaderboardPath = '/api/examprep/leaderboard?examId=' + exam.id;
+    await request(leaderboardPath, { status: 401 });
+    const rewards = await (await request(leaderboardPath, { cookie: bob.cookie })).json();
+    assert.equal(rewards.coins, 29);
+    assert.equal(rewards.milestone, 10_000);
+    assert.equal(rewards.answered.length, 15);
+    const leaderboard = await (await request(leaderboardPath, { cookie: alice.cookie })).json();
+    assert.deepEqual(leaderboard.answered, []);
+    assert.equal(leaderboard.entries[0].coins, 29);
+    assert.match(leaderboard.entries[0].name, /^Student [A-F0-9]{7}$/);
+    const yesterday = { ...practice('earlier-coin-attempt', [ids[0]]), completedAt: Date.now() - 86_400_000 };
+    await post('/api/examprep/practice-activity', yesterday, alice.cookie, 201);
+    await post('/api/examprep/practice-activity', { ...yesterday, completedAt: Date.now() }, alice.cookie);
+    const afterRetry = await (await request(leaderboardPath, { cookie: alice.cookie })).json();
+    assert.equal(afterRetry.coins, 2);
+    await post('/api/examprep/practice-activity', practice('new-day-coin-attempt', [ids[0]]), alice.cookie, 201);
+    const nextDay = await (await request(leaderboardPath, { cookie: alice.cookie })).json();
+    assert.equal(nextDay.coins, 4);
   });
 
   const workspaceRes = await post('/api/workspaces', { name: 'Alice workspace', userId: bob.id }, alice.cookie, 201);

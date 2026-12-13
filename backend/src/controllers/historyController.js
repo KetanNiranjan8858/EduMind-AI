@@ -1,4 +1,5 @@
 import { supportedExam } from '../utils/examCatalog.js';
+import { recordQuestionProgress, validProgressAnswer } from '../utils/questionProgress.js';
 import { createHash } from 'node:crypto';
 import { gradeAttempt } from '../utils/examScoring.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -77,6 +78,7 @@ export async function saveExamAttempt(req, res) {
     const examPrep = isExamPrep({ category, workspaceId, quiz, title: quiz.quizTitle });
     const effectiveCategory = examPrep ? 'examprep' : 'studio';
     const effectiveWorkspaceId = examPrep ? 'ws_gate_prep' : workspaceId;
+    let verifiedExamId;
 
     if (!await canAccessWorkspace(effectiveWorkspaceId, userId, { examPrep })) return resourceNotFound(res);
 
@@ -87,7 +89,8 @@ export async function saveExamAttempt(req, res) {
         if (payload?.ownerId && payload.ownerId !== userId) return resourceNotFound(res);
         const questions = Array.isArray(payload) ? payload : payload?.questions;
         if (Array.isArray(questions)) {
-          quiz = { ...quiz, quizTitle: test.title, difficulty: test.difficulty, questions, weeklyChallenge: payload.weeklyChallenge };
+          verifiedExamId = test.exam_id || 'gate_cs';
+          quiz = { ...quiz, track: verifiedExamId, quizTitle: test.title, difficulty: test.difficulty, questions, weeklyChallenge: payload.weeklyChallenge };
         }
       }
     }
@@ -101,6 +104,8 @@ export async function saveExamAttempt(req, res) {
     const { totalQuestions, attemptedCount, correctCount, incorrectCount, accuracyPercentage, overallPercentage } =
       gradeAttempt(quiz.questions, userAnswers, questionTimes);
 
+    let answersForProgress = userAnswers;
+    let answeredAt = new Date();
     try {
       await db.query(
         `INSERT INTO exam_attempts (
@@ -135,6 +140,24 @@ export async function saveExamAttempt(req, res) {
       );
     } catch (error) {
       if (!sessionId || error.code !== 'ER_DUP_ENTRY') throw error;
+      const [previous] = await db.query('SELECT * FROM exam_attempts WHERE id = ?', [id]);
+      if (previous?.user_id === userId && previous.quiz_id === quiz.id) {
+        const stored = previous.user_answers_json;
+        answersForProgress = typeof stored === 'string' ? JSON.parse(stored) : stored;
+        answeredAt = new Date(previous.submitted_at);
+      } else {
+        verifiedExamId = undefined;
+      }
+    }
+
+    if (verifiedExamId && req.user.role === 'student') {
+      const progressAnswers = new Map();
+      quiz.questions.forEach((question, index) => {
+        const questionId = question.dbQuestionId ?? question.id;
+        const answer = answersForProgress?.[question.id ?? index + 1];
+        if (typeof questionId === 'string' && validProgressAnswer(answer)) progressAnswers.set(questionId, answer);
+      });
+      await recordQuestionProgress(userId, verifiedExamId, progressAnswers, answeredAt);
     }
 
     return res.status(201).json({

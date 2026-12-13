@@ -447,8 +447,14 @@ export const updateOwnStudentProfile = values => examPrepRequest('/auth/profile'
   method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values)
 });
 export const fetchPracticeActivity = () => examPrepRequest('/examprep/practice-activity', { cache: 'no-store' });
-export const savePracticeActivity = ({ id, attempted, correct, examId, completedAt, questionIds }) => examPrepRequest('/examprep/practice-activity', {
-  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, attempted, correct, examId, completedAt, questionIds })
+export const fetchGenerationReadiness = (examId, signal) => examPrepRequest(
+  '/examprep/generation-readiness?examId=' + encodeURIComponent(examId), { cache: 'no-store', signal }
+);
+export const fetchCoinLeaderboard = (examId, signal) => examPrepRequest(
+  '/examprep/leaderboard?examId=' + encodeURIComponent(examId), { cache: 'no-store', signal }
+);
+export const savePracticeActivity = ({ id, attempted, correct, examId, completedAt, questionIds, answers }) => examPrepRequest('/examprep/practice-activity', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, attempted, correct, examId, completedAt, questionIds, answers })
 });
 
 export async function authSession() {

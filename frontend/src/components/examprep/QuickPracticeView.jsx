@@ -1,7 +1,7 @@
 import { examPrepPath } from '../../data/examTracks';
 import React, { useEffect, useState } from 'react';
 import { calculateScore, cleanQuestionStatement, hasResponse } from '../../utils/helpers';
-import { Bookmark, Star } from 'lucide-react';
+import { Star } from 'lucide-react';
 import { studyQuestionKey } from '../../utils/studyProgress';
 import FormattedChatMessage from '../FormattedChatMessage';
 import QuestionAnswerInput from '../QuestionAnswerInput';
@@ -60,16 +60,13 @@ export default function QuickPracticeView({ quiz, initialDraft, onSaveDraft, onE
         <section className="space-y-5 rounded-2xl border border-sand-300 bg-white p-4 shadow-sm sm:p-6">
           {question.important && <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800"><Star size={15} aria-hidden="true" /> Important question</p>}
           {question.questionCode && <p className="break-all font-mono text-xs text-slate-300">Question ID {question.questionCode}</p>}
-          <div className="flex items-start justify-between gap-3">
-            <p className="min-w-0 whitespace-pre-wrap break-words text-lg font-semibold leading-relaxed sm:text-xl">{cleanQuestionStatement(question.question)}</p>
-            <button aria-label="Bookmark question" aria-pressed={saved} onClick={() => onToggleBookmark(question)}
-              type="button" className="shrink-0 rounded-lg border border-sand-300 p-2.5 text-teal-800 hover:bg-cream-50">
-              <Bookmark className={'h-4 w-4 ' + (saved ? 'fill-current' : '')} />
-            </button>
-          </div>
+          <p className="min-w-0 whitespace-pre-wrap break-words text-lg font-semibold leading-relaxed sm:text-xl">{cleanQuestionStatement(question.question)}</p>
           <QuestionImage url={question.imageUrl} />
           <QuestionAnswerInput question={question} value={answer} disabled={checked}
             onChange={value => setAnswers(previous => ({ ...previous, [id]: value }))} />
+          <label className="flex w-fit items-center gap-2 text-sm font-semibold text-teal-800">
+            <input type="checkbox" checked={saved} onChange={() => onToggleBookmark(question)} /> Mark as important
+          </label>
           {feedback && (
             <div aria-live="polite" className="space-y-2 rounded-xl border border-sand-300 bg-cream-50 p-4 text-sm">
               <p className="font-bold text-teal-800">{feedback.isCorrect ? 'Correct' : feedback.isAttempted ? 'Incorrect' : 'Skipped'}</p>

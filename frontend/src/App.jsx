@@ -414,7 +414,7 @@ export default function App() {
       ...progress,
       papers: paper ? [paper, ...papers.filter(item => getExamTrack(item.examId).id === examId && item.id !== paper.id).slice(0, 1),
         ...papers.filter(item => getExamTrack(item.examId).id !== examId)] : papers,
-      dailyRuns: recordDailyActivity(previous, result.quiz, runId, attemptedCount, correctCount, completedAt)
+      dailyRuns: recordDailyActivity(previous, result.quiz, runId, attemptedCount, correctCount, completedAt, result.userAnswers)
     });
     return { ...result, studyFeedback: { recovered, previousBest: best >= 0 ? best : null } };
   }
@@ -1150,6 +1150,9 @@ export default function App() {
         key={activeQuiz?.sessionId || activeQuiz?.generatedAt || 'empty'}
         quiz={activeQuiz}
         accountKey={accountKey}
+        bookmarked={studyProgress.review}
+        onToggleBookmark={getExamOrigin(activeQuiz) === 'examprep' ? question =>
+          toggleStudyBookmark({ ...question, examId: getExamTrack(activeQuiz?.track).id }) : undefined}
         onSubmitExam={handleExamSubmit}
         onExit={() => handleReturnToStudio(getExamOrigin(activeQuiz), getExamTrack(activeQuiz?.track).id)}
       />
@@ -1161,7 +1164,8 @@ export default function App() {
       initialDraft={routeSnapshot.draft} onSaveDraft={draft => {
         saveRouteSnapshot(accountKey, routeLocation.entry.snapshotId, { ...routeSnapshot, draft });
       }} onExit={() => handleReturnToStudio('examprep')}
-      bookmarked={studyProgress.review} onToggleBookmark={toggleStudyBookmark}
+      bookmarked={studyProgress.review} onToggleBookmark={question =>
+        toggleStudyBookmark({ ...question, examId: getExamTrack(practiceQuiz.track).id })}
       onFinish={data => showPrepResult(recordPrepResult(data, true), true)} />);
   }
 
