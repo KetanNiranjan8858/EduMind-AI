@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { normalizeAccountEmail } from '../../../backend/src/utils/accountEmail.js';
-import { examTracks } from '../data/examTracks';
+import { candidateExamTracks, examDashboardStatus } from '../data/examTracks';
 import {
   X,
   User,
   Mail,
   Hash,
+  Phone,
   Award,
   CheckCircle2,
   LogOut,
@@ -71,8 +72,12 @@ export default function LoginModal({
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [candidateId, setCandidateId] = useState('');
+  const [mobileNumber, setMobileNumber] = useState('');
   const [targetExam, setTargetExam] = useState('GATE CS / IT');
+  const signupExams = candidateExamTracks();
+  const legacyExams = ['TCS NQT Prep', 'University Semester'].filter(name => !signupExams.some(exam => exam.name === name));
+  const selectedSignupExam = signupExams.some(exam => exam.name === targetExam) || legacyExams.includes(targetExam)
+    ? targetExam : signupExams[0]?.name || legacyExams[0];
 
   // Password visibility
   const [showPassword, setShowPassword] = useState(false);
@@ -213,8 +218,8 @@ export default function LoginModal({
         name: name.trim(),
         email: email.trim(),
         password,
-        candidateId: candidateId.trim(),
-        targetExam
+        mobileNumber: mobileNumber.trim(),
+        targetExam: selectedSignupExam
       });
       if (res.user) {
         onLogin(res.user);
@@ -231,7 +236,7 @@ export default function LoginModal({
     setErrorMessage('');
     setLoading(true);
     try {
-      const res = await authGoogleLogin({ credential, candidateId: candidateId.trim(), targetExam });
+      const res = await authGoogleLogin({ credential, targetExam: selectedSignupExam });
       onLogin(res.user);
       onClose();
     } catch (err) {
@@ -875,19 +880,22 @@ export default function LoginModal({
                     </div>
                   </div>
 
-                  {/* Optional Roll ID & Target Exam */}
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
                       <label className="block text-xs font-medium text-slate-300 mb-1">
-                        Candidate Roll ID
+                        Mobile number
                       </label>
                       <div className="relative">
-                        <Hash className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" />
+                        <Phone className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" aria-hidden="true" />
                         <input
-                          type="text"
-                          value={candidateId}
-                          onChange={(e) => setCandidateId(e.target.value)}
-                          placeholder="Auto-assigned"
+                          type="tel"
+                          aria-label="Mobile number"
+                          autoComplete="tel"
+                          maxLength={32}
+                          required
+                          value={mobileNumber}
+                          onChange={(e) => setMobileNumber(e.target.value)}
+                          placeholder="Mobile number"
                           className="w-full pl-8 pr-3 py-2 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs font-mono transition-colors"
                         />
                       </div>
@@ -900,13 +908,12 @@ export default function LoginModal({
                       <div className="relative">
                         <Award className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" />
                         <select
-                          value={targetExam}
+                          value={selectedSignupExam}
                           onChange={(e) => setTargetExam(e.target.value)}
                           className="w-full pl-8 pr-2 py-2 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 focus:outline-none focus:border-brand-500 text-xs transition-colors"
                         >
-                          {examTracks.map(exam => <option key={exam.id} value={exam.name}>{exam.name}</option>)}
-                          {!examTracks.some(exam => exam.name === 'TCS NQT Prep') && <option value="TCS NQT Prep">TCS NQT</option>}
-                          {!examTracks.some(exam => exam.name === 'University Semester') && <option value="University Semester">Semester Finals</option>}
+                          {signupExams.map(exam => <option key={exam.id} value={exam.name}>{exam.name}{examDashboardStatus(exam.id) === 'coming-soon' ? ' (coming soon)' : ''}</option>)}
+                          {legacyExams.map(name => <option key={name} value={name}>{name === 'TCS NQT Prep' ? 'TCS NQT' : 'Semester Finals'}</option>)}
                           <option value="Campus Placement">Placements</option>
                         </select>
                       </div>

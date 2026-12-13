@@ -45,7 +45,7 @@ export default function AdminStudentManager({ exam }) {
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return students.filter(student => !q || [student.name, student.email, student.candidateId]
+    return students.filter(student => !q || [student.name, student.email, student.candidateId, student.mobileNumber]
       .some(value => value?.toLowerCase().includes(q)));
   }, [students, searchQuery]);
 
@@ -121,7 +121,7 @@ export default function AdminStudentManager({ exam }) {
             <input
               type="text"
               aria-label="Search candidates"
-              placeholder="Search by name, email, or candidate ID"
+              placeholder="Search by name, email, ID, or mobile"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-dark-950 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-brand-500"
@@ -161,7 +161,7 @@ export default function AdminStudentManager({ exam }) {
                 <tr>
                   <th className="p-3.5">Student / Candidate</th>
                   <th className="p-3.5">Candidate ID</th>
-                  <th className="p-3.5">Target Exam</th>
+                  <th className="p-3.5">Mobile number</th>
                   <th className="p-3.5">Tests Taken</th>
                   <th className="p-3.5">Accuracy</th>
                   <th className="p-3.5">Overall %</th>
@@ -197,7 +197,7 @@ export default function AdminStudentManager({ exam }) {
                     </td>
 
                     <td className="p-3.5 text-slate-300">
-                      {student.targetExam}
+                      {student.mobileNumber || '—'}
                     </td>
 
                     <td className="p-3.5 font-mono font-bold">

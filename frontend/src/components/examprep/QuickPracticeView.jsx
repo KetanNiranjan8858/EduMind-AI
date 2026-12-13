@@ -1,7 +1,7 @@
 import { examPrepPath } from '../../data/examTracks';
 import React, { useEffect, useState } from 'react';
 import { calculateScore, cleanQuestionStatement, hasResponse } from '../../utils/helpers';
-import { Bookmark } from 'lucide-react';
+import { Bookmark, Star } from 'lucide-react';
 import { studyQuestionKey } from '../../utils/studyProgress';
 import FormattedChatMessage from '../FormattedChatMessage';
 import QuestionAnswerInput from '../QuestionAnswerInput';
@@ -58,6 +58,7 @@ export default function QuickPracticeView({ quiz, initialDraft, onSaveDraft, onE
         </header>
         <progress className="block h-2 w-full accent-teal-800" aria-label="Practice progress" value={index + Number(checked)} max={quiz.questions.length} />
         <section className="space-y-5 rounded-2xl border border-sand-300 bg-white p-4 shadow-sm sm:p-6">
+          {question.important && <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800"><Star size={15} aria-hidden="true" /> Important question</p>}
           {question.questionCode && <p className="break-all font-mono text-xs text-slate-300">Question ID {question.questionCode}</p>}
           <div className="flex items-start justify-between gap-3">
             <p className="min-w-0 whitespace-pre-wrap break-words text-lg font-semibold leading-relaxed sm:text-xl">{cleanQuestionStatement(question.question)}</p>

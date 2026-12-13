@@ -363,10 +363,15 @@ export async function fetchAdminQuestions(params = {}) {
   return await res.json();
 }
 
-export const fetchCandidateMessages = filters => examPrepRequest('/admin/candidate-messages?' + new URLSearchParams(filters));
-export const resolveCandidateMessage = (examId, id, password) => examPrepRequest(
+export const fetchCandidateMessages = filters => examPrepRequest('/admin/candidate-messages?' + new URLSearchParams(filters), { cache: 'no-store' });
+export const resolveCandidateMessage = (examId, id, password, resolved = true) => examPrepRequest(
   '/admin/candidate-messages/' + encodeURIComponent(examId) + '/' + encodeURIComponent(id) + '/resolve',
-  { method: 'PATCH' }, password
+  { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ resolved }) }, password
+);
+
+export const saveQuestionImportance = (examId, id, important, password) => examPrepRequest(
+  '/admin/questions/' + encodeURIComponent(id) + '/importance',
+  { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ examId, important }) }, password
 );
 export function createAdminQuestion(data, password) {
   return examPrepRequest('/admin/questions', {
@@ -487,6 +492,10 @@ function imageForm(file) {
 export const extractAdminQuestion = file => examPrepRequest('/admin/questions/extract', { method: 'POST', body: imageForm(file) });
 export const uploadAdminQuestionImage = (file, password) => examPrepRequest('/admin/question-images', { method: 'POST', body: imageForm(file) }, password);
 export const fetchExamDashboard = examId => examPrepRequest('/examprep/dashboards/' + encodeURIComponent(examId), { cache: 'no-store' });
+export const saveExamDashboardStatus = (examId, status, password) => examPrepRequest(
+  '/admin/dashboards/' + encodeURIComponent(examId) + '/visibility',
+  { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) }, password
+);
 export const createExamDashboard = (data, password) => examPrepRequest('/admin/dashboards', {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
 }, password);

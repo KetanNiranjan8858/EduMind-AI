@@ -14,20 +14,21 @@ import { createQuestionReport } from '../controllers/questionReportController.js
 import { requireUser } from '../utils/session.js';
 
 const router = express.Router();
-router.get('/dashboards', listCustomExamDashboards);
-router.get('/dashboards/:examId', getExamDashboard);
+const loadViewer = (req, res, next) => req.userId ? requireUser(req, res, next) : next();
+router.get('/dashboards', loadViewer, listCustomExamDashboards);
+router.get('/dashboards/:examId', loadViewer, getExamDashboard);
 
 router.get('/images/:file', getQuestionImage);
 router.get('/library', requireUser, getLibraryResources);
 router.get('/library/:id/pages/:page', requireUser, getLibraryPage);
-router.get('/questions', getExamPrepQuestions);
+router.get('/questions', loadViewer, getExamPrepQuestions);
 router.post('/questions/:id/reports', createQuestionReport);
-router.get('/subjects', getExamPrepSubjects);
+router.get('/subjects', loadViewer, getExamPrepSubjects);
 router.get('/practice-activity', requireUser, listPracticeActivity);
 router.post('/practice-activity', requireUser, savePracticeActivity);
 router.post('/generate', requireUser, generateExamPrepTest);
 router.post('/tests/generate', requireUser, generateExamPrepTest);
-router.get('/tests', getExamPrepTests);
+router.get('/tests', loadViewer, getExamPrepTests);
 router.delete('/tests/:id', requireUser, deleteExamPrepTest);
 
 export default router;

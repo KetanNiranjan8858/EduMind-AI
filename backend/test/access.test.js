@@ -201,7 +201,7 @@ test('sessions isolate data and enforce administrator access', async (t) => {
     await performanceFor('gate_cs', 404);
     assert.equal((await (await performanceFor('ssc_chsl')).json()).summary.totalTests, 1);
 
-    const draft = { name: 'Fixture General Studies', summary: 'Fixture exam overview', subjects: ['Civics', 'History'] };
+    const draft = { name: 'Fixture General Studies', summary: 'Fixture exam overview', subjects: ['Civics', 'History'], status: 'coming-soon' };
     await post('/api/admin/dashboards', draft, bob.cookie, 403);
     await post('/api/admin/dashboards', draft, adminCookie, 403);
     const create = () => request('/api/admin/dashboards', {
@@ -210,22 +210,47 @@ test('sessions isolate data and enforce administrator access', async (t) => {
     const { exam } = await (await create()).json();
     const catalog = await (await request('/api/examprep/dashboards')).json();
     assert.deepEqual(catalog.exams, [exam]);
-    const { dashboard } = await (await request('/api/examprep/dashboards/' + exam.id)).json();
+    assert.equal(catalog.visibility[exam.id], 'coming-soon');
+    await request('/api/examprep/dashboards/' + exam.id, { cookie: bob.cookie, status: 404 });
+    await request('/api/examprep/questions?examId=' + exam.id, { cookie: bob.cookie, status: 404 });
+    const { dashboard } = await (await request('/api/examprep/dashboards/' + exam.id, { cookie: adminCookie })).json();
     assert.equal(dashboard.summary, draft.summary);
     const subject = exam.subjects[1];
     const question = {
       examId: exam.id, subjectId: subject.id, topic: 'Elections', difficulty: 'Easy',
-      questionText: 'Which answer is correct?', questionType: 'MCQ',
+      questionText: '(PYQ) Fixture 2024 · Q01\n\nWhich answer is correct?', questionType: 'MCQ',
       optionA: 'First', optionB: 'Second', optionC: 'Third', optionD: 'Fourth', correctAnswer: 'A'
     };
-    await request('/api/admin/questions', { method: 'POST', cookie: adminCookie, headers: adminHeaders, json: question, status: 201 });
+    const { questionId } = await (await request('/api/admin/questions', {
+      method: 'POST', cookie: adminCookie, headers: adminHeaders, json: question, status: 201
+    })).json();
+    const visibility = status => request('/api/admin/dashboards/' + exam.id + '/visibility', {
+      method: 'PATCH', cookie: adminCookie, headers: adminHeaders, json: { status }
+    });
+    await visibility('visible');
+    const flag = (important, cookie, status) => request('/api/admin/questions/' + questionId + '/importance', {
+      method: 'PATCH', cookie, headers: adminHeaders, json: { examId: exam.id, important }, status
+    });
+    await flag(true, bob.cookie, 403);
+    await flag(true, adminCookie, 200);
+    const bank = await (await request('/api/examprep/questions?examId=' + exam.id)).json();
+    assert.equal(bank.questions[0].important, true);
+    assert.equal(bank.questions[0].pyqYear, 2024);
     const { quiz } = await (await post('/api/examprep/generate', { examId: exam.id, questionCount: 1 }, bob.cookie)).json();
     assert.equal(quiz.track, exam.id);
     assert.equal(quiz.questions[0].subjectId, subject.id);
+    await visibility('deleted');
+    const removed = await (await request('/api/examprep/dashboards')).json();
+    assert.equal(removed.exams.some(item => item.id === exam.id), false);
+    await request('/api/examprep/subjects?examId=' + exam.id, { cookie: bob.cookie, status: 404 });
+    await visibility('visible');
     await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { targetExam: exam.name } });
     assert.deepEqual((await studentsFor('ssc_chsl')).students, []);
     assert.deepEqual((await studentsFor(exam.id)).students.map(student => student.id), [bob.id]);
     assert.equal((await (await performanceFor(exam.id)).json()).summary.totalTests, 0);
+    await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { mobileNumber: 'invalid' }, status: 400 });
+    await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { mobileNumber: '+91 98765 43210' } });
+    assert.equal((await studentsFor(exam.id)).students[0].mobileNumber, '+919876543210');
     await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { targetExam: changes.targetExam } });
   });
 
@@ -336,6 +361,16 @@ test('sessions isolate data and enforce administrator access', async (t) => {
   assert.equal(gateInbox.messages.length, 0);
   const sscInbox = await (await request('/api/admin/candidate-messages?examId=ssc_chsl', { cookie: adminCookie })).json();
   assert.equal(sscInbox.messages[0].message, enquiry.message);
+  assert.equal(sscInbox.openCount, 1);
+  await request('/api/admin/candidate-messages/ssc_chsl/' + sscInbox.messages[0].id + '/resolve', {
+    method: 'PATCH', cookie: adminCookie, headers: adminHeaders, json: { resolved: true }
+  });
+  await post('/api/support', { ...enquiry, message: 'This is a new open enquiry.' }, bob.cookie, 201);
+  const orderedMessages = await (await request('/api/admin/candidate-messages?examId=ssc_chsl&status=all', { cookie: adminCookie })).json();
+  assert.equal(orderedMessages.totalCount, 2);
+  assert.equal(orderedMessages.openCount, 1);
+  assert.equal(orderedMessages.messages[0].resolvedAt, null);
+  assert.ok(orderedMessages.messages[1].resolvedAt);
   await post('/api/examprep/questions/ssc-starter-1/reports', { reason: 'unclear_wording', details: 'The instructions need clarification.' }, null, 201);
   const sscReports = await (await request('/api/admin/question-reports?examId=ssc_chsl', { cookie: adminCookie })).json();
   assert.equal(sscReports.reports[0].questionId, 'ssc-starter-1');

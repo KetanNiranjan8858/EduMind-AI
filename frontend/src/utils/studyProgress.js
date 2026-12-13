@@ -84,23 +84,22 @@ export function summarizeTopicMistakes(attempts, localRuns, latestResult, questi
       const subjectId = question?.subjectId || outcome.subjectId;
       const topic = cleanTopic(question?.topic) || cleanTopic(outcome.topic);
       const key = questionTopicKey(subjectId, topic);
-      if (!key) continue;
+      if (!key || /\b(?:19|20)\d{2}\b.*\bPYQ\b/i.test(topic) || reviewedQuestions.has(outcome.key)) continue;
+      reviewedQuestions.add(outcome.key);
       const total = totals.get(key) ?? {
         key, topic, subjectId, subjectName: question?.subjectName || outcome.subjectName,
         wrong: 0, skipped: 0, correct: 0, missedKeys: []
       };
       total[outcome.result]++;
-      if (!reviewedQuestions.has(outcome.key)) {
-        if (outcome.result !== 'correct') total.missedKeys.push(outcome.key);
-        reviewedQuestions.add(outcome.key);
-      }
+      if (outcome.result !== 'correct') total.missedKeys.push(outcome.key);
       totals.set(key, total);
     }
   }
 
+  const priority = ({ wrong, skipped, correct }) => (wrong + skipped * .5) / (wrong + skipped + correct + 2);
   return [...totals.values()]
     .filter(topic => topic.wrong || topic.skipped)
-    .sort((a, b) => b.wrong - a.wrong || b.skipped - a.skipped || a.correct - b.correct || a.topic.localeCompare(b.topic));
+    .sort((a, b) => priority(b) - priority(a) || b.wrong - a.wrong || a.topic.localeCompare(b.topic));
 }
 
 export function recordStudyResult(progress, data, countSubjectPractice, now = Date.now()) {

@@ -5,7 +5,7 @@ import ThemeToggle from './ThemeToggle';
 import './DashboardHeader.css';
 
 export default function DashboardHeader({
-  studio = false, examName, onHome, onSwitch, switchPath, user, streak, onAccount, onSignIn, children
+  studio = false, examName, onHome, onSwitch, switchPath, user, streak, onAccount, onSignIn, children, accountMenu
 }) {
   const SwitchIcon = studio ? Target : Layers3;
   return (
@@ -19,8 +19,8 @@ export default function DashboardHeader({
           <p>{studio ? 'Study workspace' : examName}</p>
         </div>
       </div>
-      <a className="dashboard-switch" href={switchPath} title={studio ? 'Switch to Exam Prep' : 'Switch to AI Studio'} onClick={event => followAppLink(event, onSwitch)}>
-        <SwitchIcon size={15} aria-hidden="true" /> {studio ? 'Exam Prep' : 'AI Studio'}
+      <a className="dashboard-switch" href={switchPath} aria-label={studio ? 'Switch to Exam Prep' : 'Switch to AI Studio'} onClick={event => followAppLink(event, onSwitch)}>
+        <SwitchIcon size={15} aria-hidden="true" /> <span>{studio ? 'Exam Prep' : 'AI Studio'}</span>
       </a>
       <div className="dashboard-header-actions">
         <ThemeToggle />
@@ -37,6 +37,7 @@ export default function DashboardHeader({
           <UserRound size={16} aria-hidden="true" />
           <span className={user ? 'hidden sm:inline' : undefined}>{user ? user.name : 'Sign in'}</span>
         </button>
+        {accountMenu}
       </div>
     </header>
   );

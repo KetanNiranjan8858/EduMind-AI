@@ -87,6 +87,7 @@ export function userProfile(user) {
     name: user.name,
     email: user.email,
     candidateId: user.candidate_id,
+    mobileNumber: user.mobile_number || null,
     targetExam: user.target_exam,
     createdAt: user.created_at,
     authProvider: user.auth_provider?.startsWith('google') ? 'google' : 'local',

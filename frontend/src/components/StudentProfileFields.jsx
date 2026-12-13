@@ -2,7 +2,7 @@ import React from 'react';
 
 export default function StudentProfileFields({ student }) {
   const values = [
-    ['Full name', student.name], ['Sign-in email', student.email], ['Candidate ID', student.candidateId],
+    ['Full name', student.name], ['Sign-in email', student.email], ['Mobile number', student.mobileNumber], ['Candidate ID', student.candidateId],
     ['Target exam', student.targetExam || 'GATE CS / IT'],
     ['Sign-in method', student.authProvider === 'google' ? 'Google' : 'Email and password'],
     ['Member since', student.createdAt ? new Date(student.createdAt).toLocaleDateString() : null]

@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS users (
   email VARCHAR(150) NOT NULL UNIQUE,
   password_hash TEXT,
   candidate_id VARCHAR(50),
+  mobile_number VARCHAR(16) DEFAULT NULL,
   target_exam VARCHAR(100) DEFAULT 'GATE CS / IT',
   auth_provider VARCHAR(50) DEFAULT 'local',
   role VARCHAR(50) DEFAULT 'student',
@@ -120,6 +121,7 @@ CREATE TABLE IF NOT EXISTS exam_prep_questions (
   image_name VARCHAR(50) DEFAULT NULL,
   marks DECIMAL(4, 2) DEFAULT NULL,
   negative_marks DECIMAL(4, 2) DEFAULT NULL,
+  is_important TINYINT(1) NOT NULL DEFAULT 0,
   question_text LONGTEXT NOT NULL,
   option_a TEXT NOT NULL,
   option_b TEXT NOT NULL,
@@ -207,7 +209,13 @@ CREATE TABLE IF NOT EXISTS custom_exam_dashboards (
   exam_id VARCHAR(50) PRIMARY KEY,
   name VARCHAR(50) NOT NULL UNIQUE,
   summary VARCHAR(600) NOT NULL,
+  initial_visibility VARCHAR(16) NOT NULL DEFAULT 'visible',
   subjects_json JSON NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS exam_dashboard_visibility (
+  exam_id VARCHAR(50) PRIMARY KEY,
+  status VARCHAR(16) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS exam_dashboard_content (

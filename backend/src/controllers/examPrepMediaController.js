@@ -1,4 +1,4 @@
-import { supportedExam } from '../utils/examCatalog.js';
+import { dashboardAvailable, supportedExam } from '../utils/examCatalog.js';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs/promises';
@@ -139,6 +139,7 @@ export async function getLibraryResources(req, res, next) {
   try {
     const { examId = 'gate_cs' } = req.query;
     if (!supportedExam(examId)) return invalid(res, 'Choose an exam.');
+    if (!dashboardAvailable(req, res, examId)) return;
     const rows = await db.query('SELECT * FROM exam_prep_library WHERE exam_id = ? ORDER BY created_at DESC', [examId]);
     return res.json({ success: true, resources: rows.map(formatResource) });
   } catch (err) {
@@ -199,6 +200,7 @@ export async function getLibraryPage(req, res, next) {
   try {
     const [resource] = await db.query('SELECT * FROM exam_prep_library WHERE id = ?', [req.params.id]);
     if (!resource?.file_name || !/^[0-9a-f-]{36}\.pdf$/.test(resource.file_name)) return resourceNotFound(res);
+    if (!dashboardAvailable(req, res, resource.exam_id || 'gate_cs')) return;
     const file = await fs.readFile(path.join(mediaRoot(), resource.file_name));
     const result = await renderLibraryPage(file, page, req.user.candidateId || req.user.id);
     if (!result) return res.status(404).json({ success: false, message: 'That page is outside this document.' });

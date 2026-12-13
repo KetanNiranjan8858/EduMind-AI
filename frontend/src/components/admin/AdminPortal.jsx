@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft, BookOpen, ExternalLink, Flag, LayoutDashboard, Library, Mail, Plus, ShieldCheck, Sparkles, Users } from 'lucide-react';
-import { examTracks, getExamTrack, registerExamTrack } from '../../data/examTracks';
+import { examDashboardStatus, examTracks, getExamTrack, registerExamTrack, setExamDashboardStatus } from '../../data/examTracks';
+import { fetchCandidateMessages } from '../../utils/api';
 import AdminExamDashboard from './AdminExamDashboard';
 import AdminQuestionManager from './AdminQuestionManager';
 import AdminQuestionReports from './AdminQuestionReports';
@@ -25,14 +26,33 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
   const exam = getExamTrack(examId);
   const [activeSection, setActiveSection] = useState('questions');
   const [showCreate, setShowCreate] = useState(false);
+  const [, refreshVisibility] = useState(0);
+  const [messageCounts, setMessageCounts] = useState({});
   const navLink = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sand-300 bg-white px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50';
 
-  function openNewDashboard(createdExam) {
+  function openNewDashboard({ exam: createdExam, status }) {
     registerExamTrack(createdExam);
+    setExamDashboardStatus(createdExam.id, status);
     setExamId(createdExam.id);
     setActiveSection('dashboard');
     setShowCreate(false);
   }
+
+  function updateMessageCount(scope, count) {
+    setMessageCounts(previous => ({ ...previous, [scope]: count }));
+  }
+
+  useEffect(() => {
+    let active = true;
+    function refresh() {
+      fetchCandidateMessages({ examId, status: 'open', page: 1 })
+        .then(data => { if (active) updateMessageCount(examId, data.openCount); })
+        .catch(() => {});
+    }
+    refresh();
+    const timer = setInterval(refresh, 30_000);
+    return () => { active = false; clearInterval(timer); };
+  }, [examId]);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[#f7f5ef] text-slate-100">
@@ -52,7 +72,9 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
               Exam dashboard
               <select value={examId} onChange={event => setExamId(event.target.value)}
                 className="min-h-9 rounded-lg border border-sand-300 bg-white px-2 text-sm">
-                {examTracks.map(track => <option key={track.id} value={track.id}>{track.name}</option>)}
+                {examTracks.map(track => <option key={track.id} value={track.id}>{track.name}
+                  {examDashboardStatus(track.id) === 'deleted' ? ' (deleted)' : examDashboardStatus(track.id) === 'coming-soon' ? ' (coming soon)' : ''}
+                </option>)}
               </select>
             </label>
             <button type="button" onClick={() => setShowCreate(value => !value)} aria-expanded={showCreate}
@@ -78,6 +100,9 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
                 (activeSection === id ? 'bg-teal-800 text-white' : 'bg-cream-50 text-teal-800 hover:bg-cream-200')}
             >
               <Icon className="h-4 w-4" aria-hidden="true" /> {label}
+              {id === 'messages' && messageCounts[examId] > 0 && (
+                <span aria-label={messageCounts[examId] + ' unsolved messages'} className="inline-grid min-h-5 min-w-5 place-items-center rounded-full bg-red-700 px-1 text-xs font-bold text-white">{messageCounts[examId]}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -90,13 +115,14 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
           ) : activeSection === 'reports' ? (
             <AdminQuestionReports key={examId} examId={examId} />
           ) : activeSection === 'messages' ? (
-            <AdminCandidateMessages key={examId} exam={exam} />
+            <AdminCandidateMessages key={examId} exam={exam} onCountChange={updateMessageCount} />
           ) : activeSection === 'students' ? (
             <AdminStudentManager key={examId} exam={exam} />
           ) : activeSection === 'library' ? (
             <AdminLibraryManager key={examId} examId={examId} />
           ) : activeSection === 'dashboard' ? (
-            <AdminExamDashboard key={examId} exam={exam} onPreview={() => onPreviewDashboard(examId)} />
+            <AdminExamDashboard key={examId} exam={exam} onPreview={() => onPreviewDashboard(examId)}
+              onStatusChange={(id, status) => { setExamDashboardStatus(id, status); refreshVisibility(value => value + 1); }} />
           ) : (
             <AdminMockTestManager key={examId} examId={examId} onLaunchExam={onLaunchExam} />
           )}

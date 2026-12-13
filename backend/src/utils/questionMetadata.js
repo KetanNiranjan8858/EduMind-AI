@@ -9,5 +9,10 @@ export function questionMetadata(question) {
     : answer.includes(',') ? 'MSQ' : 'MCQ';
   const questionType = (question.question_type || inferredType).toUpperCase();
   const marks = Number(question.marks ?? (question.difficulty === 'Hard' ? 2 : 1));
-  return { questionType, marks, negativeMarks: Number(question.negative_marks ?? defaultPenalty(questionType, marks)) };
+  const paper = /^\s*\(PYQ\)\s*[^\r\n]*?\b((?:19|20)\d{2})\b/i.exec(question.question_text || '') ||
+    /\b((?:19|20)\d{2})\b[^\r\n]*\bPYQ\b/i.exec(question.topic || '');
+  return {
+    questionType, marks, negativeMarks: Number(question.negative_marks ?? defaultPenalty(questionType, marks)),
+    important: Number(question.is_important) === 1, pyqYear: paper ? Number(paper[1]) : null
+  };
 }

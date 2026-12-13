@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { fetchExamDashboard, saveExamDashboard } from '../../utils/api';
+import { fetchExamDashboard, saveExamDashboard, saveExamDashboardStatus } from '../../utils/api';
+import { examDashboardStatus } from '../../data/examTracks';
 import { useAdminPasswordConfirmation } from './AdminPasswordConfirmation';
 
 const field = 'mt-1 block min-h-10 w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm';
 
-export default function AdminExamDashboard({ exam, onPreview }) {
+export default function AdminExamDashboard({ exam, onPreview, onStatusChange }) {
   const confirmAdminChange = useAdminPasswordConfirmation();
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const status = examDashboardStatus(exam.id);
 
   useEffect(() => {
     let active = true;
@@ -36,6 +38,24 @@ export default function AdminExamDashboard({ exam, onPreview }) {
     } finally { setBusy(false); }
   }
 
+  async function changeStatus(nextStatus) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const prompt = nextStatus === 'deleted'
+      ? 'Delete ' + exam.name + ' from the candidate dashboard list? You can restore it here.'
+      : nextStatus === 'coming-soon' ? 'Show Coming soon for ' + exam.name + '?'
+        : 'Show ' + exam.name + ' to candidates?';
+    try {
+      const result = await confirmAdminChange(prompt, password => saveExamDashboardStatus(exam.id, nextStatus, password));
+      onStatusChange(exam.id, result.status);
+      setNotice('Dashboard visibility updated.');
+    } catch (err) {
+      if (err.name !== 'AbortError') setError(err.message);
+    } finally { setBusy(false); }
+  }
+
   return (
     <section className="space-y-3 p-3 sm:p-5">
       <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sand-300 bg-white p-3">
@@ -44,6 +64,16 @@ export default function AdminExamDashboard({ exam, onPreview }) {
       </header>
       {error && <p role="alert" className="text-sm text-rose-800">{error} {!form && <button type="button" className="font-semibold underline" onClick={() => setRevision(value => value + 1)}>Retry</button>}</p>}
       {notice && <p role="status" className="rounded-lg bg-teal-50 p-2 text-sm text-teal-900">{notice}</p>}
+      <section aria-label="Dashboard visibility" className="space-y-2 rounded-xl border border-sand-300 bg-white p-4">
+        <h3 className="font-bold">Candidate visibility</h3>
+        <p className="text-sm">{status === 'coming-soon' ? 'Candidates see Coming soon.' : status === 'deleted'
+          ? 'Deleted from candidate choices. Admin can restore it.' : 'Candidates can open this dashboard.'}</p>
+        <div className="flex flex-wrap gap-2">
+          {status !== 'visible' && <button type="button" disabled={busy} className="prep-secondary" onClick={() => changeStatus('visible')}>{status === 'deleted' ? 'Restore dashboard' : 'Show dashboard'}</button>}
+          {status === 'visible' && <button type="button" disabled={busy} className="prep-secondary" onClick={() => changeStatus('coming-soon')}>Do not show</button>}
+          {status !== 'deleted' && <button type="button" disabled={busy} className="rounded-lg border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-800" onClick={() => changeStatus('deleted')}>Delete dashboard</button>}
+        </div>
+      </section>
       {form ? (
         <form onSubmit={save} className="space-y-3 rounded-xl border border-sand-300 bg-white p-4">
           {[['heading', 'Heading', 100], ['summary', 'Exam overview', 600], ['announcement', 'Announcement (optional)', 500]].map(([key, label, maxLength]) => {

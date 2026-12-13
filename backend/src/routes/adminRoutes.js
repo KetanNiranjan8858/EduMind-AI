@@ -1,10 +1,11 @@
-import { createExamDashboard, updateExamDashboard } from '../controllers/examDashboardController.js';
+import { createExamDashboard, updateDashboardVisibility, updateExamDashboard } from '../controllers/examDashboardController.js';
 import express from 'express';
 import {
   getAllStudents,
   getAdminQuestions,
   createAdminQuestion,
   bulkCreateAdminQuestions,
+  setQuestionImportance,
   updateAdminQuestion,
   deleteAdminQuestion,
   bulkDeleteAdminQuestions,
@@ -28,6 +29,7 @@ import { getCandidateMessages, resolveCandidateMessage } from './supportRoutes.j
 const router = express.Router();
 router.post('/dashboards', requireAdminPassword, createExamDashboard);
 router.put('/dashboards/:examId', requireAdminPassword, updateExamDashboard);
+router.patch('/dashboards/:examId/visibility', requireAdminPassword, updateDashboardVisibility);
 
 router.get('/question-reports', getQuestionReports);
 router.patch('/question-reports/:id/resolve', requireAdminPassword, resolveQuestionReport);
@@ -50,6 +52,7 @@ router.post('/questions', requireAdminPassword, createAdminQuestion);
 router.post('/questions/bulk', requireAdminPassword, bulkCreateAdminQuestions);
 router.post('/questions/generate-explanation', generateAdminQuestionExplanation);
 router.patch('/questions/:id/explanation', requireAdminPassword, updateAdminQuestionExplanation);
+router.patch('/questions/:id/importance', requireAdminPassword, setQuestionImportance);
 router.put('/questions/:id', requireAdminPassword, updateAdminQuestion);
 router.delete('/questions/bulk', requireAdminPassword, bulkDeleteAdminQuestions);
 router.delete('/questions/:id', requireAdminPassword, deleteAdminQuestion);

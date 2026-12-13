@@ -52,7 +52,9 @@ export async function getCandidateMessages(req, res, next) {
   }
   try {
     const rows = await db.query('SELECT * FROM candidate_messages WHERE exam_id = ? ORDER BY created_at DESC, id DESC', [examId]);
-    const messages = rows.filter(row => status === 'all' || Boolean(row.resolved_at) === (status === 'resolved'));
+    const openCount = rows.filter(row => !row.resolved_at).length;
+    const messages = rows.filter(row => status === 'all' || Boolean(row.resolved_at) === (status === 'resolved'))
+      .sort((a, b) => Number(Boolean(a.resolved_at)) - Number(Boolean(b.resolved_at)));
     const pageSize = 25;
     const pageCount = Math.max(1, Math.ceil(messages.length / pageSize));
     const currentPage = Math.min(pageCount, Math.max(1, Number.parseInt(page, 10) || 1));
@@ -61,6 +63,8 @@ export async function getCandidateMessages(req, res, next) {
         id: row.id, email: row.email, category: row.category, message: row.message,
         createdAt: row.created_at, resolvedAt: row.resolved_at
       })),
+      openCount,
+      totalCount: rows.length,
       page: currentPage,
       pageCount
     });
@@ -69,9 +73,13 @@ export async function getCandidateMessages(req, res, next) {
 
 export async function resolveCandidateMessage(req, res, next) {
   if (!supportedExam(req.params.examId)) return res.status(400).json({ message: 'Choose a valid exam.' });
+  const { resolved = true } = req.body || {};
+  if (typeof resolved !== 'boolean') return res.status(400).json({ message: 'Choose a message resolution status.' });
   try {
     const result = await db.query(
-      'UPDATE candidate_messages SET resolved_at = COALESCE(resolved_at, CURRENT_TIMESTAMP) WHERE id = ? AND exam_id = ?',
+      resolved
+        ? 'UPDATE candidate_messages SET resolved_at = COALESCE(resolved_at, CURRENT_TIMESTAMP) WHERE id = ? AND exam_id = ?'
+        : 'UPDATE candidate_messages SET resolved_at = NULL WHERE id = ? AND exam_id = ?',
       [req.params.id, req.params.examId]
     );
     if (!result.affectedRows) return res.status(404).json({ message: 'Message not found in this exam.' });

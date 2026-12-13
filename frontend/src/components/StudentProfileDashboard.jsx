@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, GraduationCap, LogOut, Pencil, UserRound } from 'lucide-react';
 import { fetchOwnStudentProfile, updateOwnStudentProfile } from '../utils/api';
-import { examTracks, profileExamTrack } from '../data/examTracks';
+import { candidateExamTracks, examDashboardStatus, profileExamTrack } from '../data/examTracks';
 import { formatTime } from '../utils/helpers';
 import StudentProfileFields from './StudentProfileFields';
 import ProfileActivityChart from './ProfileActivityChart';
@@ -23,6 +23,8 @@ export default function StudentProfileDashboard({ student, progress, activityNow
   const [error, setError] = useState('');
   const canEditEmail = student?.role === 'student' && student?.authProvider === 'local';
   const selectedExam = profileExamTrack(student?.targetExam);
+  const exams = candidateExamTracks();
+  const currentSelection = exams.some(exam => exam.id === selectedExam?.id) ? selectedExam.id : '';
   const emailChanged = canEditEmail && form && form.email.trim().toLowerCase() !== student.email;
 
   useEffect(() => {
@@ -36,7 +38,7 @@ export default function StudentProfileDashboard({ student, progress, activityNow
 
   async function openDashboard(event) {
     event.preventDefault();
-    const exam = examTracks.find(track => track.id === (examChoice ?? selectedExam?.id));
+    const exam = exams.find(track => track.id === (examChoice ?? currentSelection));
     if (!exam || saving) return;
     if (exam.id === selectedExam?.id) return onOpenExam(exam.id);
     setSaving(true);
@@ -56,7 +58,7 @@ export default function StudentProfileDashboard({ student, progress, activityNow
     setNotice('');
     setError('');
     setForm({
-      name: student.name || '', email: student.email || '', candidateId: student.candidateId || '',
+      name: student.name || '', email: student.email || '', mobileNumber: student.mobileNumber || '',
       targetExam: student.targetExam || '', currentPassword: ''
     });
   }
@@ -67,9 +69,9 @@ export default function StudentProfileDashboard({ student, progress, activityNow
     setError('');
     setSaving(true);
     try {
-      const { name, candidateId, targetExam } = form;
+      const { name, mobileNumber, targetExam } = form;
       const { user } = await updateOwnStudentProfile({
-        name, candidateId, targetExam,
+        name, targetExam, ...(mobileNumber ? { mobileNumber } : {}),
         ...(emailChanged ? { email: form.email.trim().toLowerCase(), currentPassword: form.currentPassword } : {})
       });
       const exam = profileExamTrack(user.targetExam);
@@ -124,12 +126,12 @@ export default function StudentProfileDashboard({ student, progress, activityNow
             <form onSubmit={save} className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 {input('Full name', 'name', { required: true, maxLength: 150, autoComplete: 'name' })}
-                {input('Candidate ID', 'candidateId', { maxLength: 50 })}
+                {input('Mobile number', 'mobileNumber', { type: 'tel', autoComplete: 'tel', maxLength: 32, required: student.role === 'student' })}
                 <label className="min-w-0 space-y-1 text-xs font-semibold text-teal-900">Target exam
                   <select className={field} value={profileExamTrack(form.targetExam)?.name || form.targetExam}
                     onChange={event => setForm({ ...form, targetExam: event.target.value })}>
-                    {examTracks.map(exam => <option key={exam.id} value={exam.name}>{exam.name}</option>)}
-                    {!profileExamTrack(form.targetExam) && <option value={form.targetExam}>{form.targetExam}</option>}
+                    {exams.map(exam => <option key={exam.id} value={exam.name}>{exam.name}{examDashboardStatus(exam.id) === 'coming-soon' ? ' (coming soon)' : ''}</option>)}
+                    {!exams.some(exam => exam.id === profileExamTrack(form.targetExam)?.id) && <option value={form.targetExam}>{form.targetExam}</option>}
                   </select>
                 </label>
                 {input('Sign-in email', 'email', { type: 'email', required: true, readOnly: !canEditEmail, autoComplete: 'email' })}
@@ -146,9 +148,9 @@ export default function StudentProfileDashboard({ student, progress, activityNow
             <form onSubmit={openDashboard} className="flex flex-wrap items-end gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3">
               <label className="min-w-0 flex-1 space-y-1 text-sm font-semibold text-teal-900 sm:flex-none">
                 <span className="flex items-center gap-2"><GraduationCap size={17} aria-hidden="true" /> Select exam</span>
-                <select className={field} value={examChoice ?? selectedExam?.id ?? ''} onChange={event => setExamChoice(event.target.value)} required>
+                <select className={field} value={examChoice ?? currentSelection} onChange={event => setExamChoice(event.target.value)} required>
                   <option value="" disabled>Choose an exam</option>
-                  {examTracks.map(exam => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
+                  {exams.map(exam => <option key={exam.id} value={exam.id}>{exam.name}{examDashboardStatus(exam.id) === 'coming-soon' ? ' (coming soon)' : ''}</option>)}
                 </select>
               </label>
               <button type="submit" className={primary} disabled={saving}>{saving ? 'Saving...' : 'Open dashboard'}</button>

@@ -10,7 +10,8 @@ export default function ExamPrepSubjectSidebar({
   onClearAll,
   allSubjectIds = [],
   style,
-  className = ''
+  className = '',
+  children
 }) {
   function isSubjectChecked(subjectId) {
     if (subjectId === 'all') return isAllSelected;
@@ -39,6 +40,8 @@ export default function ExamPrepSubjectSidebar({
           </span>
         </div>
       </div>
+
+      {children}
 
       {/* Quick Select All / Clear All Row */}
       <div className="px-3 py-2 border-b border-[#E6DFD3] bg-white flex items-center justify-between text-[11px]">

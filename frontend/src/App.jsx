@@ -7,12 +7,13 @@ import SourcePreviewModal from './components/SourcePreviewModal';
 import WorkspaceModal from './components/WorkspaceModal';
 import HistoryModal from './components/HistoryModal';
 import LoginModal from './components/LoginModal';
+import CandidateMobileForm from './components/CandidateMobileForm';
 import { AdminPasswordConfirmation } from './components/admin/AdminPasswordConfirmation';
 import LandingPage from './components/LandingPage';
 import DashboardHeader from './components/DashboardHeader';
 import DashboardAccessGate from './components/DashboardAccessGate';
 import ExamPrepDashboard from './components/ExamPrepDashboard';
-import { examPrepPath, examPrepRoute, examTracks, getExamTrack, isExamPrepTrack, loadExamTracks, profileExamTrack } from './data/examTracks';
+import { examDashboardStatus, examPrepPath, examPrepRoute, examTracks, getExamTrack, isExamPrepTrack, loadExamTracks, profileExamTrack } from './data/examTracks';
 import ExamView from './components/ExamView';
 import QuickPracticeView from './components/examprep/QuickPracticeView';
 import StudyTaskAlerts from './components/examprep/StudyTaskAlerts';
@@ -313,7 +314,8 @@ export default function App() {
   }, []);
   const studyStreak = useMemo(() => currentQuestionStreak(examPrepHistory, practiceActivity, studyProgress, new Date(activityNow)),
     [examPrepHistory, practiceActivity, studyProgress, activityNow]);
-  const loadPrepBank = showPrepAnalytics || viewMode === 'examprep';
+  const loadPrepBank = showPrepAnalytics || (viewMode === 'examprep' && catalogRevision > 0 &&
+    (currentUser?.role === 'admin' || examDashboardStatus(prepExamId) === 'visible'));
   useEffect(() => {
     if (!currentUser || !sessionReady || !loadPrepBank) return;
     let active = true;
@@ -1087,6 +1089,10 @@ export default function App() {
     return routeMessage('Page not found', 'This address doesn’t match an EduMind page.', 'Back to home', openLanding);
   }
 
+  if (currentUser?.role === 'student' && !currentUser.mobileNumber) {
+    return <CandidateMobileForm key={currentUser.id} onSaved={setCurrentUser} onSignOut={handleLogoutUser} />;
+  }
+
   if (viewMode === 'landing') {
     const examTrack = profileExamTrack(currentUser?.targetExam) || getExamTrack('gate_cs');
     return withStudyTaskAlerts(
@@ -1204,6 +1210,14 @@ export default function App() {
 
   // Route 3: The Dedicated Exam Prep Dashboard & AI Concept Tutor
   if (viewMode === 'examprep') {
+    if (!catalogRevision) return <main aria-busy="true" className="p-6 text-sm">Loading exam dashboard…</main>;
+    const status = examDashboardStatus(prepExamId);
+    if (currentUser.role !== 'admin' && status !== 'visible') {
+      const exam = getExamTrack(prepExamId);
+      return routeMessage(status === 'coming-soon' ? 'Coming soon' : 'Dashboard unavailable',
+        status === 'coming-soon' ? exam.name + ' is being prepared. You can choose another exam in My Profile.'
+          : 'Choose an available exam in My Profile to continue.', 'Open My Profile', openProfile);
+    }
     return withStudyTaskAlerts(
       <AdminPasswordConfirmation key={accountKey} account={currentUser}>
         <ExamPrepDashboard

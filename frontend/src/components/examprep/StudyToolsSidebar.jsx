@@ -114,8 +114,8 @@ export default function StudyToolsSidebar({ activeTool, questions, studyData, pr
               <ul className="space-y-1.5">
                 {topicMistakes.slice(0, 3).map(topic => {
                   const subjectName = subjects.find(subject => subject.id === topic.subjectId)?.name || topic.subjectName;
-                  const pool = questions.filter(question => questionTopicKey(question.subjectId, question.topic) === topic.key);
-                  const seen = topic.correct + topic.wrong + topic.skipped;
+                  const pool = onStartPractice ? questions.filter(question => questionTopicKey(question.subjectId, question.topic) === topic.key) : [];
+                  const answered = topic.correct + topic.wrong;
                   return (
                     <li key={topic.key} className="space-y-1.5 rounded-lg border border-sand-300 bg-white p-2">
                       <div>
@@ -123,7 +123,8 @@ export default function StudyToolsSidebar({ activeTool, questions, studyData, pr
                         {subjectName && <p className="text-[11px] text-slate-300">{subjectName}</p>}
                       </div>
                       <p className="text-xs text-slate-200">
-                        <strong className={topic.wrong > 0 ? 'text-rose-800' : 'text-slate-200'}>{topic.wrong} wrong</strong> · {topic.skipped} skipped · {seen} seen
+                        <strong className={topic.wrong > 0 ? 'text-rose-800' : 'text-slate-200'}>{topic.wrong} wrong</strong> · {topic.skipped} skipped
+                        {answered > 0 && ' · ' + Math.round(topic.correct * 100 / answered) + '% accuracy'}
                       </p>
                       {pool.length > 0 && (
                         <button type="button" className={action} aria-label={'Practice topic ' + topic.topic}
@@ -138,7 +139,7 @@ export default function StudyToolsSidebar({ activeTool, questions, studyData, pr
           <h3 className="pt-1 text-xs font-bold text-teal-900">Subject accuracy</h3>
           <ul className="space-y-1.5">
             {subjects.map(subject => {
-              const pool = questions.filter(question => question.subjectId === subject.id);
+              const pool = onStartPractice ? questions.filter(question => question.subjectId === subject.id) : [];
               const accuracy = subject.attempted < 3 ? null : Math.round(subject.correct / subject.attempted * 100);
               return (
                 <li key={subject.id} className="flex items-center justify-between gap-2 rounded-lg border border-sand-300 bg-white p-2">

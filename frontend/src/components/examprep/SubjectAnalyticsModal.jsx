@@ -21,8 +21,7 @@ export default function SubjectAnalyticsModal({
   attemptedSubjectIds = new Set(),
   accuracy = 0,
   totalCorrect = 0,
-  totalAttempted = 0,
-  onPracticeSubject
+  totalAttempted = 0
 }) {
   if (!isOpen) return null;
 
@@ -141,7 +140,6 @@ export default function SubjectAnalyticsModal({
                     <th className="py-3 px-3">Breakdown</th>
                     <th className="py-3 px-3">Avg Pace</th>
                     <th className="py-3 px-3">Status</th>
-                    <th className="py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
@@ -254,16 +252,6 @@ export default function SubjectAnalyticsModal({
                           </span>
                         </td>
 
-                        {/* Practice Action */}
-                        <td className="py-3 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => onPracticeSubject(s.id)}
-                            className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-800 border border-rose-500/40 text-[11px] font-bold transition-colors cursor-pointer"
-                          >
-                            Practice
-                          </button>
-                        </td>
                       </tr>
                     );
                   })}

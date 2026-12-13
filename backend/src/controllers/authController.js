@@ -13,6 +13,11 @@ const resetRequests = new Map();
 const resetLifetime = 10 * 60 * 1000;
 
 const validPassword = value => typeof value === 'string' && value.length >= 6 && value.length <= 256;
+const normalizeMobile = value => {
+  if (typeof value !== 'string' || value.length > 32) return null;
+  const number = value.trim().replace(/[\s()-]/g, '');
+  return /^\+?[1-9]\d{9,14}$/.test(number) ? number : null;
+};
 
 async function replyWithSession(req, res, user, status = 200) {
   await startSession(req, res, user.id);
@@ -24,7 +29,7 @@ async function findUser(email) {
   return user;
 }
 
-async function createAccount({ email, name, passwordHash, authProvider, candidateId, targetExam }) {
+async function createAccount({ email, name, passwordHash, authProvider, candidateId, targetExam, mobileNumber = null }) {
   const id = 'usr_' + uuidv4();
   const user = {
     id,
@@ -32,19 +37,20 @@ async function createAccount({ email, name, passwordHash, authProvider, candidat
     email,
     password_hash: passwordHash,
     candidate_id: (typeof candidateId === 'string' && candidateId.trim().slice(0, 48)) || 'EDM-' + uuidv4().slice(0, 12).toUpperCase(),
+    mobile_number: mobileNumber,
     target_exam: (typeof targetExam === 'string' && targetExam.trim().slice(0, 50)) || 'GATE CS / IT',
     auth_provider: authProvider
   };
   await db.query(
-    'INSERT INTO users (id, name, email, password_hash, candidate_id, target_exam, auth_provider) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [id, user.name, email, passwordHash, user.candidate_id, user.target_exam, authProvider]
+    'INSERT INTO users (id, name, email, password_hash, candidate_id, target_exam, auth_provider, mobile_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, user.name, email, passwordHash, user.candidate_id, user.target_exam, authProvider, mobileNumber]
   );
   return user;
 }
 
 export async function signup(req, res, next) {
   try {
-    const { name, email, password, candidateId, targetExam } = req.body;
+    const { name, email, password, candidateId, targetExam, mobileNumber } = req.body;
     const cleanEmail = normalizeEmail(email);
     if (!cleanEmail || typeof name !== 'string' || !name.trim() || !validPassword(password)) {
       return res.status(400).json({ success: false, message: 'Enter a name, valid email address, and a password of 6–256 characters.' });
@@ -52,7 +58,11 @@ export async function signup(req, res, next) {
     if (await findUser(cleanEmail)) {
       return res.status(409).json({ success: false, message: 'An account already exists for this email.' });
     }
-    const user = await createAccount({ email: cleanEmail, name, passwordHash: hashPassword(password), authProvider: 'local', candidateId, targetExam });
+    const normalizedMobile = mobileNumber === undefined ? null : normalizeMobile(mobileNumber);
+    if (mobileNumber !== undefined && !normalizedMobile) {
+      return res.status(400).json({ message: 'Enter a valid mobile number with 10–15 digits.' });
+    }
+    const user = await createAccount({ email: cleanEmail, name, passwordHash: hashPassword(password), authProvider: 'local', candidateId, targetExam, mobileNumber: normalizedMobile });
     return await replyWithSession(req, res, user, 201);
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ success: false, message: 'An account already exists for this email.' });
@@ -123,7 +133,7 @@ export async function googleLogin(req, res, next) {
 }
 
 export async function updateOwnProfile(req, res, next) {
-  const allowed = ['name', 'candidateId', 'targetExam', 'email', 'currentPassword'];
+  const allowed = ['name', 'candidateId', 'targetExam', 'email', 'currentPassword', 'mobileNumber'];
   if (!req.body || Object.keys(req.body).some(key => !allowed.includes(key))) {
     return res.status(400).json({ success: false, message: 'Only profile fields can be changed here.' });
   }
@@ -141,6 +151,10 @@ export async function updateOwnProfile(req, res, next) {
     if (!name || candidateId === null || targetExam === null) {
       return res.status(400).json({ success: false, message: 'Enter a valid name, candidate ID, and target exam.' });
     }
+    const mobileNumber = req.body.mobileNumber === undefined ? null : normalizeMobile(req.body.mobileNumber);
+    if (req.body.mobileNumber !== undefined && !mobileNumber) {
+      return res.status(400).json({ message: 'Enter a valid mobile number with 10–15 digits.' });
+    }
 
     const requestedEmail = req.body.email;
     let email = user.email;
@@ -155,10 +169,10 @@ export async function updateOwnProfile(req, res, next) {
       email = address;
     }
 
-    await db.query('UPDATE users SET name = ?, candidate_id = ?, target_exam = ?, email = ? WHERE id = ?', [
-      name, candidateId, targetExam, email, user.id
+    await db.query('UPDATE users SET name = ?, candidate_id = ?, target_exam = ?, email = ?, mobile_number = COALESCE(?, mobile_number) WHERE id = ?', [
+      name, candidateId, targetExam, email, mobileNumber, user.id
     ]);
-    const updated = { ...user, name, candidate_id: candidateId, target_exam: targetExam, email };
+    const updated = { ...user, name, candidate_id: candidateId, target_exam: targetExam, email, mobile_number: mobileNumber ?? user.mobile_number };
     if (email !== user.email) {
       revokePasswordReset(user.email);
       await revokeUserSessions(user.id);

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, ArrowUpRight, BookOpen, CalendarCheck, CalendarDays, CircleHelp, FileText, Flame, Layers, ListChecks, Play, Rocket, Sparkles, Target, TrendingUp, Trophy } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BookOpen, CalendarCheck, CalendarDays, CircleHelp, FileText, Flame, Layers, ListChecks, Play, Rocket, Sparkles, Star, Target, TrendingUp, Trophy } from 'lucide-react';
 import { examPrepPath } from '../../data/examTracks';
 import { overviewQuestionActivity } from '../../utils/dailyActivity';
 import { pickPracticeQuestions, questionTopicKey, studyQuestionKey } from '../../utils/studyProgress';
@@ -86,6 +86,7 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
   const [latest, previous] = papers;
   const scoreChange = previous ? latest.overallPercentage - previous.overallPercentage : null;
   const revision = revisionTopics(review);
+  const important = questions.filter(question => question.important);
 
   const questionPools = new Map();
   for (const question of questions) {
@@ -188,7 +189,7 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
         <section className="prep-surface overview-panel" aria-labelledby="overview-weak-title">
           <header className="overview-section-heading">
             <IconTile icon={Target} />
-            <div><h2 id="overview-weak-title">Weak Topics to Improve</h2><p>Revisit topics where you missed questions.</p></div>
+            <div><h2 id="overview-weak-title">Weak Topics to Improve</h2><p>Ranked by recent mistakes and skipped answers per topic.</p></div>
           </header>
           {weakTopics.length ? (
             <ul className="overview-topic-list">
@@ -197,7 +198,9 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
                 const group = questionPools.get(topic.key);
                 return (
                   <li key={topic.key}>
-                    <div className="overview-topic-name"><IconTile icon={ListChecks} /><strong>{topic.topic}</strong></div>
+                    <div className="overview-topic-name"><IconTile icon={ListChecks} /><div><strong>{topic.topic}</strong>
+                      <small className="block">{topic.subjectName} · {topic.wrong} wrong · {topic.skipped} skipped</small>
+                    </div></div>
                     <span className="overview-pill overview-topic-accuracy">{attempted ? 'Acc. ' + Math.round(topic.correct / attempted * 100) + '%' : topic.skipped + ' skipped'}</span>
                     <button type="button" className="overview-pill overview-topic-action" aria-label={(group ? 'Practice ' : 'Review ') + topic.topic}
                       onClick={() => group ? startTopic({ ...group, missedKeys: topic.missedKeys }) : onNavigate('progress')}>
@@ -211,6 +214,20 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
         </section>
         <PerformanceTrend days={days} />
       </div>
+
+      <section className="prep-surface flex flex-wrap items-center justify-between gap-3 p-4" aria-labelledby="overview-important-title">
+        <div className="flex min-w-0 items-center gap-3">
+          <IconTile icon={Star} />
+          <div>
+            <h2 id="overview-important-title" className="font-bold">Important questions</h2>
+            <p className="text-sm">{important.length ? important.length + ' marked for focused revision' : 'Questions marked by your exam administrator appear here.'}</p>
+          </div>
+        </div>
+        <a className="prep-secondary" href={examPrepPath(exam.id, 'practice') + '?questions=important'}
+          onClick={event => followAppLink(event, () => onNavigate('practice', exam.id, '?questions=important'))}>
+          View important questions <ArrowRight size={16} aria-hidden="true" />
+        </a>
+      </section>
 
       <section className="prep-surface overview-recommended" aria-labelledby="overview-recommended-title">
         <header className="overview-section-heading">

@@ -15,6 +15,7 @@ export default function AdminCreateExamDashboard({ onCreate, onClose }) {
     const form = new FormData(event.currentTarget);
     const name = form.get('name').trim();
     const summary = form.get('summary').trim();
+    const status = form.get('status');
     const subjects = form.get('subjects').split(/\r?\n/).map(subject => subject.trim()).filter(Boolean);
     if (!name || !summary || !subjects.length || subjects.length > 16 || subjects.some(subject => subject.length > 80)) {
       setError('Enter a name, an overview, and 1–16 subject names of up to 80 characters each.');
@@ -23,11 +24,11 @@ export default function AdminCreateExamDashboard({ onCreate, onClose }) {
     setBusy(true);
     setError('');
     try {
-      const { exam } = await confirmAdminChange(
+      const result = await confirmAdminChange(
         'Create the ' + name + ' exam dashboard?',
-        password => createExamDashboard({ name, summary, subjects }, password)
+        password => createExamDashboard({ name, summary, subjects, status }, password)
       );
-      onCreate(exam);
+      onCreate(result);
     } catch (err) {
       if (err.name !== 'AbortError') setError(err.message);
     } finally {
@@ -46,6 +47,12 @@ export default function AdminCreateExamDashboard({ onCreate, onClose }) {
       </label>
       <label className="block text-sm font-semibold">Subjects (one per line)
         <textarea name="subjects" className={field} rows={4} maxLength={1296} required />
+      </label>
+      <label className="block text-sm font-semibold">Candidate visibility
+        <select name="status" className={field}>
+          <option value="visible">Show dashboard</option>
+          <option value="coming-soon">Do not show (Coming soon)</option>
+        </select>
       </label>
       {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
       <div className="flex flex-wrap gap-2">

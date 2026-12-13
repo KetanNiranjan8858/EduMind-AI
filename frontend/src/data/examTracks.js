@@ -27,6 +27,13 @@ export const examTracks = [
   }
 ];
 
+let examVisibility = {};
+export const examDashboardStatus = id => examVisibility[id] || 'visible';
+export const candidateExamTracks = () => examTracks.filter(track => examDashboardStatus(track.id) !== 'deleted');
+export function setExamDashboardStatus(id, status) {
+  examVisibility = { ...examVisibility, [id]: status };
+}
+
 export function registerExamTrack(exam) {
   const index = examTracks.findIndex(track => track.id === exam.id);
   const track = {
@@ -40,8 +47,9 @@ export function registerExamTrack(exam) {
 export async function loadExamTracks(signal) {
   const response = await fetch('/api/examprep/dashboards', { signal, cache: 'no-store' });
   if (!response.ok) throw new Error('Could not load the exam dashboard list.');
-  const { exams } = await response.json();
+  const { exams, visibility = {} } = await response.json();
   exams.forEach(registerExamTrack);
+  examVisibility = visibility;
 }
 
 export function profileExamTrack(value) {

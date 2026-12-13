@@ -1,4 +1,4 @@
-import { customExam, examName, SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
+import { customExam, dashboardAvailable, examName, SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
 import { imageUrl } from './examPrepMediaController.js';
@@ -81,6 +81,7 @@ export async function getExamPrepQuestions(req, res) {
     if (!supportedExam(examId) || [subjectId, difficulty, limit].some(value => value !== undefined && typeof value !== 'string')) {
       return res.status(400).json({ success: false, message: 'Invalid question library filters.' });
     }
+    if (!dashboardAvailable(req, res, examId)) return;
     let rows = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
 
     if (subjectId && subjectId !== 'all') {
@@ -141,6 +142,7 @@ export async function getExamPrepSubjects(req, res) {
   try {
     const { examId = 'gate_cs' } = req.query;
     if (!supportedExam(examId)) return res.status(400).json({ success: false, message: 'Unknown exam.' });
+    if (!dashboardAvailable(req, res, examId)) return;
     const questions = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
 
     const countsBySubject = {};
@@ -192,6 +194,7 @@ export async function generateExamPrepTest(req, res) {
     if (!supportedExam(examId) || !Array.isArray(subjectIds)) {
       return res.status(400).json({ success: false, message: 'Choose a valid exam and subject list.' });
     }
+    if (!dashboardAvailable(req, res, examId)) return;
     if (topic !== undefined && (typeof topic !== 'string' || !topic.trim() || topic.length > 120)) {
       return res.status(400).json({ success: false, message: 'Choose a valid question topic.' });
     }
@@ -358,6 +361,7 @@ export async function getExamPrepTests(req, res) {
   try {
     const { examId = 'gate_cs' } = req.query;
     if (!supportedExam(examId)) return res.status(400).json({ success: false, message: 'Unknown exam.' });
+    if (!dashboardAvailable(req, res, examId)) return;
     const tests = await db.query('SELECT * FROM exam_prep_tests WHERE exam_id = ?', [examId]);
     const visible = tests.map(test => ({ test, ...readTestPayload(test) }))
       .filter(({ ownerId }) => !ownerId || ownerId === req.userId);

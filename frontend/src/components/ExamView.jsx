@@ -11,6 +11,7 @@ import {
   ChevronRight,
   RotateCcw,
   Send,
+  Star,
   Shield,
   Award
 } from 'lucide-react';
@@ -272,6 +273,7 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey }) {
 
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="max-w-3xl space-y-5 p-4 sm:p-7">
+              {activeQuestion.important && <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800"><Star size={15} aria-hidden="true" /> Important question</p>}
               {activeQuestion.questionCode && <p className="break-all font-mono text-xs text-slate-300">Question ID {activeQuestion.questionCode}</p>}
               <p className="whitespace-pre-wrap break-words text-base font-medium leading-relaxed text-slate-100">
                 {cleanQuestionStatement(activeQuestion.question, quiz?.sourceFiles)}

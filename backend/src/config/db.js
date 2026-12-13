@@ -1,4 +1,4 @@
-import { defaultSscDashboard, examPrepWorkspace, registerCustomExam, sscStarterRows, supportedExam } from '../utils/examCatalog.js';
+import { defaultSscDashboard, examPrepWorkspace, registerCustomExam, setDashboardVisibility, sscStarterRows, supportedExam } from '../utils/examCatalog.js';
 import { subjectCodes } from '../utils/questionIdentifiers.js';
 import mysql from 'mysql2/promise';
 import { randomUUID } from 'node:crypto';
@@ -54,6 +54,7 @@ const initialExamPrepStore = {
   exam_prep_library: [],
   exam_dashboard_content: [],
   custom_exam_dashboards: [],
+  exam_dashboard_visibility: [],
   question_reports: [],
   candidate_messages: [],
   practice_activity: [],
@@ -224,7 +225,8 @@ async function migrateQuestionColumns(connection) {
     question_type: 'VARCHAR(3) DEFAULT NULL',
     image_name: 'VARCHAR(50) DEFAULT NULL',
     marks: 'DECIMAL(4, 2) DEFAULT NULL',
-    negative_marks: 'DECIMAL(4, 2) DEFAULT NULL'
+    negative_marks: 'DECIMAL(4, 2) DEFAULT NULL',
+    is_important: 'TINYINT(1) NOT NULL DEFAULT 0'
   };
   for (const [column, definition] of Object.entries(additions)) {
     if (types.has(column)) continue;
@@ -300,6 +302,22 @@ async function initializeStorage() {
       if (statement.trim()) await connection.query(statement);
     }
     await migrateQuestionColumns(connection);
+    const [mobileColumn] = await connection.query("SHOW COLUMNS FROM users LIKE 'mobile_number'");
+    if (!mobileColumn.length) {
+      try {
+        await connection.query('ALTER TABLE users ADD COLUMN mobile_number VARCHAR(16) DEFAULT NULL');
+      } catch (error) {
+        if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+      }
+    }
+    const [visibilityColumn] = await connection.query("SHOW COLUMNS FROM custom_exam_dashboards LIKE 'initial_visibility'");
+    if (!visibilityColumn.length) {
+      try {
+        await connection.query("ALTER TABLE custom_exam_dashboards ADD COLUMN initial_visibility VARCHAR(16) NOT NULL DEFAULT 'visible'");
+      } catch (error) {
+        if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+      }
+    }
     const [reportExamColumn] = await connection.query("SHOW COLUMNS FROM question_reports LIKE 'exam_id'");
     if (!reportExamColumn.length) {
       try {
@@ -357,6 +375,8 @@ export function initDB() {
   initialization ??= initializeStorage().then(async () => {
     const customExams = await query('SELECT * FROM custom_exam_dashboards');
     customExams.forEach(registerCustomExam);
+    const visibility = await query('SELECT * FROM exam_dashboard_visibility');
+    visibility.forEach(({ exam_id, status }) => setDashboardVisibility(exam_id, status));
   });
   return initialization;
 }
@@ -435,13 +455,14 @@ export async function query(sql, params = []) {
     return list;
   }
   if (lowerSql.startsWith('insert into users')) {
-    const [id, name, email, password_hash, candidate_id, target_exam, auth_provider] = params;
+    const [id, name, email, password_hash, candidate_id, target_exam, auth_provider, mobile_number = null] = params;
     const userRecord = {
       id,
       name,
       email: (email || '').trim().toLowerCase(),
       password_hash: password_hash || null,
       candidate_id: candidate_id || null,
+      mobile_number,
       target_exam: target_exam || 'GATE CS / IT',
       auth_provider: auth_provider || 'local',
       role: 'student',
@@ -469,8 +490,9 @@ export async function query(sql, params = []) {
 
     return { affectedRows: 1, insertId: id };
   }
-  if (lowerSql.startsWith('update users set name = ?, candidate_id = ?, target_exam = ?, email = ? where id = ?')) {
-    const [name, candidate_id, target_exam, email, id] = params;
+  if (lowerSql.startsWith('update users set name = ?, candidate_id = ?, target_exam = ?, email = ?')) {
+    const [name, candidate_id, target_exam, email] = params;
+    const id = params.at(-1);
     const landing = readLandingStore();
     const user = landing.users.find(row => row.id === id);
     if (!user) return { affectedRows: 0 };
@@ -480,6 +502,7 @@ export async function query(sql, params = []) {
       throw error;
     }
     const fields = { name, candidate_id, target_exam, email, updated_at: new Date().toISOString() };
+    if (params.length === 6) fields.mobile_number = params[4] ?? user.mobile_number;
     Object.assign(user, fields);
     writeLandingStore(landing);
     const prep = readExamPrepStore();
@@ -1030,7 +1053,10 @@ export async function query(sql, params = []) {
     const question = store.exam_prep_questions.find(item => item.id === params.at(-1));
     if (!question) return { affectedRows: 0 };
 
-    if (lowerSql.startsWith('update exam_prep_questions set explanation = ?')) {
+    if (lowerSql.startsWith('update exam_prep_questions set is_important = ?')) {
+      if (question.exam_id !== params[1]) return { affectedRows: 0 };
+      question.is_important = params[0];
+    } else if (lowerSql.startsWith('update exam_prep_questions set explanation = ?')) {
       question.explanation = params[0];
     } else {
       const [subject_id, subject_name, topic, difficulty, question_type, marks, negative_marks,
@@ -1120,7 +1146,7 @@ export async function query(sql, params = []) {
     const store = readExamPrepStore();
     const message = store.candidate_messages.find(item => item.id === params[0] && item.exam_id === params[1]);
     if (!message) return { affectedRows: 0 };
-    message.resolved_at ||= new Date().toISOString();
+    message.resolved_at = lowerSql.includes('set resolved_at = null') ? null : message.resolved_at || new Date().toISOString();
     writeExamPrepStore(store);
     return { affectedRows: 1 };
   }
@@ -1178,13 +1204,27 @@ export async function query(sql, params = []) {
     return readExamPrepStore().custom_exam_dashboards;
   }
 
+  if (lowerSql.startsWith('select * from exam_dashboard_visibility')) {
+    return readExamPrepStore().exam_dashboard_visibility;
+  }
+
+  if (lowerSql.startsWith('insert into exam_dashboard_visibility')) {
+    const [exam_id, status] = params;
+    const store = readExamPrepStore();
+    const entry = store.exam_dashboard_visibility.find(row => row.exam_id === exam_id);
+    if (entry) entry.status = status;
+    else store.exam_dashboard_visibility.push({ exam_id, status });
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
+  }
+
   if (lowerSql.startsWith('insert into custom_exam_dashboards')) {
-    const [exam_id, name, summary, subjects_json] = params;
+    const [exam_id, name, summary, subjects_json, initial_visibility] = params;
     const store = readExamPrepStore();
     if (store.custom_exam_dashboards.some(exam => exam.exam_id === exam_id || exam.name.toLowerCase() === name.toLowerCase())) {
       throw Object.assign(new Error('Exam already exists.'), { code: 'ER_DUP_ENTRY' });
     }
-    store.custom_exam_dashboards.push({ exam_id, name, summary, subjects_json });
+    store.custom_exam_dashboards.push({ exam_id, name, summary, subjects_json, initial_visibility });
     writeExamPrepStore(store);
     return { affectedRows: 1 };
   }

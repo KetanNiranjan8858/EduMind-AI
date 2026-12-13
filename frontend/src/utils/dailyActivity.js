@@ -171,3 +171,19 @@ export function overviewQuestionActivity(attempts, activity, progress, now = new
     weekTotal: days.reduce((sum, day) => sum + day.attempted, 0)
   };
 }
+
+export function questionProgressTotals(attempts, activity, progress) {
+  let attempted = 0;
+  let correct = 0;
+  let scored = 0;
+  for (const event of activityEvents(attempts, activity, progress)) {
+    const count = Number(event.attempted) || 0;
+    attempted += count;
+    if (validCorrect(event)) {
+      scored += count;
+      correct += event.correct;
+    }
+  }
+  return { attempted, correct, wrong: scored - correct, unscored: attempted - scored,
+    accuracy: scored ? Math.round(correct * 100 / scored) : null };
+}

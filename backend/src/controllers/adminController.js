@@ -56,6 +56,7 @@ export async function getAllStudents(req, res) {
         id: u.id,
         name: u.name,
         email: u.email,
+        mobileNumber: u.mobile_number || null,
         candidateId: u.candidate_id || 'N/A',
         targetExam: u.target_exam || 'GATE CS / IT',
         authProvider: u.auth_provider || 'local',
@@ -286,6 +287,19 @@ const insertQuestions = rows => db.query(`
     option_a, option_b, option_c, option_d, correct_answer, explanation, image_name
   ) VALUES ?
 `, [rows]);
+
+export async function setQuestionImportance(req, res, next) {
+  const { important, examId } = req.body || {};
+  if (typeof important !== 'boolean' || !supportedExam(examId)) {
+    return res.status(400).json({ message: 'Choose an exam and an importance setting.' });
+  }
+  try {
+    const result = await db.query('UPDATE exam_prep_questions SET is_important = ? WHERE exam_id = ? AND id = ?',
+      [Number(important), examId, req.params.id]);
+    if (!result.affectedRows) return resourceNotFound(res);
+    return res.json({ important });
+  } catch (error) { next(error); }
+}
 
 export async function createAdminQuestion(req, res) {
   try {

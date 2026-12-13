@@ -18,13 +18,23 @@ export function examPrepWorkspace(id) {
 
 const examNames = { gate_cs: 'GATE CS / IT', ssc_chsl: 'SSC CHSL' };
 const customExams = new Map();
+const visibility = new Map();
+
+export const dashboardVisibility = examId => visibility.get(examId) || 'visible';
+export const setDashboardVisibility = (examId, status) => visibility.set(examId, status);
+export const dashboardVisibilityEntries = () => Object.fromEntries(visibility);
+export function dashboardAvailable(req, res, examId) {
+  if (req.user?.role === 'admin' || dashboardVisibility(examId) === 'visible') return true;
+  res.status(404).json({ success: false, message: dashboardVisibility(examId) === 'coming-soon' ? 'This exam dashboard is coming soon.' : 'Exam dashboard unavailable.' });
+  return false;
+}
 
 export const supportedExam = value => value === 'gate_cs' || value === 'ssc_chsl' || customExams.has(value);
 export const customExam = id => customExams.get(id);
 export const allCustomExams = () => [...customExams.values()];
 export const examName = id => customExams.get(id)?.name || examNames[id];
 
-export function registerCustomExam({ exam_id, name, summary, subjects_json }) {
+export function registerCustomExam({ exam_id, name, summary, subjects_json, initial_visibility }) {
   const subjects = typeof subjects_json === 'string' ? JSON.parse(subjects_json) : subjects_json;
   const exam = {
     id: exam_id, name, summary, path: '/examprep/' + exam_id,
@@ -32,6 +42,7 @@ export function registerCustomExam({ exam_id, name, summary, subjects_json }) {
     subjects: [{ id: 'all', name: 'All subjects', shortName: 'Full syllabus' }, ...subjects]
   };
   customExams.set(exam_id, exam);
+  if (initial_visibility === 'coming-soon' && !visibility.has(exam_id)) setDashboardVisibility(exam_id, initial_visibility);
   return exam;
 }
 

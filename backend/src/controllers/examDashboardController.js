@@ -2,7 +2,7 @@ import db from '../config/db.js';
 import { randomUUID } from 'node:crypto';
 import { resourceNotFound } from '../utils/ownership.js';
 
-import { allCustomExams, customExam, defaultSscDashboard, examName, registerCustomExam, supportedExam } from '../utils/examCatalog.js';
+import { allCustomExams, customExam, dashboardAvailable, dashboardVisibilityEntries, defaultSscDashboard, examName, registerCustomExam, setDashboardVisibility, supportedExam } from '../utils/examCatalog.js';
 
 const defaultGateDashboard = {
   heading: 'GATE CS / IT Exam Prep',
@@ -12,6 +12,7 @@ const defaultGateDashboard = {
 
 export async function getExamDashboard(req, res, next) {
   if (!supportedExam(req.params.examId)) return resourceNotFound(res);
+  if (!dashboardAvailable(req, res, req.params.examId)) return;
   try {
     const [saved] = await db.query('SELECT * FROM exam_dashboard_content WHERE exam_id = ?', [req.params.examId]);
     const custom = customExam(req.params.examId);
@@ -23,13 +24,33 @@ export async function getExamDashboard(req, res, next) {
 }
 
 export function listCustomExamDashboards(_req, res) {
-  return res.json({ exams: allCustomExams() });
+  const visibility = dashboardVisibilityEntries();
+  return res.set('Cache-Control', 'no-store').json({
+    exams: allCustomExams().filter(exam => visibility[exam.id] !== 'deleted' || _req.user?.role === 'admin'),
+    visibility
+  });
+}
+
+export async function updateDashboardVisibility(req, res, next) {
+  const { examId } = req.params;
+  const { status } = req.body || {};
+  if (!supportedExam(examId)) return resourceNotFound(res);
+  if (!['visible', 'coming-soon', 'deleted'].includes(status)) {
+    return res.status(400).json({ message: 'Choose a dashboard status.' });
+  }
+  try {
+    await db.query('INSERT INTO exam_dashboard_visibility (exam_id, status) VALUES (?, ?) ON DUPLICATE KEY UPDATE status = VALUES(status)', [examId, status]);
+    setDashboardVisibility(examId, status);
+    return res.json({ examId, status });
+  } catch (error) { next(error); }
 }
 
 export async function createExamDashboard(req, res, next) {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const summary = typeof req.body?.summary === 'string' ? req.body.summary.trim() : '';
   const rawSubjects = req.body?.subjects;
+  const status = req.body?.status ?? 'visible';
+  if (!['visible', 'coming-soon'].includes(status)) return res.status(400).json({ message: 'Choose an initial dashboard visibility.' });
   if (!name || name.length > 50 || !summary || summary.length > 600 ||
       !Array.isArray(rawSubjects) || rawSubjects.length < 1 || rawSubjects.length > 16 ||
       rawSubjects.some(subject => typeof subject !== 'string' || !subject.trim() || subject.trim().length > 80)) {
@@ -48,9 +69,9 @@ export async function createExamDashboard(req, res, next) {
   const subjects = names.map((subject, index) => ({ id: examId + '_s' + (index + 1), name: subject }));
   const subjectsJson = JSON.stringify(subjects);
   try {
-    await db.query('INSERT INTO custom_exam_dashboards (exam_id, name, summary, subjects_json) VALUES (?, ?, ?, ?)',
-      [examId, name, summary, subjectsJson]);
-    return res.status(201).json({ exam: registerCustomExam({ exam_id: examId, name, summary, subjects_json: subjects }) });
+    await db.query('INSERT INTO custom_exam_dashboards (exam_id, name, summary, subjects_json, initial_visibility) VALUES (?, ?, ?, ?, ?)',
+      [examId, name, summary, subjectsJson, status]);
+    return res.status(201).json({ status, exam: registerCustomExam({ exam_id: examId, name, summary, subjects_json: subjects, initial_visibility: status }) });
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ message: 'An exam dashboard already uses that name.' });
     return next(error);

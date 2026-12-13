@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Image, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
-import { addAdminTopic, bulkDeleteAdminQuestions, createAdminQuestion, deleteAdminQuestion, fetchAdminQuestions, fetchAdminTopics, updateAdminQuestion } from '../../utils/api';
+import { addAdminTopic, bulkDeleteAdminQuestions, createAdminQuestion, deleteAdminQuestion, fetchAdminQuestions, fetchAdminTopics, saveQuestionImportance, updateAdminQuestion } from '../../utils/api';
 import { getExamTrack } from '../../data/examTracks';
 import QuestionModal from './QuestionModal';
 import BulkUploadModal from './BulkUploadModal';
@@ -146,6 +146,19 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
   const [preview, setPreview] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [deleting, setDeleting] = useState(false);
+  const [marking, setMarking] = useState(false);
+
+  async function markImportant(question, important) {
+    setMarking(true);
+    setError('');
+    try {
+      await confirmAdminChange(important ? 'Mark this question as important?' : 'Remove the important label?',
+        password => saveQuestionImportance(examId, question.id, important, password));
+      setQuestions(previous => previous.map(item => item.id === question.id ? { ...item, important } : item));
+    } catch (err) {
+      if (err.name !== 'AbortError') setError(err.message);
+    } finally { setMarking(false); }
+  }
 
   useEffect(() => {
     let active = true;
@@ -343,6 +356,11 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
                     <span className="truncate">{question.topic || question.subjectName}</span>
                     <span className="shrink-0 sm:hidden">· {question.difficulty} · {question.questionType}</span>
                   </p>
+                  <label className="mt-1 inline-flex min-h-7 cursor-pointer items-center gap-1.5 text-xs font-semibold text-amber-900">
+                    <input type="checkbox" className="h-4 w-4 accent-amber-700" checked={question.important === true}
+                      disabled={loading || deleting || marking} onChange={event => markImportant(question, event.target.checked)} />
+                    Important
+                  </label>
                 </div>
                 <span className="hidden truncate text-xs text-slate-300 xl:block">{question.subjectName}</span>
                 <span className="hidden text-xs text-slate-200 sm:block">{question.difficulty} · {question.questionType}</span>
