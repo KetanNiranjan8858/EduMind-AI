@@ -26,13 +26,14 @@ export default function DashboardHeader({
         <ThemeToggle />
         {children}
         {user && Number.isInteger(streak) && (
-          <span className="dashboard-streak" title={streak + (streak === 1 ? ' day' : ' days') + ' study streak'}>
+          <span className="dashboard-streak" data-tooltip="Study streak" tabIndex={0}>
             <Flame size={16} aria-hidden="true" />
             <span aria-hidden="true">{streak}<span className="dashboard-streak-label"> {streak === 1 ? 'day' : 'days'}</span></span>
             <span className="sr-only">{streak} {streak === 1 ? 'day' : 'days'} study streak</span>
           </span>
         )}
-        <button type="button" className="dashboard-account" aria-label={user ? 'My account' : undefined}
+        <button type="button" className="dashboard-account" aria-label={user ? 'My profile' : undefined}
+          data-tooltip={user ? 'My profile' : undefined}
           onClick={user ? onAccount : onSignIn}>
           <UserRound size={16} aria-hidden="true" />
           <span className={user ? 'hidden sm:inline' : undefined}>{user ? user.name : 'Sign in'}</span>

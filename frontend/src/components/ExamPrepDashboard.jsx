@@ -378,11 +378,11 @@ export default function ExamPrepDashboard({
     );
 
   return (
-    <div className={`prep-dashboard h-dvh overflow-hidden font-sans text-slate-100${section === 'overview' ? ' prep-dashboard-overview' : ''}`}>
+    <div className={`exam-prep-frame prep-dashboard h-dvh overflow-hidden font-sans text-slate-100${section === 'overview' ? ' prep-dashboard-overview' : ''}`}>
       <DashboardHeader examName={exam.name} onHome={onReturnHome} user={currentUser} streak={studyStreak}
         onAccount={onOpenAccount} switchPath="/studio" onSwitch={onReturnToStudio}
         accountMenu={<ExamPrepNavigation examId={exam.id} section={section} onSectionChange={onSectionChange} mobile />}>
-        <button type="button" className="prep-coin-button" aria-label={(rewards?.coins ?? 0) + ' coins. Open leaderboard'}
+        <button type="button" className="prep-coin-button" data-tooltip="Coins · Leaderboard" aria-label={(rewards?.coins ?? 0) + ' coins. Open leaderboard'}
           onClick={() => {
             if (section === 'progress') document.getElementById('coin-leaderboard')?.scrollIntoView({ block: 'start' });
             else onSectionChange('progress', exam.id, '?view=leaderboard');
@@ -394,15 +394,12 @@ export default function ExamPrepDashboard({
 
       <main key={section} id={'examprep-' + section} className="prep-main min-w-0 min-h-0 overflow-y-auto">
         <div className="prep-shell">
-          {section === 'overview' && (<div className="space-y-3">
-            <StudyOverview exam={exam} content={overview} questions={dbQuestions} bankStatus={questionBankStatus}
+          {section === 'overview' && (
+            <StudyOverview exam={exam} announcement={overview?.announcement} questions={dbQuestions} bankStatus={questionBankStatus}
               analysis={prepPerformance} attempts={examHistory} activity={practiceActivity}
-              progress={studyProgress} review={studyData.review} now={studyData.now} streak={studyStreak} onNavigate={onSectionChange}
-              onOpenRevision={() => { setActiveTool('revision'); onSectionChange('tools'); }}
+              progress={studyProgress} now={studyData.now} onNavigate={onSectionChange}
               onResumeExam={onResumeExam} onStartPractice={onStartPractice} onOpenLatestResult={onOpenLatestResult} />
-            {questionBankStatus === 'ready' &&
-              <QuestionCoverageRing covered={coverage.covered} total={dbQuestions.length} accuracy={progressTotals.accuracy} />}
-          </div>)}
+          )}
 
           {section === 'practice' && (
             <div className="space-y-4">
@@ -484,6 +481,11 @@ export default function ExamPrepDashboard({
                 </div>
                 <div id="study-tool-content" className="min-w-0">{studyToolContent}</div>
               </div>
+              {overview && <details className="prep-surface p-4 text-sm">
+                <summary className="cursor-pointer font-semibold">{overview.heading}</summary>
+                <p className="mt-2 whitespace-pre-wrap">{overview.summary}</p>
+                {exam.schemeUrl && <a href={exam.schemeUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold underline">Official SSC exam scheme</a>}
+              </details>}
             </div>
           )}
         </div>

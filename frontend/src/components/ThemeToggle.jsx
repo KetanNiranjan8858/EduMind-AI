@@ -52,7 +52,8 @@ export default function ThemeToggle({ floating = false }) {
   const label = theme === 'dark' ? 'Use light theme' : 'Use dark theme';
   return (
     <button type="button" className={'theme-toggle ' + (floating ? 'theme-toggle-floating' : 'theme-toggle-inline')}
-      aria-label={label} title={label} onClick={toggleTheme}>
+      aria-label={label} title={floating ? label : undefined}
+      data-tooltip={floating ? undefined : theme === 'dark' ? 'Light mode' : 'Dark mode'} onClick={toggleTheme}>
       <Icon size={18} aria-hidden="true" />
     </button>
   );

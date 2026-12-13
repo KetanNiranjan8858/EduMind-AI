@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, ArrowUpRight, BookOpen, CalendarCheck, CalendarDays, CircleHelp, FileText, Flame, Layers, ListChecks, Play, Rocket, Sparkles, Star, Target, TrendingUp, Trophy } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, FileText, Layers, ListChecks, Play, Rocket, Sparkles, Star, Target, TrendingUp, Trophy } from 'lucide-react';
 import { examPrepPath } from '../../data/examTracks';
 import { overviewQuestionActivity } from '../../utils/dailyActivity';
 import { pickPracticeQuestions, questionTopicKey, studyQuestionKey } from '../../utils/studyProgress';
@@ -9,11 +9,6 @@ const dailyGoal = 10;
 const number = new Intl.NumberFormat();
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const fullDay = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-const shortcuts = [
-  { section: 'tools', label: 'Study Tools', detail: 'Plan study time, review bookmarks, or ask the AI tutor.', icon: CalendarCheck },
-  { section: 'library', label: 'Study Library', detail: 'Find notes and previous-year question books by subject.', icon: BookOpen },
-  { section: 'progress', label: 'My progress', detail: 'Review weak topics and compare your latest mock papers.', icon: TrendingUp }
-];
 
 function IconTile({ icon: Icon }) {
   return <span className="overview-icon"><Icon size={21} aria-hidden="true" /></span>;
@@ -68,25 +63,13 @@ function PerformanceTrend({ days }) {
   );
 }
 
-function revisionTopics(review) {
-  const topics = new Map();
-  for (const entry of review) {
-    if (!entry.scheduled || !entry.question) continue;
-    const key = questionTopicKey(entry.question.subjectId, entry.question.topic);
-    if (!key) continue;
-    topics.set(key, (topics.get(key) ?? true) && entry.missed === false);
-  }
-  return { total: topics.size, completed: [...topics.values()].filter(Boolean).length };
-}
-
-export default function StudyOverview({ exam, content, questions, analysis, bankStatus, attempts, activity,
-  progress, review, now, streak, onNavigate, onOpenRevision, onResumeExam, onStartPractice, onOpenLatestResult }) {
+export default function StudyOverview({ exam, announcement, questions, analysis, bankStatus, attempts, activity,
+  progress, now, onNavigate, onResumeExam, onStartPractice, onOpenLatestResult }) {
   const { days, today, total, weekTotal } = overviewQuestionActivity(attempts, activity, progress, new Date(now));
   const { weakTopics, papers } = analysis;
   const [latest, previous] = papers;
   const scoreChange = previous ? latest.overallPercentage - previous.overallPercentage : null;
-  const revision = revisionTopics(review);
-  const important = questions.filter(question => question.important);
+  const importantCount = questions.filter(question => question.important).length;
 
   const questionPools = new Map();
   for (const question of questions) {
@@ -134,11 +117,6 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
     : goalReached ? 'You’ve reached today’s goal. Keep practicing to build on your progress.'
       : today.attempted ? 'Practice a few more questions today to stay on track for your goal.'
         : 'Start a short practice session to make progress toward today’s goal.';
-  const todayMetrics = [
-    { icon: CircleHelp, label: 'Questions attempted', value: number.format(today.attempted) },
-    { icon: Target, label: 'Accuracy', value: today.accuracy === null ? '—' : Math.round(today.accuracy) + '%' },
-    { icon: Flame, label: 'Streak', value: streak + (streak === 1 ? ' day' : ' days') }
-  ];
 
   return (
     <div className="prep-overview">
@@ -163,15 +141,23 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
           </div>
         </section>
 
-        <section className="prep-surface overview-today" aria-labelledby="overview-today-title">
-          <h2 id="overview-today-title"><CalendarDays size={24} aria-hidden="true" />Today at a glance</h2>
-          <dl>
-            {todayMetrics.map(({ icon, label, value }) => (
-              <div key={label}><dt><IconTile icon={icon} /><span>{label}</span></dt><dd>{value}</dd></div>
-            ))}
-          </dl>
+        <section className="prep-surface overview-important" aria-labelledby="overview-important-title">
+          <header className="overview-section-heading">
+            <IconTile icon={Star} />
+            <div>
+              <h2 id="overview-important-title">Important questions</h2>
+              <p>A few focused questions today can make tomorrow’s mock feel easier.</p>
+            </div>
+          </header>
+          <a className="prep-secondary" href={examPrepPath(exam.id, 'practice') + '?questions=important'}
+            onClick={event => followAppLink(event, () => onNavigate('practice', exam.id, '?questions=important'))}>
+            View important questions <ArrowRight size={16} aria-hidden="true" />
+          </a>
+          {importantCount > 0 && <p className="text-xs">{number.format(importantCount)} marked for revision</p>}
         </section>
       </div>
+
+      {announcement && <p className="prep-surface whitespace-pre-wrap px-4 py-3 text-sm font-semibold">{announcement}</p>}
 
       <dl className="overview-metrics" aria-label="Exam preparation summary">
         <Metric icon={Layers} label="Total Questions Attempted" value={number.format(total)}
@@ -179,10 +165,6 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
         <Metric icon={Trophy} label="Mock Test Score" value={latest ? latest.overallPercentage + '%' : '—'}
           detail={<span className="overview-pill">{scoreChange === null ? (latest ? 'Latest mock' : 'No mocks yet')
             : (scoreChange > 0 ? '+' : '') + scoreChange + ' pts vs. last mock'}</span>} />
-        <Metric icon={BookOpen} label="Revision Completion" value={revision.total ? Math.round(revision.completed / revision.total * 100) + '%' : '—'}
-          detail={<button type="button" className="overview-pill overview-revision" onClick={onOpenRevision}>
-            {revision.total ? revision.completed + ' / ' + revision.total + ' topics' : 'Open revision queue'}
-          </button>} />
       </dl>
 
       <div className="overview-insights">
@@ -215,20 +197,6 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
         <PerformanceTrend days={days} />
       </div>
 
-      <section className="prep-surface flex flex-wrap items-center justify-between gap-3 p-4" aria-labelledby="overview-important-title">
-        <div className="flex min-w-0 items-center gap-3">
-          <IconTile icon={Star} />
-          <div>
-            <h2 id="overview-important-title" className="font-bold">Important questions</h2>
-            <p className="text-sm">{important.length ? important.length + ' marked for focused revision' : 'Questions marked by your exam administrator appear here.'}</p>
-          </div>
-        </div>
-        <a className="prep-secondary" href={examPrepPath(exam.id, 'practice') + '?questions=important'}
-          onClick={event => followAppLink(event, () => onNavigate('practice', exam.id, '?questions=important'))}>
-          View important questions <ArrowRight size={16} aria-hidden="true" />
-        </a>
-      </section>
-
       <section className="prep-surface overview-recommended" aria-labelledby="overview-recommended-title">
         <header className="overview-section-heading">
           <IconTile icon={Sparkles} />
@@ -253,23 +221,6 @@ export default function StudyOverview({ exam, content, questions, analysis, bank
         </button>
       </section>
 
-      <nav className="overview-shortcuts" aria-label="Study shortcuts">
-        {shortcuts.map(({ section, label, detail, icon }) => (
-          <a key={section} className="prep-surface overview-shortcut" href={examPrepPath(exam.id, section)}
-            onClick={event => followAppLink(event, () => onNavigate(section))}>
-            <IconTile icon={icon} />
-            <div><strong>{label}</strong><p>{detail}</p></div>
-            <ArrowRight size={17} aria-hidden="true" />
-          </a>
-        ))}
-      </nav>
-
-      {content && <section className="prep-surface p-4 sm:p-5">
-        <h2 className="text-lg font-bold">{content.heading}</h2>
-        <p className="mt-1 whitespace-pre-wrap text-sm text-slate-300">{content.summary}</p>
-        {content.announcement && <p className="mt-2 whitespace-pre-wrap text-sm font-semibold">{content.announcement}</p>}
-        {exam.schemeUrl && <a href={exam.schemeUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex rounded text-sm font-semibold text-teal-800 underline">Official SSC exam scheme</a>}
-      </section>}
     </div>
   );
 }
