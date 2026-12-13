@@ -110,6 +110,7 @@ export default function App() {
   }, []);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [loginPromptMessage, setLoginPromptMessage] = useState('');
+  const supportLogin = useRef(false);
 
   // Workspace State
   const [workspaces, setWorkspaces] = useState([]);
@@ -923,6 +924,10 @@ export default function App() {
     setIsLoginModalOpen(false);
     setLoginPromptMessage('');
     localStorage.setItem('edumind_session_changed', String(Date.now()));
+    if (supportLogin.current) {
+      supportLogin.current = false;
+      if (viewMode === 'landing') return;
+    }
     if (['admin', 'studio', 'profile', 'exam', 'quick-practice', 'analytics'].includes(viewMode)) return;
     const requestedExam = examPrepRoute(window.location.pathname.toLowerCase());
     if (viewMode === 'examprep' && requestedExam && (requestedExam.section !== 'overview' || requestedExam.examId !== 'gate_cs')) return;
@@ -1061,12 +1066,20 @@ export default function App() {
           onOpenStudio={openStudio}
           onOpenProfile={openProfile}
           onOpenAdmin={() => navigateTo('/admin', 'admin')}
+          onSupportSignIn={() => {
+            supportLogin.current = true;
+            setIsLoginModalOpen(true);
+          }}
           onSignIn={() => {
+            supportLogin.current = false;
             setLoginPromptMessage('');
             setIsLoginModalOpen(true);
           }} />
         <LoginModal isOpen={isLoginModalOpen}
-          onClose={() => setIsLoginModalOpen(false)}
+          onClose={() => {
+            supportLogin.current = false;
+            setIsLoginModalOpen(false);
+          }}
           currentUser={currentUser}
           onLogin={handleLoginUser}
           onLogout={handleLogoutUser} />

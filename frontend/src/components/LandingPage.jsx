@@ -370,7 +370,7 @@ function FeatureShowcase() {
   );
 }
 
-export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpenStudio, onOpenProfile, onOpenAdmin, onSignIn }) {
+export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpenStudio, onOpenProfile, onOpenAdmin, onSignIn, onSupportSignIn }) {
   const storyRef = useRef(null);
   const [compact, setCompact] = useState(() =>
     typeof window !== 'undefined' && usesCompactLanding(window.matchMedia(compactLandingQuery)));
@@ -390,11 +390,11 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
   const destinations = [
     {
       id: 'exam', name: 'Exam Dashboard', path: examTrack.path, icon: GraduationCap,
-      label: examTrack.name, description: 'Practise by subject, take timed mocks, and review your results.', open: onOpenExam
+      label: examTrack.name, subtitle: 'Timed practice', description: 'Practise by subject, take timed mocks, and review your results.', open: onOpenExam
     },
     {
       id: 'studio', name: 'AI Studio', path: '/studio', icon: Layers3, theme: 'violet',
-      label: 'Personal workspace', description: 'Upload study material, chat with your sources, and create custom assessments.', open: onOpenStudio
+      label: 'Personal workspace', subtitle: 'Study workspace', description: 'Upload study material, chat with your sources, and create custom assessments.', open: onOpenStudio
     }
   ];
 
@@ -404,10 +404,10 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
       <div className="landing-dark landing-nav-shell" onPointerMove={compact ? undefined : moveSpotlight}>
         <header className="landing-nav landing-wrap">
           <a className="landing-brand" href="/" aria-label="EduMind AI home"><span><Brain size={21} /></span> EduMind<span className="landing-ai">AI</span></a>
-          <nav aria-label="Main navigation">
+          {!compact && <nav aria-label="Main navigation">
             <a href="#dashboard-choice">Dashboards</a>
             <a href="#features">Features</a>
-          </nav>
+          </nav>}
           <div className="landing-nav-actions">
             <ThemeToggle />
             {currentUser
@@ -459,13 +459,14 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
                   <p>Open your exam tools or study with your own materials.</p>
                 </div>
                 <div className="landing-destinations">
-                  {destinations.map(({ id, name, path, icon: Icon, theme, label, description, open }) => (
+                  {destinations.map(({ id, name, path, icon: Icon, theme, label, subtitle, description, open }) => (
                     <a className={theme ? 'landing-destination landing-theme-' + theme : 'landing-destination'} key={id} href={path}
                       onClick={event => followAppLink(event, open)}>
                       <span className="landing-tile-icon"><Icon size={25} aria-hidden="true" /></span>
                       <div>
                         {!compact && <span className="landing-card-label">{label}</span>}
                         <h3>{name}</h3>
+                        {compact && <p className="landing-card-subtitle">{subtitle}</p>}
                         {!compact && <p>{description}</p>}
                       </div>
                       <span className="landing-card-arrow" aria-hidden="true"><span>Open</span><ArrowRight size={15} /></span>
@@ -478,6 +479,11 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
         </div>
 
         <FeatureShowcase />
+        <section className="landing-support-section" aria-label="Candidate support">
+          <div className="landing-wrap">
+            <LandingSupport currentUser={currentUser} examId={examTrack.id} onSignIn={onSupportSignIn} />
+          </div>
+        </section>
       </main>
 
       <footer className="landing-footer">
@@ -498,7 +504,6 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
             <a href="/profile" onClick={event => followAppLink(event, onOpenProfile)}>My Profile</a>
             {currentUser?.role === 'admin' && <a href="/admin" onClick={event => followAppLink(event, onOpenAdmin)}><Shield size={15} aria-hidden="true" /> Admin portal</a>}
           </nav>
-          <LandingSupport email={currentUser?.email} examId={examTrack.id} />
         </div>
       </footer>
     </div>

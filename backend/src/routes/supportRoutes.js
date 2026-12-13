@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import db from '../config/db.js';
 import { supportedExam } from '../utils/examCatalog.js';
 import { sendSupportEmail, supportEmailConfigured } from '../utils/mailer.js';
+import { requireUser } from '../utils/session.js';
 
 const router = express.Router();
 const recentRequests = new Map();
@@ -11,7 +12,7 @@ const emailPattern = /^[^\s@<>",;:()\\[\]]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 
 router.get('/', (_req, res) => res.json({ available: true }));
 
-router.post('/', express.json({ limit: '12kb' }), async (req, res, next) => {
+router.post('/', requireUser, express.json({ limit: '12kb' }), async (req, res, next) => {
   const { email, category, message, examId = 'gate_cs' } = req.body || {};
   if (!supportedExam(examId)) {
     return res.status(400).json({ message: 'Choose an exam for your message.' });

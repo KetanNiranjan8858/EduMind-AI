@@ -288,8 +288,9 @@ test('sessions isolate data and enforce administrator access', async (t) => {
   assert.equal(inbox.reports[0].examId, 'gate_cs');
   assert.equal((await (await request('/api/admin/question-reports?examId=ssc_chsl', { cookie: adminCookie })).json()).total, 0);
   const enquiry = { category: 'Problem', email: 'candidate@example.test', message: 'I need help with my exam.', examId: 'ssc_chsl' };
-  await post('/api/support', { ...enquiry, examId: 'unknown' }, null, 400);
-  await post('/api/support', enquiry, null, 201);
+  await post('/api/support', enquiry, null, 401);
+  await post('/api/support', { ...enquiry, examId: 'unknown' }, bob.cookie, 400);
+  await post('/api/support', enquiry, bob.cookie, 201);
   await request('/api/admin/candidate-messages?examId=ssc_chsl', { cookie: bob.cookie, status: 403 });
   const gateInbox = await (await request('/api/admin/candidate-messages?examId=gate_cs', { cookie: adminCookie })).json();
   assert.equal(gateInbox.messages.length, 0);
