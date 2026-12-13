@@ -4,6 +4,7 @@ import { examSubjects } from './examPrepController.js';
 import { allCustomExams, attemptExamId, supportedExam, targetExamId } from '../utils/examCatalog.js';
 import { gradeAttempt } from '../utils/examScoring.js';
 import { getPracticeActivity } from './practiceActivityController.js';
+import { getStudentCoinTotal } from '../utils/questionProgress.js';
 
 export function getStudentPerformance(req, res) {
   return showStudentProfile(req, res, req.params.userId);
@@ -27,9 +28,10 @@ async function showStudentProfile(req, res, userId, owner = false) {
     }
 
     // Fetch student's exam attempts
-    const [allAttempts, allPractice] = await Promise.all([
+    const [allAttempts, allPractice, coins] = await Promise.all([
       db.query('SELECT * FROM exam_attempts WHERE user_id = ? ORDER BY submitted_at DESC', [userId]),
-      getPracticeActivity(userId)
+      getPracticeActivity(userId),
+      owner ? null : getStudentCoinTotal(userId)
     ]);
     const studentAttempts = examId ? allAttempts.filter(attempt => attemptExamId(attempt) === examId) : allAttempts;
     const practiceActivity = examId ? allPractice.filter(run => (run.examId || 'gate_cs') === examId) : allPractice;
@@ -113,6 +115,7 @@ async function showStudentProfile(req, res, userId, owner = false) {
       student: userProfile(student),
       practiceActivity,
       summary: {
+        ...(coins === null ? {} : { coins }),
         totalTests: parsedAttempts.length,
         totalAttempted: parsedAttempts.reduce((s, a) => s + a.attemptedCount, 0),
         totalCorrect: parsedAttempts.reduce((s, a) => s + a.correctCount, 0),

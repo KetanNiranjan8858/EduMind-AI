@@ -1,12 +1,13 @@
 import React from 'react';
 
-export default function StudentProfileFields({ student }) {
+export default function StudentProfileFields({ student, coins }) {
   const values = [
     ['Full name', student.name], ['Sign-in email', student.email], ['Mobile number', student.mobileNumber], ['Candidate ID', student.candidateId],
     ['Target exam', student.targetExam || 'GATE CS / IT'],
     ['Sign-in method', student.authProvider === 'google' ? 'Google' : 'Email and password'],
     ['Member since', student.createdAt ? new Date(student.createdAt).toLocaleDateString() : null]
   ];
+  if (typeof coins === 'number') values.push(['Coins earned', coins.toLocaleString()]);
 
   return (
     <dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

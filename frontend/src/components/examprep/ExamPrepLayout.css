@@ -56,6 +56,27 @@ html:has(.exam-prep-frame), body:has(.exam-prep-frame) {
 
 .prep-shell { max-width: 86rem; margin-inline: auto; padding: clamp(.85rem, 2.2vw, 1.65rem); }
 .prep-coverage-ring { display: flex; align-items: center; gap: 1rem; }
+
+.prep-leaderboard-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(100%, 27rem);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  border: 0;
+  color: light-dark(#173b34, #e5f5ed);
+  background: light-dark(#fffefa, #182a24);
+  box-shadow: -12px 0 40px #102a2540;
+}
+
+.prep-leaderboard-drawer::backdrop { background: #10252280; }
+.prep-leaderboard-viewer { background: light-dark(#e6f4e9, #28483b); }
+
 .prep-coverage-gauge {
   display: grid;
   place-items: center;

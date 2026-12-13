@@ -7,7 +7,18 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import { hashPassword } from '../src/utils/security.js';
-import { adaptiveOrder } from '../src/utils/questionProgress.js';
+import { adaptiveOrder, rankCoinEarners } from '../src/utils/questionProgress.js';
+
+test('the leaderboard returns 15 names and the full rank of a student outside the top 15', () => {
+  const users = Array.from({ length: 18 }, (_, index) => ({ id: 'candidate-' + index, name: 'Candidate ' + index }));
+  const totals = users.map((user, index) => ({ user_id: user.id, coins: 17 - index })).reverse();
+  const leaderboard = rankCoinEarners(users[16].id, totals, users);
+
+  assert.deepEqual(leaderboard.entries.map(entry => entry.name), users.slice(0, 15).map(user => user.name));
+  assert.deepEqual(leaderboard.entries.map(entry => entry.rank), users.slice(0, 15).map((_, index) => index + 1));
+  assert.deepEqual(leaderboard.viewer, { rank: 17, coins: 1, you: true, name: 'Candidate 16' });
+  assert.equal(rankCoinEarners(users[17].id, totals, users).viewer, null);
+});
 
 test('adaptive mock ordering gives a weaker topic a larger share', () => {
   const bank = ['Strong', 'Weak'].flatMap(topic => Array.from({ length: 12 }, () => ({ subject_id: 'os', topic })));
@@ -297,7 +308,9 @@ test('sessions isolate data and enforce administrator access', async (t) => {
     const leaderboard = await (await request(leaderboardPath, { cookie: alice.cookie })).json();
     assert.deepEqual(leaderboard.answered, []);
     assert.equal(leaderboard.entries[0].coins, 29);
-    assert.match(leaderboard.entries[0].name, /^Student [A-F0-9]{7}$/);
+    assert.equal(leaderboard.entries[0].name, changes.name);
+    assert.deepEqual(rewards.viewer, { rank: 1, coins: 29, you: true, name: changes.name });
+    assert.equal((await (await performanceFor('ssc_chsl')).json()).summary.coins, 29);
     const yesterday = { ...practice('earlier-coin-attempt', [ids[0]]), completedAt: Date.now() - 86_400_000 };
     await post('/api/examprep/practice-activity', yesterday, alice.cookie, 201);
     await post('/api/examprep/practice-activity', { ...yesterday, completedAt: Date.now() }, alice.cookie);

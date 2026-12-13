@@ -100,7 +100,7 @@ export default function StudentDetailModal({
             </div>
           ) : (
             <>
-              <StudentProfileFields student={data.student} />
+              <StudentProfileFields student={data.student} coins={data.summary?.coins} />
               <DailyQuestionActivity attempts={data.attempts.filter(attempt => attempt.category === 'examprep')}
                 activity={data.practiceActivity} />
               {/* Top Stats Cards */}

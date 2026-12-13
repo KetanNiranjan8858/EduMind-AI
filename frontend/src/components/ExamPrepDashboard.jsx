@@ -22,7 +22,7 @@ import { formatTime, summarizeExamSubjects } from '../utils/helpers';
 import { isPerformanceQuestion, prepCoachingContext } from '../utils/prepPerformance';
 import { questionProgressTotals } from '../utils/dailyActivity';
 import { studyQuestionKey } from '../utils/studyProgress';
-import PrepRewards, { QuestionCoverageRing } from './examprep/PrepRewards';
+import PrepRewards, { CoinLeaderboardSidebar, QuestionCoverageRing } from './examprep/PrepRewards';
 import { questionCoverage } from '../utils/questionCoverage';
 
 const studyTools = [
@@ -73,6 +73,8 @@ export default function ExamPrepDashboard({
   const [rewards, setRewards] = useState(null);
   const [rewardError, setRewardError] = useState('');
   const [rewardRefresh, setRewardRefresh] = useState(0);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const refreshRewards = () => setRewardRefresh(value => value + 1);
   const lastPaperId = examHistory[0]?.id;
   const lastPracticeId = practiceActivity?.[0]?.id;
 
@@ -362,8 +364,8 @@ export default function ExamPrepDashboard({
         onAccount={onOpenAccount} switchPath="/studio" onSwitch={onReturnToStudio}
         accountMenu={<ExamPrepNavigation examId={exam.id} section={section} onSectionChange={onSectionChange} mobile />}>
         <button type="button" className="prep-coin-button" data-tooltip="Coins · Leaderboard" aria-label={(rewards?.coins ?? 0) + ' coins. Open leaderboard'}
-          aria-current={section === 'leaderboard' ? 'page' : undefined}
-          onClick={() => onSectionChange('leaderboard', exam.id)}>
+          aria-haspopup="dialog" aria-expanded={showLeaderboard} aria-controls="coin-leaderboard-drawer"
+          onClick={() => { setShowLeaderboard(true); refreshRewards(); }}>
           <Coins size={16} aria-hidden="true" />{rewards?.coins?.toLocaleString() ?? '—'}
         </button>
       </DashboardHeader>
@@ -438,7 +440,7 @@ export default function ExamPrepDashboard({
           {section === 'leaderboard' && (
             <div className="mx-auto max-w-3xl space-y-4">
               <button type="button" className="prep-secondary" onClick={() => onSectionChange('progress', exam.id)}>Back to Progress</button>
-              <PrepRewards data={rewards} error={rewardError} onRefresh={() => setRewardRefresh(value => value + 1)} />
+              <PrepRewards data={rewards} error={rewardError} onRefresh={refreshRewards} />
             </div>
           )}
 
@@ -463,6 +465,9 @@ export default function ExamPrepDashboard({
           )}
         </div>
       </main>
+
+      <CoinLeaderboardSidebar open={showLeaderboard} onClose={() => setShowLeaderboard(false)}
+        data={rewards} error={rewardError} onRefresh={refreshRewards} />
 
       {/* 4. Subject-Wise Detailed Analytics Modal */}
       <SubjectAnalyticsModal

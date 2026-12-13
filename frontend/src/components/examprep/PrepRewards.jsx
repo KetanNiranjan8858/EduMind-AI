@@ -1,4 +1,5 @@
-import { Coins, Gift, Trophy } from 'lucide-react';
+import { useEffect, useId, useRef } from 'react';
+import { Coins, Gift, Trophy, X } from 'lucide-react';
 
 export function QuestionCoverageRing({ covered, total, accuracy }) {
   const percent = total > 0 ? 100 * covered / total : 0;
@@ -17,10 +18,31 @@ export function QuestionCoverageRing({ covered, total, accuracy }) {
   );
 }
 
-export default function PrepRewards({ data, error, onRefresh }) {
+function CoinRank({ entry }) {
   return (
-    <section className="prep-surface min-w-0 space-y-3 p-3.5 sm:p-5" aria-labelledby="coin-leaderboard-title">
-      <h2 id="coin-leaderboard-title" className="flex items-center gap-2 text-lg font-bold"><Trophy size={18} aria-hidden="true" /> Coin leaderboard</h2>
+    <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-2 py-2.5 text-sm">
+      <span className="tabular-nums">#{entry.rank}</span>
+      <span className={entry.you ? 'break-words font-bold' : 'break-words'}>
+        {entry.name}{entry.you && ' (you)'}
+      </span>
+      <span className="inline-flex items-center gap-1 tabular-nums">
+        <Coins size={15} aria-hidden="true" /> {entry.coins.toLocaleString()}
+      </span>
+    </div>
+  );
+}
+
+export default function PrepRewards({ data, error, onRefresh, onClose }) {
+  const titleId = useId();
+  const viewer = data?.viewer;
+  return (
+    <section className={onClose ? 'space-y-3 p-4 sm:p-5' : 'prep-surface min-w-0 space-y-3 p-3.5 sm:p-5'} aria-labelledby={titleId}>
+      <header className="flex items-center justify-between gap-3">
+        <h2 id={titleId} className="flex items-center gap-2 text-lg font-bold"><Trophy size={18} aria-hidden="true" /> Coin leaderboard</h2>
+        {onClose && <button type="button" className="prep-secondary" aria-label="Close coin leaderboard" onClick={onClose}>
+          <X size={18} aria-hidden="true" />
+        </button>}
+      </header>
       <p className="text-sm">Each question earns coins once per day. Hard earns 2 coins. Other levels earn 1.</p>
       <p className="flex items-center gap-2 text-sm font-semibold"><Gift size={16} aria-hidden="true" />
         {data && data.coins >= data.milestone ? 'Goodies milestone reached' : 'Earn 10,000 coins to unlock the goodies milestone'}
@@ -32,13 +54,37 @@ export default function PrepRewards({ data, error, onRefresh }) {
           !data.entries.length ? <p className="text-sm">The first coin earners will appear here.</p> :
             <ol className="divide-y divide-sand-300">
               {data.entries.map(entry => (
-                <li key={entry.rank} className="grid grid-cols-[2.5rem_1fr_auto] items-center gap-2 py-2 text-sm">
-                  <span>#{entry.rank}</span><span className={entry.you ? 'font-bold' : undefined}>{entry.you ? 'You' : entry.name}</span>
-                  <span className="inline-flex items-center gap-1"><Coins size={15} aria-hidden="true" /> {entry.coins.toLocaleString()}</span>
+                <li key={entry.rank}>
+                  <CoinRank entry={entry} />
                 </li>
               ))}
             </ol>}
-      {data?.rank > data?.entries.length && <p className="text-sm">Your rank is #{data.rank}.</p>}
+      {!error && viewer && viewer.rank > data.entries.length && (
+        <div className="prep-leaderboard-viewer rounded-xl px-3 pt-2">
+          <h3 className="text-xs font-semibold">Your position</h3>
+          <CoinRank entry={viewer} />
+        </div>
+      )}
     </section>
+  );
+}
+
+export function CoinLeaderboardSidebar({ open, onClose, data, error, onRefresh }) {
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return (
+    <dialog id="coin-leaderboard-drawer" ref={dialogRef} className="prep-leaderboard-drawer"
+      aria-label="Coin leaderboard" onClose={onClose}
+      onClick={event => {
+        if (event.target === event.currentTarget && event.clientX < event.currentTarget.getBoundingClientRect().left) onClose();
+      }}>
+      <PrepRewards data={data} error={error} onRefresh={onRefresh} onClose={onClose} />
+    </dialog>
   );
 }

@@ -440,6 +440,10 @@ export async function query(sql, params = []) {
   // =========================================================================
   // 1. USERS & CANDIDATE AUTHENTICATION (Shared Universal Identity)
   // =========================================================================
+  if (lowerSql === 'select id, name from users') {
+    return readLandingStore().users.map(({ id, name }) => ({ id, name }));
+  }
+
   if (lowerSql.startsWith('select * from users')) {
     const landingStore = readLandingStore();
     let list = [...(landingStore.users || [])];
@@ -1073,6 +1077,12 @@ export async function query(sql, params = []) {
 
   if (lowerSql.startsWith('select * from exam_question_progress where user_id =')) {
     return readExamPrepStore().exam_question_progress.filter(row => row.user_id === params[0] && row.exam_id === params[1]);
+  }
+
+  if (lowerSql.startsWith('select sum(coins) as coins from exam_question_progress where user_id =')) {
+    const coins = readExamPrepStore().exam_question_progress.reduce((total, row) =>
+      row.user_id === params[0] ? total + Number(row.coins) : total, 0);
+    return [{ coins }];
   }
 
   if (lowerSql.startsWith('select user_id, sum(coins) as coins from exam_question_progress')) {

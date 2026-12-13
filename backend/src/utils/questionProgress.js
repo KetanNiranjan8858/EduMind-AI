@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import db from '../config/db.js';
 import { attemptExamId } from './examCatalog.js';
 import { gradeAttempt } from './examScoring.js';
@@ -7,6 +6,7 @@ import { userProfile } from './session.js';
 
 export const adaptiveMinimum = 15;
 export const rewardMilestone = 10_000;
+const leaderboardSize = 15;
 
 function topicKey(question) {
   const topic = question.topic?.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -106,18 +106,30 @@ export function adaptiveOrder(questions, topics) {
   }).sort((a, b) => a.order - b.order).map(item => item.question);
 }
 
+export function rankCoinEarners(userId, totals, users) {
+  const students = new Map(users.filter(user => userProfile(user).role === 'student')
+    .map(user => [user.id, user.name?.trim() || 'Student']));
+  const ranked = totals.filter(row => students.has(row.user_id) && Number(row.coins) > 0)
+    .sort((a, b) => Number(b.coins) - Number(a.coins) || a.user_id.localeCompare(b.user_id));
+  const rankedEntry = (row, index) => ({
+    rank: index + 1, coins: Number(row.coins), you: row.user_id === userId,
+    name: students.get(row.user_id)
+  });
+  const entries = ranked.slice(0, leaderboardSize).map(rankedEntry);
+  const index = ranked.findIndex(row => row.user_id === userId);
+  const viewer = index >= 0 ? rankedEntry(ranked[index], index) : null;
+  return { coins: viewer?.coins ?? 0, rank: viewer?.rank ?? null, milestone: rewardMilestone, entries, viewer };
+}
+
 export async function getCoinLeaderboard(userId) {
   const [totals, users] = await Promise.all([
     db.query('SELECT user_id, SUM(coins) AS coins FROM exam_question_progress GROUP BY user_id'),
-    db.query('SELECT * FROM users')
+    db.query('SELECT id, name FROM users')
   ]);
-  const students = new Set(users.filter(user => userProfile(user).role === 'student').map(user => user.id));
-  const ranked = totals.filter(row => students.has(row.user_id))
-    .sort((a, b) => Number(b.coins) - Number(a.coins) || a.user_id.localeCompare(b.user_id));
-  const entries = ranked.slice(0, 20).map((row, index) => ({
-    rank: index + 1, coins: Number(row.coins), you: row.user_id === userId,
-    name: 'Student ' + createHash('sha256').update(row.user_id).digest('hex').slice(0, 7).toUpperCase()
-  }));
-  const index = ranked.findIndex(row => row.user_id === userId);
-  return { coins: Number(ranked[index]?.coins || 0), rank: index >= 0 ? index + 1 : null, milestone: rewardMilestone, entries };
+  return rankCoinEarners(userId, totals, users);
+}
+
+export async function getStudentCoinTotal(userId) {
+  const [total] = await db.query('SELECT SUM(coins) AS coins FROM exam_question_progress WHERE user_id = ?', [userId]);
+  return Number(total?.coins ?? 0);
 }
