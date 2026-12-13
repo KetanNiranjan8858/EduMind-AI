@@ -139,9 +139,9 @@ export default function ExamPrepDashboard({
 
   // Left Sidebar: Checkbox selection of subjects (Default: ['all'])
   const [selectedSubjectIds, setSelectedSubjectIds] = useState(['all']);
-  const requestedBank = new URLSearchParams(librarySearch).get('questions');
+  const practiceQuery = new URLSearchParams(librarySearch);
+  const requestedBank = practiceQuery.get('questions');
   const questionMode = ['important', 'pyq', 'saved'].includes(requestedBank) ? requestedBank : 'mock';
-  const [pyqYear, setPyqYear] = useState('');
 
   // Modal State: Subject-wise Detailed Analytics Modal
   const [showSubjectAnalytics, setShowSubjectAnalytics] = useState(false);
@@ -325,9 +325,11 @@ export default function ExamPrepDashboard({
 
   const subjectBank = dbQuestions.filter(question => isAllSelected || selectedSubjectIds.includes(question.subjectId));
   const pyqYears = [...new Set(dbQuestions.map(question => question.pyqYear).filter(Boolean))].sort((a, b) => b - a);
+  const requestedYear = Number(practiceQuery.get('year'));
+  const pyqYear = pyqYears.includes(requestedYear) ? requestedYear : null;
   const filteredBank = subjectBank.filter(question => questionMode === 'saved'
     ? studyProgress.review[studyQuestionKey(question)]?.bookmarked : questionMode === 'important'
-      ? question.important : question.pyqYear && (!pyqYear || String(question.pyqYear) === pyqYear));
+      ? question.important : question.pyqYear && (!pyqYear || question.pyqYear === pyqYear));
   const coverage = useMemo(() => questionCoverage(dbQuestions, examHistory, practiceActivity || [],
     studyProgress.topicRuns || [], rewards?.answered || []), [dbQuestions, examHistory, practiceActivity, studyProgress.topicRuns, rewards]);
   const progressTotals = questionProgressTotals(examHistory, practiceActivity || [], studyProgress);
@@ -340,25 +342,20 @@ export default function ExamPrepDashboard({
   const subjectFilters = <ExamPrepSubjectSidebar className="w-full"
     subjects={dbSubjects} isAllSelected={isAllSelected} selectedSubjectIds={selectedSubjectIds}
     onToggleSubject={handleToggleSubject} onSelectAll={() => setSelectedSubjectIds(['all'])}
-    onClearAll={() => setSelectedSubjectIds([])} allSubjectIds={allSubjectIds}>
-    <div className="space-y-2 border-b border-sand-300 p-3">
-      <label className="block text-sm font-semibold">Question source
-        <select aria-label="Question source" value={questionMode} className="prep-bank-select"
-          onChange={event => onSectionChange('practice', exam.id, event.target.value === 'mock' ? '' : '?questions=' + event.target.value)}>
-          <option value="mock">Mock tests</option>
-          <option value="saved">My important questions</option>
-          <option value="important">Recommended important questions</option>
-          <option value="pyq">PYQs by year</option>
-        </select>
-      </label>
-      {questionMode === 'pyq' && <label className="block text-sm font-semibold">PYQ year
-        <select value={pyqYear} className="prep-bank-select" onChange={event => setPyqYear(event.target.value)}>
-          <option value="">All years</option>
-          {pyqYears.map(year => <option key={year} value={year}>{year}</option>)}
-        </select>
-      </label>}
-    </div>
-  </ExamPrepSubjectSidebar>;
+    onClearAll={() => setSelectedSubjectIds([])} allSubjectIds={allSubjectIds} />;
+
+  const pyqFilter = (
+    <select aria-label="PYQ year" className="prep-pyq-filter" value={questionMode === 'pyq' ? (pyqYear || 'all') : ''}
+      onChange={event => {
+        const year = event.target.value;
+        const query = year ? '?questions=pyq' + (year === 'all' ? '' : '&year=' + year) : '';
+        onSectionChange('practice', exam.id, query);
+      }}>
+      <option value="">{questionMode === 'pyq' ? 'Back to mock tests' : 'PYQs by year'}</option>
+      <option value="all">All PYQ years</option>
+      {pyqYears.map(year => <option key={year} value={year}>{year} PYQs</option>)}
+    </select>
+  );
 
   const studyToolContent = activeTool === 'tasks' ? <StudyTaskList {...studyTasks} />
     : activeTool === 'tutor' ? (
@@ -415,16 +412,20 @@ export default function ExamPrepDashboard({
               </header>
               <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
                 <details className="prep-surface xl:hidden">
-                  <summary className="cursor-pointer p-3 text-sm font-semibold text-teal-900">Filter by subject, important questions, or PYQ year</summary>
+                  <summary className="cursor-pointer p-3 text-sm font-semibold text-teal-900">Filter by subject</summary>
                   <div className="px-2 pb-2">{subjectFilters}</div>
                 </details>
                 {questionMode === 'mock' ? <ExamPrepTestsView exam={exam}
                   tests={publishedTests} attempts={examHistory} loading={loadingDb}
                   selectedSubjectIds={selectedSubjectIds} isAllSelected={isAllSelected} dbSubjects={dbSubjects}
                   onLaunchExam={onLaunchExam} onReviewAttempt={onReviewAttempt} onOpenGenerateModal={() => setShowGenerateModal(true)}
-                  onDeleteTest={handleDeleteTest} canDeleteTest={test => test.isPrivate || currentUser.role === 'admin'} />
-                  : <QuestionBankPractice key={JSON.stringify([questionMode, pyqYear, selectedSubjectIds])} kind={questionMode}
-                    year={pyqYear} questions={filteredBank} bankStatus={questionBankStatus} onStartPractice={onStartPractice} />}
+                  onDeleteTest={handleDeleteTest} canDeleteTest={test => test.isPrivate || currentUser.role === 'admin'}
+                  pyqFilter={pyqFilter} />
+                  : <div className="min-w-0 space-y-3">
+                    {questionMode === 'pyq' && <div className="prep-surface px-3 py-2 sm:px-4">{pyqFilter}</div>}
+                    <QuestionBankPractice key={JSON.stringify([questionMode, pyqYear, selectedSubjectIds])} kind={questionMode}
+                      year={pyqYear} questions={filteredBank} bankStatus={questionBankStatus} onStartPractice={onStartPractice} />
+                  </div>}
                 <div className="hidden xl:block">{subjectFilters}</div>
               </div>
             </div>

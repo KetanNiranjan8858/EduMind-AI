@@ -99,15 +99,17 @@ html:has(.exam-prep-frame), body:has(.exam-prep-frame) {
 .prep-surface { border: 1px solid #e0d9ca; border-radius: 1rem; background: #fff; box-shadow: 0 3px 12px #392e1b08; }
 .prep-page-title h2 { color: #163b35; font-size: clamp(1.5rem, 3vw, 2.125rem); font-weight: 770; letter-spacing: -.035em; line-height: 1.1; }
 .prep-page-title p { margin-top: .45rem; color: #4e635b; font-size: .9rem; }
-.prep-bank-select {
+.prep-pyq-filter {
   display: block;
-  width: 100%;
+  max-width: 100%;
+  min-width: 10rem;
   min-height: 2.5rem;
-  margin-top: .25rem;
-  padding-inline: .45rem;
+  padding-inline: .65rem;
   border: 1px solid light-dark(#dcd2c0, #436358);
   border-radius: .55rem;
   background: light-dark(#fffefa, #203832);
+  font-size: .82rem;
+  font-weight: 650;
 }
 .prep-bank-question {
   display: grid;

@@ -22,7 +22,7 @@ function formatDuration(seconds) {
 }
 
 export default function ExamPrepTestsView({
-  mobileFilters,
+  pyqFilter,
   tests = [],
   attempts = [],
   loading = false,
@@ -37,7 +37,6 @@ export default function ExamPrepTestsView({
   canDeleteTest
 }) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedDifficulty, setSelectedDifficulty] = useState('all'); // 'all' | 'Hard' | 'Medium' | 'Easy'
 
   // Match test to its latest recorded attempt
   function getLatestAttemptForTest(test) {
@@ -74,14 +73,7 @@ export default function ExamPrepTestsView({
         }
       }
 
-      // 2. Difficulty filter
-      if (selectedDifficulty !== 'all') {
-        if ((test.difficulty || '').toLowerCase() !== selectedDifficulty.toLowerCase()) {
-          return false;
-        }
-      }
-
-      // 3. Search query filter
+      // Search by title or subject.
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const inTitle = (test.title || '').toLowerCase().includes(q);
@@ -91,7 +83,7 @@ export default function ExamPrepTestsView({
 
       return true;
     });
-  }, [tests, selectedSubjectIds, isAllSelected, selectedDifficulty, searchQuery, dbSubjects]);
+  }, [tests, selectedSubjectIds, isAllSelected, searchQuery, dbSubjects]);
 
   const activeSubjectTitle = useMemo(() => {
     if (isAllSelected) return 'All ' + exam.name + ' subjects';
@@ -105,7 +97,6 @@ export default function ExamPrepTestsView({
 
   return (
     <div className="min-w-0 space-y-3">
-      {mobileFilters}
       <section aria-label="Timed mock tests" className="prep-surface overflow-hidden">
         <div className="space-y-3 border-b border-sand-300 p-4">
           <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -141,7 +132,6 @@ export default function ExamPrepTestsView({
             </button>
           </div>
 
-          {/* Search & Difficulty Filter Bar */}
           <div className="flex items-center gap-2 flex-wrap pt-1">
             {/* Search Input */}
             <div className="relative min-w-0 w-full sm:w-auto sm:flex-1 sm:min-w-[200px]">
@@ -156,24 +146,7 @@ export default function ExamPrepTestsView({
               />
             </div>
 
-            {/* Difficulty Filter Pills */}
-            <div className="flex flex-wrap items-center gap-1 bg-[#FAF7F2] p-1 rounded-xl border border-[#E6DFD3]">
-              {['all', 'Mixed', 'Hard', 'Medium', 'Easy'].map((diff) => (
-                <button
-                  key={diff}
-                  type="button"
-                  aria-pressed={selectedDifficulty === diff}
-                  onClick={() => setSelectedDifficulty(diff)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    selectedDifficulty === diff
-                      ? 'bg-[#173F3D] text-white shadow-2xs'
-                      : 'text-[#78716C] hover:text-[#1C1917]'
-                  }`}
-                >
-                  {diff === 'all' ? 'All levels' : diff}
-                </button>
-              ))}
-            </div>
+            {pyqFilter}
           </div>
         </div>
 
