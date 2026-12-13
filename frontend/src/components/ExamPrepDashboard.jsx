@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Bookmark, CheckCircle2, ClipboardList, Coins, ListChecks, MessageSquare, Target, Trophy, XCircle } from 'lucide-react';
+import { Bookmark, CheckCircle2, ClipboardList, Clock, Coins, ListChecks, MessageSquare, SkipForward, Target, Trophy, XCircle } from 'lucide-react';
 import { sendChatMessage, fetchCoinLeaderboard, fetchExamDashboard, fetchExamPrepSubjects, fetchExamPrepTests, deleteExamPrepTest } from '../utils/api';
 import { useAdminPasswordConfirmation } from './admin/AdminPasswordConfirmation';
 import DashboardHeader from './DashboardHeader';
@@ -16,15 +16,14 @@ import StudyTaskList from './examprep/StudyTaskList';
 import StudyOverview from './examprep/StudyOverview';
 import PrepPerformanceAnalysis from './examprep/PrepPerformanceAnalysis';
 import QuestionBankPractice from './examprep/QuestionBankPractice';
-import GatePaperPicker, { availableGatePapers } from './examprep/GatePaperPicker';
 import './examprep/ExamPrepLayout.css';
 import ResourceLibrary from './examprep/ResourceLibrary';
-import { summarizeExamSubjects } from '../utils/helpers';
+import { formatTime, summarizeExamSubjects } from '../utils/helpers';
 import { isPerformanceQuestion, prepCoachingContext } from '../utils/prepPerformance';
 import { questionProgressTotals } from '../utils/dailyActivity';
 import { studyQuestionKey } from '../utils/studyProgress';
 import PrepRewards, { QuestionCoverageRing } from './examprep/PrepRewards';
-import QuestionProgressTable, { questionCoverage } from './examprep/QuestionProgressTable';
+import { questionCoverage } from '../utils/questionCoverage';
 
 const studyTools = [
   { id: 'tasks', label: 'Study to-do list', icon: ClipboardList },
@@ -89,12 +88,6 @@ export default function ExamPrepDashboard({
     return () => controller.abort();
   }, [currentUser?.id, exam.id, lastPaperId, lastPracticeId, rewardRefresh]);
 
-  useEffect(() => {
-    if (section === 'progress' && new URLSearchParams(librarySearch).get('view') === 'leaderboard') {
-      document.getElementById('coin-leaderboard')?.scrollIntoView({ block: 'start' });
-    }
-  }, [section, librarySearch]);
-
   // Handle test created from modal
   function handleTestGenerated(newTest) {
     const test = { ...newTest, title: newTest.title || newTest.quizTitle };
@@ -142,7 +135,7 @@ export default function ExamPrepDashboard({
   const [selectedSubjectIds, setSelectedSubjectIds] = useState(['all']);
   const practiceQuery = new URLSearchParams(librarySearch);
   const requestedBank = practiceQuery.get('questions');
-  const questionMode = ['important', 'pyq', 'saved'].includes(requestedBank) ? requestedBank : 'mock';
+  const questionMode = ['important', 'saved'].includes(requestedBank) ? requestedBank : 'mock';
 
   // Modal State: Subject-wise Detailed Analytics Modal
   const [showSubjectAnalytics, setShowSubjectAnalytics] = useState(false);
@@ -211,25 +204,29 @@ export default function ExamPrepDashboard({
 
   const subjectProgress = useMemo(() => summarizeExamSubjects(examHistory), [examHistory]);
   const studyData = useStudentStudyData(dbQuestions, dbSubjects, subjectProgress, studyProgress);
-  const attemptedSubjectIds = new Set(dbSubjects.filter(subject => subjectProgress.has(subject.id)).map(subject => subject.id));
+  const coverage = useMemo(() => questionCoverage(dbQuestions, examHistory, practiceActivity || [],
+    studyProgress.topicRuns || [], rewards?.answered || []), [dbQuestions, examHistory, practiceActivity, studyProgress.topicRuns, rewards]);
 
   const accuracy =
     totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
 
   // Detailed Subject-Wise Analytics Breakdown
   const subjectAnalytics = useMemo(() => {
+    const rows = new Map(coverage.rows.map(row => [row.id, row]));
     return dbSubjects.filter((s) => s.id !== 'all').map((subject) => {
-      const { attempted = 0, correct = 0, timeSeconds = 0, attemptsCount = 0 } = subjectProgress.get(subject.id) || {};
-      const incorrect = attempted - correct;
+      const mock = subjectProgress.get(subject.id);
+      const { attempted = 0, correct = 0, wrong: incorrect = 0 } = rows.get(subject.id) || {};
+      const scored = correct + incorrect;
+      const attemptsCount = mock?.attemptsCount || 0;
 
-      const subjAccuracy = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
-      const avgTime = attempted > 0 ? Math.round(timeSeconds / attempted) : 0;
+      const subjAccuracy = scored ? Math.round((correct / scored) * 100) : null;
+      const avgTime = mock?.attempted ? Math.round(mock.timeSeconds / mock.attempted) : 0;
 
       const bankQuestionsCount = subject.questionCount ?? 0;
 
-      let status = 'Not Attempted';
+      let status = attempted > 0 ? 'Score unavailable' : 'Not Attempted';
       let statusColor = 'slate';
-      if (attemptsCount > 0) {
+      if (scored > 0) {
         if (subjAccuracy >= 75) {
           status = 'Strong';
           statusColor = 'emerald';
@@ -255,10 +252,11 @@ export default function ExamPrepDashboard({
         statusColor
       };
     });
-  }, [dbSubjects, subjectProgress]);
+  }, [dbSubjects, subjectProgress, coverage]);
+  const attemptedSubjectIds = new Set(subjectAnalytics.filter(subject => subject.attempted > 0).map(subject => subject.id));
 
   const { focusSubject, bestSubject } = useMemo(() => {
-    const subjectsWithAnswers = subjectAnalytics.filter(subject => subject.attempted > 0)
+    const subjectsWithAnswers = subjectAnalytics.filter(subject => subject.accuracy !== null)
       .sort((a, b) => a.accuracy - b.accuracy);
     const weakest = subjectsWithAnswers[0];
     const strongest = subjectsWithAnswers.at(-1);
@@ -325,42 +323,21 @@ export default function ExamPrepDashboard({
   }
 
   const subjectBank = dbQuestions.filter(question => isAllSelected || selectedSubjectIds.includes(question.subjectId));
-  const pyqPapers = useMemo(() => availableGatePapers(dbQuestions), [dbQuestions]);
-  const pyqYears = [...new Set(pyqPapers.map(({ year }) => year))];
-  const requestedYear = Number(practiceQuery.get('year'));
-  const pyqYear = pyqYears.includes(requestedYear) ? requestedYear : null;
-  const pyqSets = pyqPapers.filter(paper => paper.year === pyqYear).map(paper => paper.set);
-  const requestedSet = practiceQuery.get('set');
-  const pyqSet = pyqSets.includes(requestedSet) ? requestedSet : null;
   const filteredBank = subjectBank.filter(question => questionMode === 'saved'
     ? studyProgress.review[studyQuestionKey(question)]?.bookmarked : question.important);
-  const coverage = useMemo(() => questionCoverage(dbQuestions, examHistory, practiceActivity || [],
-    studyProgress.topicRuns || [], rewards?.answered || []), [dbQuestions, examHistory, practiceActivity, studyProgress.topicRuns, rewards]);
   const progressTotals = questionProgressTotals(examHistory, practiceActivity || [], studyProgress);
   const progressCards = [
     ['Questions attempted', progressTotals.attempted, ListChecks, 'attempted'],
     ['Correct', progressTotals.correct, CheckCircle2, 'correct'],
     ['Wrong', progressTotals.wrong, XCircle, 'wrong'],
-    ['Accuracy', progressTotals.accuracy === null ? '—' : progressTotals.accuracy + '%', Target, 'accuracy']
+    ['Accuracy', progressTotals.accuracy === null ? '—' : progressTotals.accuracy + '%', Target, 'accuracy'],
+    ['Skipped questions', progressTotals.skipped, SkipForward, 'skipped'],
+    ['Average time per mock', progressTotals.averageMockSeconds === null ? '—' : formatTime(progressTotals.averageMockSeconds), Clock, 'time']
   ];
   const subjectFilters = <ExamPrepSubjectSidebar className="w-full"
     subjects={dbSubjects} isAllSelected={isAllSelected} selectedSubjectIds={selectedSubjectIds}
     onToggleSubject={handleToggleSubject} onSelectAll={() => setSelectedSubjectIds(['all'])}
     onClearAll={() => setSelectedSubjectIds([])} allSubjectIds={allSubjectIds} />;
-
-  function selectPaper(year, set) {
-    const params = new URLSearchParams({ questions: 'pyq', year });
-    if (set) params.set('set', set);
-    onSectionChange('practice', exam.id, '?' + params);
-  }
-
-  const pyqFilter = (
-    <select aria-label="PYQ year" className="prep-pyq-filter" value={questionMode === 'pyq' ? (pyqYear || '') : ''}
-      disabled={!pyqYears.length} onChange={event => selectPaper(event.target.value)}>
-      <option value="" disabled>{questionMode === 'pyq' ? 'Choose a year' : 'PYQs by year'}</option>
-      {pyqYears.map(year => <option key={year} value={year}>{year} PYQs</option>)}
-    </select>
-  );
 
   const studyToolContent = activeTool === 'tasks' ? <StudyTaskList {...studyTasks} />
     : activeTool === 'tutor' ? (
@@ -373,8 +350,8 @@ export default function ExamPrepDashboard({
         focusSubject={focusSubject} bestSubject={bestSubject} accuracy={accuracy} totalAttempted={totalAttempted} />
     ) : (
       <div className="prep-surface">
-        <StudyToolsSidebar key={activeTool} activeTool={activeTool} questions={dbQuestions} studyData={studyData}
-          progress={studyProgress} topicMistakes={prepPerformance.weakTopics} tests={publishedTests} attempts={examHistory}
+        <StudyToolsSidebar key={activeTool} activeTool={activeTool} studyData={studyData}
+          progress={studyProgress} tests={publishedTests} attempts={examHistory}
           onStartPractice={onStartPractice} onLaunchExam={onLaunchExam} onToggleBookmark={onToggleBookmark} />
       </div>
     );
@@ -385,10 +362,8 @@ export default function ExamPrepDashboard({
         onAccount={onOpenAccount} switchPath="/studio" onSwitch={onReturnToStudio}
         accountMenu={<ExamPrepNavigation examId={exam.id} section={section} onSectionChange={onSectionChange} mobile />}>
         <button type="button" className="prep-coin-button" data-tooltip="Coins · Leaderboard" aria-label={(rewards?.coins ?? 0) + ' coins. Open leaderboard'}
-          onClick={() => {
-            if (section === 'progress') document.getElementById('coin-leaderboard')?.scrollIntoView({ block: 'start' });
-            else onSectionChange('progress', exam.id, '?view=leaderboard');
-          }}>
+          aria-current={section === 'leaderboard' ? 'page' : undefined}
+          onClick={() => onSectionChange('leaderboard', exam.id)}>
           <Coins size={16} aria-hidden="true" />{rewards?.coins?.toLocaleString() ?? '—'}
         </button>
       </DashboardHeader>
@@ -406,7 +381,7 @@ export default function ExamPrepDashboard({
           {section === 'practice' && (
             <div className="space-y-4">
               <header className="prep-page-title flex flex-wrap items-end justify-between gap-3">
-                <div><h2>Practice</h2><p>Attempt a full PYQ paper, review important questions, or take a timed mock for {exam.name}.</p></div>
+                <div><h2>Practice</h2><p>Review important questions or take a timed mock for {exam.name}.</p></div>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className="prep-secondary"
                     onClick={() => onSectionChange('practice', exam.id, questionMode === 'saved' ? '' : '?questions=saved')}>
@@ -415,12 +390,7 @@ export default function ExamPrepDashboard({
                   {onReviewMistakes && <button type="button" className="prep-secondary" onClick={onReviewMistakes}>Review mistakes</button>}
                 </div>
               </header>
-              {questionMode === 'pyq' ? (
-                <GatePaperPicker year={pyqYear} sets={pyqSets} selectedSet={pyqSet} yearFilter={pyqFilter}
-                  bankStatus={questionBankStatus} onSetChange={set => selectPaper(pyqYear, set)}
-                  onBack={() => onSectionChange('practice', exam.id)}
-                  onLaunch={quiz => { handleTestGenerated(quiz); onLaunchExam(quiz); }} />
-              ) : <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
+              <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
                 <details className="prep-surface xl:hidden">
                   <summary className="cursor-pointer p-3 text-sm font-semibold text-teal-900">Filter by subject</summary>
                   <div className="px-2 pb-2">{subjectFilters}</div>
@@ -429,12 +399,11 @@ export default function ExamPrepDashboard({
                   tests={publishedTests} attempts={examHistory} loading={loadingDb}
                   selectedSubjectIds={selectedSubjectIds} isAllSelected={isAllSelected} dbSubjects={dbSubjects}
                   onLaunchExam={onLaunchExam} onReviewAttempt={onReviewAttempt} onOpenGenerateModal={() => setShowGenerateModal(true)}
-                  onDeleteTest={handleDeleteTest} canDeleteTest={test => test.isPrivate || currentUser.role === 'admin'}
-                  pyqFilter={pyqFilter} />
+                  onDeleteTest={handleDeleteTest} canDeleteTest={test => test.isPrivate || currentUser.role === 'admin'} />
                   : <QuestionBankPractice key={JSON.stringify([questionMode, selectedSubjectIds])} kind={questionMode}
                       questions={filteredBank} bankStatus={questionBankStatus} onStartPractice={onStartPractice} />}
                 <div className="hidden xl:block">{subjectFilters}</div>
-              </div>}
+              </div>
             </div>
           )}
 
@@ -448,7 +417,7 @@ export default function ExamPrepDashboard({
                   <MessageSquare size={16} aria-hidden="true" /> Ask the AI Tutor
                 </button>
               </header>
-              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3" aria-label="All-time question progress">
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6" aria-label="Question progress">
                 {progressCards.map(([label, value, Icon, tone]) => (
                   <div key={label} className="prep-progress-card" data-tone={tone}>
                     <dt><Icon size={18} aria-hidden="true" /> {label}</dt>
@@ -457,23 +426,19 @@ export default function ExamPrepDashboard({
                 ))}
               </dl>
               {progressTotals.unscored > 0 && <p className="text-xs">{progressTotals.unscored.toLocaleString()} older attempts have no saved scores. Correct, wrong, and accuracy use scored answers.</p>}
-              {questionBankStatus === 'ready' && <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
-                <QuestionCoverageRing covered={coverage.covered} total={dbQuestions.length} accuracy={progressTotals.accuracy} />
-                <QuestionProgressTable rows={coverage.rows} />
-              </div>}
+              {questionBankStatus === 'ready' && <QuestionCoverageRing covered={coverage.covered} total={dbQuestions.length} accuracy={progressTotals.accuracy} />}
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="prep-secondary" onClick={() => setShowSubjectAnalytics(true)}>Subject analytics</button>
                 {examHistory[0] && <button type="button" className="prep-secondary" onClick={() => onReviewAttempt(examHistory[0])}>View last attempted paper</button>}
               </div>
+              <PrepPerformanceAnalysis analysis={prepPerformance} />
+            </div>
+          )}
+
+          {section === 'leaderboard' && (
+            <div className="mx-auto max-w-3xl space-y-4">
+              <button type="button" className="prep-secondary" onClick={() => onSectionChange('progress', exam.id)}>Back to Progress</button>
               <PrepRewards data={rewards} error={rewardError} onRefresh={() => setRewardRefresh(value => value + 1)} />
-              <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)]">
-                <div className="prep-surface">
-                  <StudyToolsSidebar activeTool="subject-progress" questions={dbQuestions} studyData={studyData}
-                    progress={studyProgress} topicMistakes={prepPerformance.weakTopics} tests={publishedTests} attempts={examHistory}
-                    onToggleBookmark={onToggleBookmark} />
-                </div>
-                <PrepPerformanceAnalysis analysis={prepPerformance} showWeakTopics={false} />
-              </div>
             </div>
           )}
 

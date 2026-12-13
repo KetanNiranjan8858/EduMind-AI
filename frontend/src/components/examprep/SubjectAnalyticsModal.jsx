@@ -69,7 +69,7 @@ export default function SubjectAnalyticsModal({
               </div>
               <div className="text-[10px] text-slate-500 mt-1 font-mono">
                 {bestSubject
-                  ? `${bestSubject.accuracy}% accuracy (${bestSubject.correct}/${bestSubject.attempted} Qs)`
+                  ? `${bestSubject.accuracy}% accuracy (${bestSubject.correct}/${bestSubject.correct + bestSubject.incorrect} scored)`
                   : 'Attempt mock tests to assess'}
               </div>
             </div>}
@@ -83,7 +83,7 @@ export default function SubjectAnalyticsModal({
                 {focusSubject ? focusSubject.shortName : 'All Modules'}
               </div>
               <div className="text-[10px] text-slate-500 mt-1 font-mono">
-                {focusSubject?.attemptsCount > 0
+                {focusSubject?.accuracy !== null
                   ? `${focusSubject.accuracy}% accuracy (${focusSubject.incorrect} incorrect)`
                   : 'Not attempted yet'}
               </div>
@@ -120,13 +120,11 @@ export default function SubjectAnalyticsModal({
 
           {/* Subject Analytics Table */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
                 Subject-by-Subject Score & Speed Breakdown
               </h4>
-              <span className="text-[11px] text-slate-400">
-                Click "Practice" to isolate any subject
-              </span>
+              <p className="mt-1 text-[11px] text-slate-400">Coverage counts each question once. Accuracy uses scored answers and pace uses timed mocks.</p>
             </div>
 
             <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-dark-950">
@@ -138,7 +136,7 @@ export default function SubjectAnalyticsModal({
                     <th className="py-3 px-3">Questions</th>
                     <th className="py-3 px-4">Accuracy</th>
                     <th className="py-3 px-3">Breakdown</th>
-                    <th className="py-3 px-3">Avg Pace</th>
+                    <th className="py-3 px-3">Mock pace</th>
                     <th className="py-3 px-3">Status</th>
                   </tr>
                 </thead>
@@ -188,12 +186,12 @@ export default function SubjectAnalyticsModal({
                                     ? 'text-emerald-800'
                                     : s.accuracy >= 50
                                     ? 'text-blue-800'
-                                    : s.attempted > 0
+                                    : s.accuracy !== null
                                     ? 'text-amber-800'
                                     : 'text-slate-500'
                                 }`}
                               >
-                                {s.accuracy}%
+                                {s.accuracy === null ? '—' : s.accuracy + '%'}
                               </span>
                             </div>
                             <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
@@ -203,11 +201,11 @@ export default function SubjectAnalyticsModal({
                                     ? 'bg-emerald-500'
                                     : s.accuracy >= 50
                                     ? 'bg-blue-500'
-                                    : s.attempted > 0
+                                    : s.accuracy !== null
                                     ? 'bg-amber-500'
                                     : 'bg-slate-700'
                                 }`}
-                                style={{ width: `${s.accuracy}%` }}
+                                style={{ width: `${s.accuracy ?? 0}%` }}
                               />
                             </div>
                           </div>
@@ -215,7 +213,7 @@ export default function SubjectAnalyticsModal({
 
                         {/* Correct / Incorrect breakdown */}
                         <td className="py-3 px-3 font-mono text-[10px]">
-                          {s.attempted > 0 ? (
+                          {s.accuracy !== null ? (
                             <div className="flex items-center gap-1.5">
                               <span className="text-emerald-800 font-semibold">
                                 ✓{s.correct}

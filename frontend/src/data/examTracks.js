@@ -70,7 +70,7 @@ export function examPrepRoute(path) {
   const exam = [...examTracks].reverse().find(track => pathname === track.path || pathname.startsWith(track.path + '/'));
   if (!exam) return null;
   const section = pathname.slice(exam.path.length + 1) || 'overview';
-  if (['overview', 'practice', 'library', 'tools', 'progress'].includes(section)) return { examId: exam.id, section };
+  if (['overview', 'practice', 'library', 'tools', 'progress', 'leaderboard'].includes(section)) return { examId: exam.id, section };
   return null;
 }
 

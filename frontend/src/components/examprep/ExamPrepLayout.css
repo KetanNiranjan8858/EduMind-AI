@@ -77,11 +77,6 @@ html:has(.exam-prep-frame), body:has(.exam-prep-frame) {
   background: light-dark(#fff, #182a24);
   z-index: -1;
 }
-.prep-coverage-table { width: 100%; text-align: start; border-collapse: collapse; }
-.prep-coverage-table :is(th, td) { padding: .55rem .2rem; border-bottom: 1px solid light-dark(#e0e6df, #374d42); }
-.prep-coverage-table :is(th, td):not(:first-child) { text-align: end; font-variant-numeric: tabular-nums; }
-.prep-coverage-table th:first-child { text-align: start; overflow-wrap: anywhere; }
-.prep-coverage-table tbody tr:last-child > * { border-bottom: 0; }
 .prep-coin-button {
   display: inline-flex;
   align-items: center;
@@ -99,18 +94,6 @@ html:has(.exam-prep-frame), body:has(.exam-prep-frame) {
 .prep-surface { border: 1px solid #e0d9ca; border-radius: 1rem; background: #fff; box-shadow: 0 3px 12px #392e1b08; }
 .prep-page-title h2 { color: #163b35; font-size: clamp(1.5rem, 3vw, 2.125rem); font-weight: 770; letter-spacing: -.035em; line-height: 1.1; }
 .prep-page-title p { margin-top: .45rem; color: #4e635b; font-size: .9rem; }
-.prep-pyq-filter {
-  display: block;
-  max-width: 100%;
-  min-width: 10rem;
-  min-height: 2.5rem;
-  padding-inline: .65rem;
-  border: 1px solid light-dark(#dcd2c0, #436358);
-  border-radius: .55rem;
-  background: light-dark(#fffefa, #203832);
-  font-size: .82rem;
-  font-weight: 650;
-}
 .prep-bank-question {
   display: grid;
   gap: .45rem;
@@ -134,6 +117,8 @@ html:has(.exam-prep-frame), body:has(.exam-prep-frame) {
 .prep-progress-card[data-tone='correct'] { color: light-dark(#165948, #c5f6dc); background: light-dark(#e5f5eb, #214739); }
 .prep-progress-card[data-tone='wrong'] { color: light-dark(#8b3444, #ffced5); background: light-dark(#fceef0, #542e38); }
 .prep-progress-card[data-tone='accuracy'] { color: light-dark(#573982, #e6d6ff); background: light-dark(#f3edff, #42335e); }
+.prep-progress-card[data-tone='skipped'] { color: light-dark(#775019, #ffe2ad); background: light-dark(#fff4de, #473927); }
+.prep-progress-card[data-tone='time'] { color: light-dark(#26585b, #ccebec); background: light-dark(#e7f3f3, #284446); }
 .prep-progress-card dt { display: flex; gap: .35rem; align-items: center; font-size: .78rem; font-weight: 700; }
 .prep-progress-card dt svg { flex: none; }
 .prep-progress-card dd { margin-top: .25rem; font-size: clamp(1.4rem, 4vw, 2.05rem); font-weight: 800; }

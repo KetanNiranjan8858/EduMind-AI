@@ -27,6 +27,7 @@ function scoreFromOutcomes(run) {
     examId: run.examId,
     attempted: run.outcomes.filter(question => question.result !== 'skipped').length,
     correct: run.outcomes.filter(question => question.result === 'correct').length,
+    skipped: run.outcomes.filter(question => question.result === 'skipped').length,
     questionIds: attemptedBankIds([run])
   };
 }
@@ -59,15 +60,22 @@ function activityEvents(attempts, activity, progress) {
   function add(id, run) {
     const stored = events.get(id);
     if (!stored) events.set(id, run);
-    else if (!validCorrect(stored) && stored.attempted === run.attempted && validCorrect(run)) {
-      events.set(id, { ...stored, correct: run.correct });
+    else if (stored.attempted === run.attempted) {
+      const correct = !validCorrect(stored) && validCorrect(run) ? run.correct : stored.correct;
+      const skipped = stored.skipped ?? run.skipped;
+      events.set(id, { ...stored, correct, skipped });
     }
   }
 
   for (const attempt of attempts) {
+    const attempted = Number(attempt.attempted_count ?? attempt.attemptedCount) || 0;
+    const total = Number(attempt.total_questions ?? attempt.totalQuestions ?? attempt.quiz?.questions?.length);
+    const duration = Number(attempt.time_taken_seconds ?? attempt.timeTakenSeconds);
     add(attempt.quiz?.sessionId || attempt.id, {
-      attempted: Number(attempt.attempted_count ?? attempt.attemptedCount) || 0,
+      attempted,
       correct: attempt.correct_count ?? attempt.correctCount,
+      skipped: Number.isInteger(total) && total >= attempted ? total - attempted : null,
+      mockDuration: Number.isFinite(duration) && duration > 0 ? duration : null,
       completedAt: attempt.submitted_at || attempt.submittedAt
     });
   }
@@ -186,14 +194,23 @@ export function questionProgressTotals(attempts, activity, progress) {
   let attempted = 0;
   let correct = 0;
   let scored = 0;
+  let skipped = 0;
+  let timedMocks = 0;
+  let mockSeconds = 0;
   for (const event of activityEvents(attempts, activity, progress)) {
     const count = Number(event.attempted) || 0;
     attempted += count;
+    skipped += event.skipped ?? 0;
+    if (event.mockDuration != null) {
+      timedMocks++;
+      mockSeconds += event.mockDuration;
+    }
     if (validCorrect(event)) {
       scored += count;
       correct += event.correct;
     }
   }
-  return { attempted, correct, wrong: scored - correct, unscored: attempted - scored,
-    accuracy: scored ? Math.round(correct * 100 / scored) : null };
+  return { attempted, correct, wrong: scored - correct, unscored: attempted - scored, skipped,
+    accuracy: scored ? Math.round(correct * 100 / scored) : null,
+    averageMockSeconds: timedMocks ? Math.round(mockSeconds / timedMocks) : null };
 }

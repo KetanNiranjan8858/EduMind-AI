@@ -22,7 +22,6 @@ function formatDuration(seconds) {
 }
 
 export default function ExamPrepTestsView({
-  pyqFilter,
   tests = [],
   attempts = [],
   loading = false,
@@ -146,7 +145,6 @@ export default function ExamPrepTestsView({
               />
             </div>
 
-            {pyqFilter}
           </div>
         </div>
 

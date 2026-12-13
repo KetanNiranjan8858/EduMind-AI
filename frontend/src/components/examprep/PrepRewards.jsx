@@ -19,8 +19,8 @@ export function QuestionCoverageRing({ covered, total, accuracy }) {
 
 export default function PrepRewards({ data, error, onRefresh }) {
   return (
-    <section id="coin-leaderboard" className="prep-surface min-w-0 space-y-3 p-3.5 sm:p-5">
-      <h3 className="flex items-center gap-2 font-bold"><Trophy size={18} aria-hidden="true" /> Coin leaderboard</h3>
+    <section className="prep-surface min-w-0 space-y-3 p-3.5 sm:p-5" aria-labelledby="coin-leaderboard-title">
+      <h2 id="coin-leaderboard-title" className="flex items-center gap-2 text-lg font-bold"><Trophy size={18} aria-hidden="true" /> Coin leaderboard</h2>
       <p className="text-sm">Each question earns coins once per day. Hard earns 2 coins. Other levels earn 1.</p>
       <p className="flex items-center gap-2 text-sm font-semibold"><Gift size={16} aria-hidden="true" />
         {data && data.coins >= data.milestone ? 'Goodies milestone reached' : 'Earn 10,000 coins to unlock the goodies milestone'}

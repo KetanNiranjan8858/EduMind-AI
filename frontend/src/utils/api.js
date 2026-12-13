@@ -303,10 +303,6 @@ export async function fetchExamPrepSubjects(examId = 'gate_cs') {
   return await res.json();
 }
 
-export const startGatePyqPaper = (year, set, signal) => examPrepRequest('/examprep/pyq-papers/start', {
-  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ year, set }), signal
-});
-
 export function generateExamPrepTest(data, password) {
   return examPrepRequest('/examprep/generate', {
     method: 'POST',

@@ -1,4 +1,4 @@
-import { calculateScore } from '../../utils/helpers';
+import { calculateScore } from './helpers';
 
 export function questionCoverage(questions, attempts, practiceActivity, runs, recorded) {
   const outcomes = new Map(recorded.map(({ id, correct }) => [id, correct]));
@@ -38,26 +38,4 @@ export function questionCoverage(questions, attempts, practiceActivity, runs, re
     subjects.set(question.subjectId, row);
   }
   return { rows: [...subjects.values()].sort((a, b) => a.name.localeCompare(b.name)), covered };
-}
-
-export default function QuestionProgressTable({ rows }) {
-  return (
-    <section className="prep-surface min-w-0 space-y-2 p-3.5 sm:p-5">
-      <header>
-        <h3 className="font-bold">Subject-wise question progress</h3>
-        <p className="text-xs text-slate-300">Each bank question counts once. Accuracy uses scored answers.</p>
-      </header>
-      {rows.length ? <table className="prep-coverage-table text-xs sm:text-sm">
-        <thead><tr><th scope="col">Subject</th><th scope="col">Attempted</th><th scope="col">Correct</th>
-          <th scope="col">Wrong</th><th scope="col">Accuracy</th></tr></thead>
-        <tbody>{rows.map(row => {
-          const scored = row.correct + row.wrong;
-          return <tr key={row.id}>
-            <th scope="row">{row.name}</th><td>{row.attempted}/{row.total}</td><td>{row.correct}</td><td>{row.wrong}</td>
-            <td>{scored ? Math.round(100 * row.correct / scored) + '%' : '—'}</td>
-          </tr>;
-        })}</tbody>
-      </table> : <p className="text-sm">Question coverage will appear here once this exam has questions.</p>}
-    </section>
-  );
 }
