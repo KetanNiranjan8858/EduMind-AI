@@ -334,11 +334,11 @@
 
 @media (max-width: 420px) {
   .prep-dashboard > .dashboard-header {
-    grid-template-columns: minmax(0, 1fr) 2.25rem auto;
-    padding-inline: .45rem;
-    gap: .3rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: .65rem;
+    gap: .35rem .5rem;
   }
-  .prep-dashboard .dashboard-header-actions { gap: .3rem; }
+  .prep-dashboard .dashboard-header-actions { grid-column: 1 / -1; gap: .35rem; }
   .prep-dashboard :is(.dashboard-account, .dashboard-switch) { min-width: 2.25rem; min-height: 2.25rem; }
   .prep-dashboard .dashboard-switch span { display: none; }
 }
