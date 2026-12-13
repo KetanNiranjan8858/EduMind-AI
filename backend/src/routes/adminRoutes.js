@@ -1,4 +1,4 @@
-import { updateExamDashboard } from '../controllers/examDashboardController.js';
+import { createExamDashboard, updateExamDashboard } from '../controllers/examDashboardController.js';
 import express from 'express';
 import {
   getAllStudents,
@@ -26,6 +26,7 @@ import { requireAdminPassword } from '../utils/session.js';
 import { getCandidateMessages, resolveCandidateMessage } from './supportRoutes.js';
 
 const router = express.Router();
+router.post('/dashboards', requireAdminPassword, createExamDashboard);
 router.put('/dashboards/:examId', requireAdminPassword, updateExamDashboard);
 
 router.get('/question-reports', getQuestionReports);

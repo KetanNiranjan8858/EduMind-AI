@@ -37,7 +37,7 @@ export default function GenerateExamModal({
   const repeatPercent = repeatReview ? Math.round(100 * repeatReview.repeatCount / repeatReview.questionCount) : 0;
 
   const isSsc = exam.id === 'ssc_chsl';
-  const fullSyllabus = isSsc ? 'Full SSC CHSL Tier I syllabus' : 'Full GATE CS/IT syllabus';
+  const fullSyllabus = exam.custom ? exam.name + ' syllabus' : isSsc ? 'Full SSC CHSL Tier I syllabus' : 'Full GATE CS/IT syllabus';
   const difficultyLevels = [
     { id: 'Mixed', label: 'Mixed', desc: 'Any available level' },
     { id: 'Hard', label: 'Hard', desc: 'Advanced practice' },
@@ -56,7 +56,7 @@ export default function GenerateExamModal({
     { count: 10, label: '10 Questions', time: 25, desc: 'Sectional practice (Recommended)' },
     { count: 15, label: '15 Questions', time: 40, desc: 'Comprehensive practice' },
     { count: 25, label: '25 Questions', time: 65, desc: 'Full sectional mock' },
-    { count: 65, label: '65 Questions', time: 180, desc: 'Official GATE simulation' }
+    { count: 65, label: '65 Questions', time: 180, desc: exam.custom ? 'Full-length practice' : 'Official GATE simulation' }
   ];
 
   const activeCountOption = questionCountOptions.find((o) => o.count === questionCount) || questionCountOptions[1];

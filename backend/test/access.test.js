@@ -189,6 +189,46 @@ test('sessions isolate data and enforce administrator access', async (t) => {
   assert.equal(readOnlyProfile.practiceActivity[0].attempted, 3);
   await request('/api/admin/students/' + bob.id + '/performance', { cookie: alice.cookie, status: 403 });
 
+  await t.test('dashboard creation and candidate records are scoped by exam', async () => {
+    const studentsFor = async examId => (await request('/api/admin/students?examId=' + examId, { cookie: adminCookie })).json();
+    const performanceFor = (examId, status = 200) => request(
+      '/api/admin/students/' + bob.id + '/performance?examId=' + examId, { cookie: adminCookie, status }
+    );
+    assert.deepEqual((await studentsFor('gate_cs')).students.map(student => student.id), [alice.id]);
+    const sscStudents = await studentsFor('ssc_chsl');
+    assert.deepEqual(sscStudents.students.map(student => student.id), [bob.id]);
+    assert.equal(sscStudents.metrics.totalExamsConducted, 1);
+    await performanceFor('gate_cs', 404);
+    assert.equal((await (await performanceFor('ssc_chsl')).json()).summary.totalTests, 1);
+
+    const draft = { name: 'Fixture General Studies', summary: 'Fixture exam overview', subjects: ['Civics', 'History'] };
+    await post('/api/admin/dashboards', draft, bob.cookie, 403);
+    await post('/api/admin/dashboards', draft, adminCookie, 403);
+    const create = () => request('/api/admin/dashboards', {
+      method: 'POST', cookie: adminCookie, headers: adminHeaders, json: draft, status: 201
+    });
+    const { exam } = await (await create()).json();
+    const catalog = await (await request('/api/examprep/dashboards')).json();
+    assert.deepEqual(catalog.exams, [exam]);
+    const { dashboard } = await (await request('/api/examprep/dashboards/' + exam.id)).json();
+    assert.equal(dashboard.summary, draft.summary);
+    const subject = exam.subjects[1];
+    const question = {
+      examId: exam.id, subjectId: subject.id, topic: 'Elections', difficulty: 'Easy',
+      questionText: 'Which answer is correct?', questionType: 'MCQ',
+      optionA: 'First', optionB: 'Second', optionC: 'Third', optionD: 'Fourth', correctAnswer: 'A'
+    };
+    await request('/api/admin/questions', { method: 'POST', cookie: adminCookie, headers: adminHeaders, json: question, status: 201 });
+    const { quiz } = await (await post('/api/examprep/generate', { examId: exam.id, questionCount: 1 }, bob.cookie)).json();
+    assert.equal(quiz.track, exam.id);
+    assert.equal(quiz.questions[0].subjectId, subject.id);
+    await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { targetExam: exam.name } });
+    assert.deepEqual((await studentsFor('ssc_chsl')).students, []);
+    assert.deepEqual((await studentsFor(exam.id)).students.map(student => student.id), [bob.id]);
+    assert.equal((await (await performanceFor(exam.id)).json()).summary.totalTests, 0);
+    await request('/api/auth/profile', { method: 'PATCH', cookie: bob.cookie, json: { targetExam: changes.targetExam } });
+  });
+
   const workspaceRes = await post('/api/workspaces', { name: 'Alice workspace', userId: bob.id }, alice.cookie, 201);
   const { workspace } = await workspaceRes.json();
   assert.equal(workspace.user_id, alice.id);

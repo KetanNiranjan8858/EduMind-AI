@@ -1,4 +1,4 @@
-import { SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
+import { customExam, examName, SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
 import { imageUrl } from './examPrepMediaController.js';
@@ -65,6 +65,10 @@ export const GATE_SUBJECTS_METADATA = [
   { id: 'cn', name: 'Computer Networks', shortName: 'Networks', icon: 'network', color: 'teal' },
   { id: 'aptitude', name: 'Quantitative Aptitude', shortName: 'Aptitude', icon: 'sigma', color: 'emerald' }
 ];
+
+export function examSubjects(examId) {
+  return customExam(examId)?.subjects || (examId === 'ssc_chsl' ? SSC_CHSL_SUBJECTS : GATE_SUBJECTS_METADATA);
+}
 
 /**
  * GET /api/examprep/questions
@@ -144,7 +148,7 @@ export async function getExamPrepSubjects(req, res) {
       countsBySubject[q.subject_id] = (countsBySubject[q.subject_id] || 0) + 1;
     }
 
-    const subjects = (examId === 'ssc_chsl' ? SSC_CHSL_SUBJECTS : GATE_SUBJECTS_METADATA).map(sub => {
+    const subjects = examSubjects(examId).map(sub => {
       const questionCount = sub.id === 'all'
         ? questions.length
         : (countsBySubject[sub.id] || 0);
@@ -269,7 +273,8 @@ export async function generateExamPrepTest(req, res) {
       ? Number(timeLimitMinutes)
       : Math.max(15, Math.round(count * 2.5));
 
-    const title = examId === 'ssc_chsl' && !weekly ? 'SSC CHSL: ' + (isAll ? 'Tier I Mock' : subjectNames.join(', ')) + ' (' + count + ' Questions)' : weekly ? 'Weekly PYQ Challenge (' + weeklyChallenge.week + ')'
+    const title = customExam(examId) && !weekly ? examName(examId) + ': ' + (isAll ? 'Mock Test' : subjectNames.join(', ')) + ' (' + count + ' Questions)'
+      : examId === 'ssc_chsl' && !weekly ? 'SSC CHSL: ' + (isAll ? 'Tier I Mock' : subjectNames.join(', ')) + ' (' + count + ' Questions)' : weekly ? 'Weekly PYQ Challenge (' + weeklyChallenge.week + ')'
       : isAll || subjectNames.length > 3
         ? 'GATE CS/IT: Generated Mock Assessment (' + count + ' Questions)'
         : 'GATE CS: ' + subjectNames.join(', ') + ' (' + count + ' Questions)';
@@ -324,8 +329,8 @@ export async function generateExamPrepTest(req, res) {
       isPrivate: Boolean(ownerId),
       weeklyChallenge,
       repeatSummary,
-      subject: isAll ? (examId === 'ssc_chsl' ? 'SSC CHSL Tier I' : 'GATE CS/IT Full Syllabus') : subjectNames.join(', '),
-      quizTitle: title,
+      subject: isAll ? (customExam(examId)?.name || (examId === 'ssc_chsl' ? 'SSC CHSL Tier I' : 'GATE CS/IT Full Syllabus')) : subjectNames.join(', '),
+      quizTitle: title.slice(0, 255),
       difficulty: weekly ? 'Mixed' : level,
       totalQuestions: count,
       timeLimitMinutes: calculatedTime,

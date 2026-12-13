@@ -12,7 +12,7 @@ import LandingPage from './components/LandingPage';
 import DashboardHeader from './components/DashboardHeader';
 import DashboardAccessGate from './components/DashboardAccessGate';
 import ExamPrepDashboard from './components/ExamPrepDashboard';
-import { examPrepPath, examPrepRoute, getExamTrack, isExamPrepTrack, profileExamTrack } from './data/examTracks';
+import { examPrepPath, examPrepRoute, examTracks, getExamTrack, isExamPrepTrack, loadExamTracks, profileExamTrack } from './data/examTracks';
 import ExamView from './components/ExamView';
 import QuickPracticeView from './components/examprep/QuickPracticeView';
 import StudyTaskAlerts from './components/examprep/StudyTaskAlerts';
@@ -92,6 +92,23 @@ export default function App() {
   const [routeLocation, setRouteLocation] = useState(readRouteLocation);
   const [prepExamId, setPrepExamId] = useState(() => prepRouteContext().examId || 'gate_cs');
   const [prepSection, setPrepSection] = useState(() => prepRouteContext().section || 'overview');
+  const [catalogRevision, setCatalogRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    loadExamTracks(controller.signal).catch(error => {
+      if (error.name !== 'AbortError') console.warn(error.message);
+    }).finally(() => {
+      if (controller.signal.aborted) return;
+      setCatalogRevision(value => value + 1);
+      const examRoute = examPrepRoute(window.location.pathname.toLowerCase());
+      if (examRoute && viewMode === 'not-found') {
+        setPrepExamId(examRoute.examId);
+        setPrepSection(examRoute.section);
+        setViewMode('examprep');
+      }
+    });
+    return () => controller.abort();
+  }, [viewMode]);
 
   // User Authentication State
   const [currentUser, setCurrentUser] = useState(null);
@@ -243,6 +260,12 @@ export default function App() {
   const originStorageKey = 'edumind_exam_origin_' + accountKey;
   const resultStorageKey = 'edumind_latest_exam_prep_result_' + accountKey;
   const sscResultStorageKey = 'edumind_latest_ssc_chsl_result_' + accountKey;
+  const customResultPrefix = 'edumind_latest_exam_' + accountKey + '_';
+  const resultKeyFor = useCallback(examId => {
+    if (examId === 'gate_cs') return resultStorageKey;
+    if (examId === 'ssc_chsl') return sscResultStorageKey;
+    return customResultPrefix + examId;
+  }, [resultStorageKey, sscResultStorageKey, customResultPrefix]);
   const studyStorageKey = 'edumind_study_progress_' + accountKey;
 
   useEffect(() => {
@@ -250,7 +273,7 @@ export default function App() {
     const readExam = () => {
       try {
         setActiveQuiz(JSON.parse(localStorage.getItem(quizStorageKey)));
-        setLatestResults({ gate_cs: JSON.parse(localStorage.getItem(resultStorageKey)), ssc_chsl: JSON.parse(localStorage.getItem(sscResultStorageKey)) });
+        setLatestResults(Object.fromEntries(examTracks.map(({ id }) => [id, JSON.parse(localStorage.getItem(resultKeyFor(id)))])));
       } catch {
         setActiveQuiz(null);
         setLatestResults({});
@@ -259,11 +282,11 @@ export default function App() {
     };
     readExam();
     const handleChange = event => {
-      if (event.key === quizStorageKey || event.key === resultStorageKey || event.key === sscResultStorageKey) readExam();
+      if (event.key === quizStorageKey || event.key === resultStorageKey || event.key === sscResultStorageKey || event.key?.startsWith(customResultPrefix)) readExam();
     };
     window.addEventListener('storage', handleChange);
     return () => window.removeEventListener('storage', handleChange);
-  }, [sessionReady, currentUser?.id, accountKey, quizStorageKey, resultStorageKey, sscResultStorageKey]);
+  }, [sessionReady, currentUser?.id, accountKey, quizStorageKey, resultStorageKey, sscResultStorageKey, customResultPrefix, resultKeyFor, catalogRevision]);
 
   useEffect(() => {
     if (!sessionReady || !currentUser) return;
@@ -696,7 +719,7 @@ export default function App() {
   function rememberPrepResult(data) {
     const examId = getExamTrack(data.quiz?.track).id;
     setLatestResults(previous => ({ ...previous, [examId]: data }));
-    try { localStorage.setItem(examId === 'ssc_chsl' ? sscResultStorageKey : resultStorageKey, JSON.stringify(data)); } catch {}
+    try { localStorage.setItem(resultKeyFor(examId), JSON.stringify(data)); } catch {}
   }
 
   function handleStartPractice(questions, quizTitle = 'Quick Practice', study) {
@@ -816,7 +839,7 @@ export default function App() {
       }
       if (isExamPrep) {
         const examId = getExamTrack(quiz.track).id;
-        const storageKey = examId === 'ssc_chsl' ? sscResultStorageKey : resultStorageKey;
+        const storageKey = resultKeyFor(examId);
         try {
           const saved = JSON.parse(localStorage.getItem(storageKey));
           if (saved?.quiz?.sessionId === quiz.sessionId) localStorage.setItem(storageKey, JSON.stringify(failed));
@@ -916,7 +939,7 @@ export default function App() {
     }
   }
 
-  function handleLoginUser(userData) {
+  async function handleLoginUser(userData) {
     if (accountRef.current && accountRef.current !== userData.id) resetPrivateState();
     accountRef.current = userData.id;
     setSessionReady(true);
@@ -931,6 +954,10 @@ export default function App() {
     if (['admin', 'studio', 'profile', 'exam', 'quick-practice', 'analytics'].includes(viewMode)) return;
     const requestedExam = examPrepRoute(window.location.pathname.toLowerCase());
     if (viewMode === 'examprep' && requestedExam && (requestedExam.section !== 'overview' || requestedExam.examId !== 'gate_cs')) return;
+    if (userData.targetExam && !profileExamTrack(userData.targetExam) && !catalogRevision) {
+      try { await loadExamTracks(); } catch (error) { console.warn(error.message); }
+      if (accountRef.current !== userData.id) return;
+    }
     openExamPrep('overview', profileExamTrack(userData.targetExam)?.id || 'gate_cs');
   }
 
@@ -951,7 +978,7 @@ export default function App() {
   function resetPrivateState() {
     accountRef.current = null;
     setCurrentUser(null);
-    const privatePrefixes = ['edumind_recent_quizzes_' + accountKey + '_', 'edumind_cbt_session_' + accountKey + '_'];
+    const privatePrefixes = ['edumind_recent_quizzes_' + accountKey + '_', 'edumind_cbt_session_' + accountKey + '_', customResultPrefix];
     for (const key of Object.keys(localStorage)) {
       if (key === quizStorageKey || key === originStorageKey || key === resultStorageKey || key === sscResultStorageKey || privatePrefixes.some(prefix => key.startsWith(prefix))) {
         localStorage.removeItem(key);
@@ -1054,6 +1081,9 @@ export default function App() {
   }
 
   if (viewMode === 'not-found') {
+    if (!catalogRevision && window.location.pathname.startsWith('/examprep/exam_')) {
+      return <main className="grid min-h-dvh place-items-center bg-cream-100 text-teal-900" role="status">Loading exam dashboard…</main>;
+    }
     return routeMessage('Page not found', 'This address doesn’t match an EduMind page.', 'Back to home', openLanding);
   }
 

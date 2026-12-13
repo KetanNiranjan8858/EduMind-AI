@@ -27,10 +27,29 @@ export const examTracks = [
   }
 ];
 
+export function registerExamTrack(exam) {
+  const index = examTracks.findIndex(track => track.id === exam.id);
+  const track = {
+    ...exam, custom: true,
+    tutorPrompts: ['Help me understand a difficult topic.', 'Show me a worked example.', 'What should I revise next?']
+  };
+  if (index === -1) examTracks.push(track);
+  else examTracks[index] = track;
+}
+
+export async function loadExamTracks(signal) {
+  const response = await fetch('/api/examprep/dashboards', { signal, cache: 'no-store' });
+  if (!response.ok) throw new Error('Could not load the exam dashboard list.');
+  const { exams } = await response.json();
+  exams.forEach(registerExamTrack);
+}
+
 export function profileExamTrack(value) {
-  const name = String(value || '').toLowerCase();
-  if (name.includes('ssc') && name.includes('chsl')) return examTracks[1];
-  if (!name || name.includes('gate')) return examTracks[0];
+  const name = String(value || '').trim().toLowerCase();
+  const exact = examTracks.find(track => track.name.toLowerCase() === name || track.id === name);
+  if (exact) return exact;
+  if (/ssc[\s-]*chsl/.test(name)) return examTracks[1];
+  if (!name || name === 'gate' || (name.includes('gate') && /\b(cs|cse|it|computer science)\b/.test(name))) return examTracks[0];
   return null;
 }
 

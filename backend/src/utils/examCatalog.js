@@ -9,10 +9,48 @@ export const SSC_CHSL_SUBJECTS = [
 export function examPrepWorkspace(id) {
   if (id === 'ws_gate_prep') return 'gate_cs';
   if (id === 'ws_ssc_prep') return 'ssc_chsl';
+  if (typeof id === 'string' && id.startsWith('ws_exam_')) {
+    const examId = id.slice(3);
+    if (customExams.has(examId)) return examId;
+  }
   return undefined;
 }
 
-export const supportedExam = value => value === 'gate_cs' || value === 'ssc_chsl';
+const examNames = { gate_cs: 'GATE CS / IT', ssc_chsl: 'SSC CHSL' };
+const customExams = new Map();
+
+export const supportedExam = value => value === 'gate_cs' || value === 'ssc_chsl' || customExams.has(value);
+export const customExam = id => customExams.get(id);
+export const allCustomExams = () => [...customExams.values()];
+export const examName = id => customExams.get(id)?.name || examNames[id];
+
+export function registerCustomExam({ exam_id, name, summary, subjects_json }) {
+  const subjects = typeof subjects_json === 'string' ? JSON.parse(subjects_json) : subjects_json;
+  const exam = {
+    id: exam_id, name, summary, path: '/examprep/' + exam_id,
+    tutorWorkspace: 'ws_' + exam_id,
+    subjects: [{ id: 'all', name: 'All subjects', shortName: 'Full syllabus' }, ...subjects]
+  };
+  customExams.set(exam_id, exam);
+  return exam;
+}
+
+export function targetExamId(value) {
+  const key = String(value || '').trim().toLowerCase();
+  for (const exam of customExams.values()) if (exam.name.toLowerCase() === key || exam.id === key) return exam.id;
+  if (/ssc[\s-]*chsl/.test(key) || key === 'ssc_chsl') return 'ssc_chsl';
+  if (!key || key === 'gate_cs' || key === 'gate' || (key.includes('gate') && /\b(cs|cse|it|computer science)\b/.test(key))) return 'gate_cs';
+  return undefined;
+}
+
+export function attemptExamId(attempt, quiz) {
+  if (quiz === undefined) {
+    try { quiz = typeof attempt.quiz_json === 'string' ? JSON.parse(attempt.quiz_json) : attempt.quiz_json; }
+    catch { quiz = null; }
+  }
+  if (supportedExam(quiz?.track)) return quiz.track;
+  return examPrepWorkspace(attempt.workspace_id) || (attempt.category === 'examprep' ? 'gate_cs' : undefined);
+}
 
 export const defaultSscDashboard = {
   heading: 'SSC CHSL Exam Prep',

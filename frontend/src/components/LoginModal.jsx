@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { normalizeAccountEmail } from '../../../backend/src/utils/accountEmail.js';
+import { examTracks } from '../data/examTracks';
 import {
   X,
   User,
@@ -903,10 +904,9 @@ export default function LoginModal({
                           onChange={(e) => setTargetExam(e.target.value)}
                           className="w-full pl-8 pr-2 py-2 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 focus:outline-none focus:border-brand-500 text-xs transition-colors"
                         >
-                          <option value="GATE CS / IT">GATE CS / IT</option>
-                          <option value="SSC CHSL">SSC CHSL</option>
-                          <option value="TCS NQT Prep">TCS NQT</option>
-                          <option value="University Semester">Semester Finals</option>
+                          {examTracks.map(exam => <option key={exam.id} value={exam.name}>{exam.name}</option>)}
+                          {!examTracks.some(exam => exam.name === 'TCS NQT Prep') && <option value="TCS NQT Prep">TCS NQT</option>}
+                          {!examTracks.some(exam => exam.name === 'University Semester') && <option value="University Semester">Semester Finals</option>}
                           <option value="Campus Placement">Placements</option>
                         </select>
                       </div>

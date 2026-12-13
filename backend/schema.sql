@@ -203,6 +203,13 @@ CREATE TABLE IF NOT EXISTS exam_prep_tests (
   INDEX idx_test_exam (exam_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS custom_exam_dashboards (
+  exam_id VARCHAR(50) PRIMARY KEY,
+  name VARCHAR(50) NOT NULL UNIQUE,
+  summary VARCHAR(600) NOT NULL,
+  subjects_json JSON NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS exam_dashboard_content (
   exam_id VARCHAR(50) PRIMARY KEY,
   heading VARCHAR(100) NOT NULL,

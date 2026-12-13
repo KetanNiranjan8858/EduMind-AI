@@ -22,7 +22,8 @@ import { formatTime } from '../../utils/helpers';
 export default function StudentDetailModal({
   isOpen,
   onClose,
-  studentId
+  studentId,
+  examId
 }) {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
@@ -31,13 +32,13 @@ export default function StudentDetailModal({
   useEffect(() => {
     if (!isOpen || !studentId) return;
     loadPerformance();
-  }, [isOpen, studentId]);
+  }, [isOpen, studentId, examId]);
 
   async function loadPerformance() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await fetchStudentPerformance(studentId);
+      const res = await fetchStudentPerformance(studentId, examId);
       setData(res);
     } catch (err) {
       setErrorMsg(err.message || 'Failed to load student performance.');

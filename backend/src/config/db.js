@@ -1,4 +1,4 @@
-import { defaultSscDashboard, examPrepWorkspace, sscStarterRows, supportedExam } from '../utils/examCatalog.js';
+import { defaultSscDashboard, examPrepWorkspace, registerCustomExam, sscStarterRows, supportedExam } from '../utils/examCatalog.js';
 import { subjectCodes } from '../utils/questionIdentifiers.js';
 import mysql from 'mysql2/promise';
 import { randomUUID } from 'node:crypto';
@@ -53,6 +53,7 @@ const initialExamPrepStore = {
   exam_prep_tests: [],
   exam_prep_library: [],
   exam_dashboard_content: [],
+  custom_exam_dashboards: [],
   question_reports: [],
   candidate_messages: [],
   practice_activity: [],
@@ -353,7 +354,10 @@ async function initializeStorage() {
 }
 
 export function initDB() {
-  initialization ??= initializeStorage();
+  initialization ??= initializeStorage().then(async () => {
+    const customExams = await query('SELECT * FROM custom_exam_dashboards');
+    customExams.forEach(registerCustomExam);
+  });
   return initialization;
 }
 
@@ -1099,25 +1103,6 @@ export async function query(sql, params = []) {
     return { affectedRows: 1 };
   }
 
-  // =========================================================================
-  // 8. EXAM PREP TESTS (Dedicated to exam_prep_db.json)
-  // =========================================================================
-  if (lowerSql.startsWith('select * from exam_prep_tests')) {
-    const store = readExamPrepStore();
-    let list = [...(store.exam_prep_tests || [])];
-    if (lowerSql.includes('where id =')) {
-      const tId = params[0];
-      return list.filter(t => t.id === tId);
-    }
-    if (lowerSql.includes('where exam_id =')) {
-      const examId = params[0];
-      list = list.filter(t => t.exam_id === examId);
-    }
-    return list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  }
-
-  if (lowerSql.startsWith('insert into exam_prep_tests')) {
-    const store = readExamPrepStore();
   if (lowerSql.startsWith('insert into candidate_messages')) {
     const [id, exam_id, email, category, message] = params;
     const store = readExamPrepStore();
@@ -1140,6 +1125,25 @@ export async function query(sql, params = []) {
     return { affectedRows: 1 };
   }
 
+  // =========================================================================
+  // 8. EXAM PREP TESTS (Dedicated to exam_prep_db.json)
+  // =========================================================================
+  if (lowerSql.startsWith('select * from exam_prep_tests')) {
+    const store = readExamPrepStore();
+    let list = [...(store.exam_prep_tests || [])];
+    if (lowerSql.includes('where id =')) {
+      const tId = params[0];
+      return list.filter(t => t.id === tId);
+    }
+    if (lowerSql.includes('where exam_id =')) {
+      const examId = params[0];
+      list = list.filter(t => t.exam_id === examId);
+    }
+    return list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  }
+
+  if (lowerSql.startsWith('insert into exam_prep_tests')) {
+    const store = readExamPrepStore();
     const [id, exam_id, title, subject_ids, difficulty, total_questions, time_limit_minutes, questions_json] = params;
     const testRecord = {
       id,
@@ -1168,6 +1172,21 @@ export async function query(sql, params = []) {
 
   if (lowerSql.startsWith('select * from exam_dashboard_content')) {
     return readExamPrepStore().exam_dashboard_content.filter(item => item.exam_id === params[0]);
+  }
+
+  if (lowerSql.startsWith('select * from custom_exam_dashboards')) {
+    return readExamPrepStore().custom_exam_dashboards;
+  }
+
+  if (lowerSql.startsWith('insert into custom_exam_dashboards')) {
+    const [exam_id, name, summary, subjects_json] = params;
+    const store = readExamPrepStore();
+    if (store.custom_exam_dashboards.some(exam => exam.exam_id === exam_id || exam.name.toLowerCase() === name.toLowerCase())) {
+      throw Object.assign(new Error('Exam already exists.'), { code: 'ER_DUP_ENTRY' });
+    }
+    store.custom_exam_dashboards.push({ exam_id, name, summary, subjects_json });
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
   }
 
   if (lowerSql.startsWith('insert into exam_dashboard_content')) {

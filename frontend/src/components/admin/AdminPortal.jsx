@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowLeft, BookOpen, ExternalLink, Flag, LayoutDashboard, Library, Mail, ShieldCheck, Sparkles, Users } from 'lucide-react';
-import { examTracks, getExamTrack } from '../../data/examTracks';
+import { ArrowLeft, BookOpen, ExternalLink, Flag, LayoutDashboard, Library, Mail, Plus, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { examTracks, getExamTrack, registerExamTrack } from '../../data/examTracks';
 import AdminExamDashboard from './AdminExamDashboard';
 import AdminQuestionManager from './AdminQuestionManager';
 import AdminQuestionReports from './AdminQuestionReports';
@@ -8,6 +8,7 @@ import AdminMockTestManager from './AdminMockTestManager';
 import AdminStudentManager from './AdminStudentManager';
 import AdminLibraryManager from './AdminLibraryManager';
 import AdminCandidateMessages from './AdminCandidateMessages';
+import AdminCreateExamDashboard from './AdminCreateExamDashboard';
 
 const sections = [
   { id: 'questions', label: 'Question Bank', icon: BookOpen },
@@ -23,7 +24,15 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
   const [examId, setExamId] = useState('gate_cs');
   const exam = getExamTrack(examId);
   const [activeSection, setActiveSection] = useState('questions');
+  const [showCreate, setShowCreate] = useState(false);
   const navLink = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sand-300 bg-white px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50';
+
+  function openNewDashboard(createdExam) {
+    registerExamTrack(createdExam);
+    setExamId(createdExam.id);
+    setActiveSection('dashboard');
+    setShowCreate(false);
+  }
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[#f7f5ef] text-slate-100">
@@ -46,6 +55,10 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
                 {examTracks.map(track => <option key={track.id} value={track.id}>{track.name}</option>)}
               </select>
             </label>
+            <button type="button" onClick={() => setShowCreate(value => !value)} aria-expanded={showCreate}
+              aria-controls="new-exam-dashboard" className={navLink}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> New exam dashboard
+            </button>
             <button type="button" onClick={() => onPreviewDashboard(examId)} className={navLink}>
               <ArrowLeft className="h-4 w-4" /> Exam Prep
             </button>
@@ -71,6 +84,7 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
       </header>
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-7xl">
+          {showCreate && <AdminCreateExamDashboard onCreate={openNewDashboard} onClose={() => setShowCreate(false)} />}
           {activeSection === 'questions' ? (
             <AdminQuestionManager key={examId} examId={examId} />
           ) : activeSection === 'reports' ? (
@@ -78,7 +92,7 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
           ) : activeSection === 'messages' ? (
             <AdminCandidateMessages key={examId} exam={exam} />
           ) : activeSection === 'students' ? (
-            <AdminStudentManager />
+            <AdminStudentManager key={examId} exam={exam} />
           ) : activeSection === 'library' ? (
             <AdminLibraryManager key={examId} examId={examId} />
           ) : activeSection === 'dashboard' ? (

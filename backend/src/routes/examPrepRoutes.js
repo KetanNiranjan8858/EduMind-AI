@@ -1,4 +1,4 @@
-import { getExamDashboard } from '../controllers/examDashboardController.js';
+import { getExamDashboard, listCustomExamDashboards } from '../controllers/examDashboardController.js';
 import express from 'express';
 import {
   getExamPrepQuestions,
@@ -14,6 +14,7 @@ import { createQuestionReport } from '../controllers/questionReportController.js
 import { requireUser } from '../utils/session.js';
 
 const router = express.Router();
+router.get('/dashboards', listCustomExamDashboards);
 router.get('/dashboards/:examId', getExamDashboard);
 
 router.get('/images/:file', getQuestionImage);

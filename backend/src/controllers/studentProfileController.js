@@ -1,7 +1,7 @@
 import db from '../config/db.js';
 import { userProfile } from '../utils/session.js';
-import { GATE_SUBJECTS_METADATA } from './examPrepController.js';
-import { SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
+import { examSubjects } from './examPrepController.js';
+import { allCustomExams, attemptExamId, supportedExam, targetExamId } from '../utils/examCatalog.js';
 import { gradeAttempt } from '../utils/examScoring.js';
 import { getPracticeActivity } from './practiceActivityController.js';
 
@@ -15,18 +15,24 @@ export function getOwnStudentProfile(req, res) {
 
 async function showStudentProfile(req, res, userId, owner = false) {
   try {
+    const examId = owner ? undefined : req.query.examId;
+    if (examId !== undefined && !supportedExam(examId)) {
+      return res.status(400).json({ success: false, message: 'Choose a valid exam.' });
+    }
     const users = await db.query('SELECT * FROM users WHERE id = ?', [userId]);
     const student = users && users[0];
 
-    if (!student || (!owner && userProfile(student).role === 'admin')) {
+    if (!student || (!owner && userProfile(student).role === 'admin') || (examId && targetExamId(student.target_exam) !== examId)) {
       return res.status(404).json({ success: false, message: 'Student not found.' });
     }
 
     // Fetch student's exam attempts
-    const [studentAttempts, practiceActivity] = await Promise.all([
+    const [allAttempts, allPractice] = await Promise.all([
       db.query('SELECT * FROM exam_attempts WHERE user_id = ? ORDER BY submitted_at DESC', [userId]),
       getPracticeActivity(userId)
     ]);
+    const studentAttempts = examId ? allAttempts.filter(attempt => attemptExamId(attempt) === examId) : allAttempts;
+    const practiceActivity = examId ? allPractice.filter(run => (run.examId || 'gate_cs') === examId) : allPractice;
 
     // Parse JSON
     const parsedAttempts = studentAttempts.map((a) => {
@@ -53,9 +59,9 @@ async function showStudentProfile(req, res, userId, owner = false) {
       };
     });
 
-    const subjectCatalogs = [GATE_SUBJECTS_METADATA, SSC_CHSL_SUBJECTS];
-    const targetExam = student.target_exam?.toLowerCase() || '';
-    const targetSubjects = subjectCatalogs[targetExam.includes('ssc') && targetExam.includes('chsl') ? 1 : 0];
+    const subjectCatalogs = examId ? [examSubjects(examId)] :
+      ['gate_cs', 'ssc_chsl', ...allCustomExams().map(exam => exam.id)].map(examSubjects);
+    const targetSubjects = examSubjects(examId || targetExamId(student.target_exam));
     const subjects = new Map(subjectCatalogs.flat().filter(subject => subject.id !== 'all').map(subject => [
       subject.id, { subjectId: subject.id, subjectName: subject.name, attempts: 0, attemptedQuestions: 0, correctQuestions: 0, totalTime: 0 }
     ]));

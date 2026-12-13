@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { examName } from './examCatalog.js';
 
 export function emailConfigured() {
   return Boolean(
@@ -22,11 +23,10 @@ export function supportEmailConfigured() {
 }
 
 export function sendSupportEmail({ email, category, message, examId }) {
-  const examName = examId === 'ssc_chsl' ? 'SSC CHSL' : 'GATE CS / IT';
   return sendEmail({
     toEmail: supportRecipient(),
     replyTo: email,
-    subject: examName + ' | EduMind AI candidate ' + category.toLowerCase(),
+    subject: (examName(examId) || 'Exam Prep') + ' | EduMind AI candidate ' + category.toLowerCase(),
     message: 'Reply to: ' + email + '\n\n' + message
   });
 }

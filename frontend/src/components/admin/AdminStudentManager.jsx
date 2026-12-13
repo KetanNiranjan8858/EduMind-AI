@@ -9,11 +9,11 @@ import {
   BarChart2
 } from 'lucide-react';
 import { fetchAdminStudents } from '../../utils/api';
-import { examTracks, profileExamTrack } from '../../data/examTracks';
 import StudentDetailModal from './StudentDetailModal';
 
-export default function AdminStudentManager() {
+export default function AdminStudentManager({ exam }) {
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [students, setStudents] = useState([]);
   const [metrics, setMetrics] = useState({
     totalStudents: 0,
@@ -21,23 +21,23 @@ export default function AdminStudentManager() {
     systemAvgAccuracy: 0,
     totalQuestionsInBank: 0
   });
-  const [examFilter, setExamFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
 
   useEffect(() => {
     loadStudents();
-  }, []);
+  }, [exam.id]);
 
   async function loadStudents() {
     setLoading(true);
+    setError('');
     try {
-      const res = await fetchAdminStudents();
+      const res = await fetchAdminStudents(exam.id);
       setStudents(res.students || []);
       setMetrics(res.metrics || {});
     } catch (err) {
-      console.warn('Failed to load students:', err.message);
+      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -45,12 +45,9 @@ export default function AdminStudentManager() {
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return students.filter(student => {
-      if (examFilter !== 'all' && (profileExamTrack(student.targetExam)?.id || 'other') !== examFilter) return false;
-      return !q || [student.name, student.email, student.candidateId, student.targetExam]
-        .some(value => value?.toLowerCase().includes(q));
-    });
-  }, [students, searchQuery, examFilter]);
+    return students.filter(student => !q || [student.name, student.email, student.candidateId]
+      .some(value => value?.toLowerCase().includes(q)));
+  }, [students, searchQuery]);
 
   function handleOpenStudent(id) {
     setSelectedStudentId(id);
@@ -59,6 +56,8 @@ export default function AdminStudentManager() {
 
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-dark-950 overflow-y-auto p-6 space-y-6">
+      <h2 className="text-lg font-bold">{exam.name} candidates</h2>
+      {error && <p role="alert" className="text-sm text-rose-400">{error} <button type="button" className="underline" onClick={loadStudents}>Retry</button></p>}
       {/* Overview Stat Counters */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl bg-dark-900 border border-slate-800 shadow-sm flex items-center justify-between">
@@ -121,7 +120,8 @@ export default function AdminStudentManager() {
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
             <input
               type="text"
-              placeholder="Search students by name, email, candidate ID, target exam..."
+              aria-label="Search candidates"
+              placeholder="Search by name, email, or candidate ID"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-dark-950 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-brand-500"
@@ -138,15 +138,6 @@ export default function AdminStudentManager() {
           )}
         </div>
 
-        <label className="flex items-center gap-2 text-xs font-semibold">
-          Filter by exam
-          <select className="min-h-9 rounded-lg border border-sand-300 bg-white px-2.5 text-sm" value={examFilter}
-            onChange={event => setExamFilter(event.target.value)}>
-            <option value="all">All exams</option>
-            {examTracks.map(exam => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
-            <option value="other">Other exams</option>
-          </select>
-        </label>
         <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
           <span>{filteredStudents.length} Students Listed</span>
         </div>
@@ -262,6 +253,7 @@ export default function AdminStudentManager() {
         isOpen={isDetailOpen}
         onClose={() => setIsDetailOpen(false)}
         studentId={selectedStudentId}
+        examId={exam.id}
       />
     </div>
   );

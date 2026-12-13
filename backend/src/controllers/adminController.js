@@ -1,11 +1,11 @@
-import { SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
+import { attemptExamId, customExam, supportedExam, targetExamId } from '../utils/examCatalog.js';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
 import { defaultPenalty, questionMetadata } from '../utils/questionMetadata.js';
 import { imageUrl, parseQuestionImage } from './examPrepMediaController.js';
 import { userProfile } from '../utils/session.js';
 import { resourceNotFound } from '../utils/ownership.js';
-import { GATE_SUBJECTS_METADATA } from './examPrepController.js';
+import { examSubjects } from './examPrepController.js';
 import { generateQuestionExplanation } from '../services/geminiService.js';
 import { questionIdentifiers, subjectCodes } from '../utils/questionIdentifiers.js';
 
@@ -15,8 +15,16 @@ import { questionIdentifiers, subjectCodes } from '../utils/questionIdentifiers.
  */
 export async function getAllStudents(req, res) {
   try {
-    const users = (await db.query('SELECT * FROM users')).filter(user => userProfile(user).role !== 'admin');
-    const attempts = await db.query('SELECT * FROM exam_attempts');
+    const { examId } = req.query;
+    if (examId !== undefined && !supportedExam(examId)) {
+      return res.status(400).json({ success: false, message: 'Choose a valid exam.' });
+    }
+    const users = (await db.query('SELECT * FROM users')).filter(user =>
+      userProfile(user).role !== 'admin' && (!examId || targetExamId(user.target_exam) === examId));
+    const studentIds = new Set(users.map(user => user.id));
+    const allAttempts = await db.query('SELECT * FROM exam_attempts');
+    const attempts = examId ? allAttempts.filter(attempt =>
+      studentIds.has(attempt.user_id) && attemptExamId(attempt) === examId) : allAttempts;
 
     const attemptsByUser = new Map();
     for (const attempt of attempts) {
@@ -73,7 +81,9 @@ export async function getAllStudents(req, res) {
     const totalCorrectAll = attempts.reduce((sum, a) => sum + (Number(a.correct_count) || 0), 0);
     const systemAvgAccuracy = totalAttemptedAll > 0 ? Math.round((totalCorrectAll / totalAttemptedAll) * 100) : 0;
 
-    const prepQuestions = await db.query('SELECT * FROM exam_prep_questions');
+    const prepQuestions = examId
+      ? await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId])
+      : await db.query('SELECT * FROM exam_prep_questions');
 
     return res.json({
       success: true,
@@ -226,12 +236,12 @@ function questionFields(input, bulk = false, examId = 'gate_cs') {
   const text = String(input.questionText ?? input.question ?? '').trim();
   const subjectId = String(input.subjectId ?? input.subject_id ?? (bulk && examId === 'gate_cs' ? 'math' : '')).trim();
   if (!text || !subjectId || subjectId === 'all' || subjectId.length > 64) return { error: 'Enter question text and choose an individual subject.' };
-  const subjectCatalog = examId === 'ssc_chsl' ? SSC_CHSL_SUBJECTS : GATE_SUBJECTS_METADATA;
-  if (examId === 'ssc_chsl' && !subjectCatalog.some(subject => subject.id !== 'all' && subject.id === subjectId)) {
-    return { error: 'Choose an SSC CHSL subject.' };
+  const subjectCatalog = examSubjects(examId);
+  if ((examId === 'ssc_chsl' || customExam(examId)) && !subjectCatalog.some(subject => subject.id !== 'all' && subject.id === subjectId)) {
+    return { error: 'Choose a subject for this exam.' };
   }
-  const subjectName = String(input.subjectName || input.subject_name ||
-    subjectCatalog.find(subject => subject.id === subjectId)?.name || subjectId);
+  const catalogName = subjectCatalog.find(subject => subject.id === subjectId)?.name;
+  const subjectName = String((customExam(examId) && catalogName) || input.subjectName || input.subject_name || catalogName || subjectId);
   const topic = String(input.topic ?? (bulk ? subjectName : '')).trim();
   const difficulty = String(input.difficulty || 'Hard');
 
@@ -390,7 +400,7 @@ export async function getAdminTopics(req, res) {
       db.query('SELECT * FROM exam_prep_topics WHERE exam_id = ?', [examId])
     ]);
     const matchesSubject = id => !subjectId || subjectId === 'all' || id === subjectId;
-    const catalog = examId === 'ssc_chsl' ? SSC_CHSL_SUBJECTS : GATE_SUBJECTS_METADATA;
+    const catalog = examSubjects(examId);
 
     const subjects = new Map();
     function group(id, name) {
@@ -440,7 +450,7 @@ export async function addAdminTopic(req, res) {
     if (!supportedExam(examId) || typeof subjectId !== 'string' || !subjectId || subjectId === 'all' || subjectId.length > 64 || !topic || topic.length > 150) {
       return res.status(400).json({ success: false, message: 'Choose a subject and enter a topic name up to 150 characters.' });
     }
-    const catalog = examId === 'ssc_chsl' ? SSC_CHSL_SUBJECTS : GATE_SUBJECTS_METADATA;
+    const catalog = examSubjects(examId);
     if (!catalog.some(subject => subject.id === subjectId)) {
       const questions = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
       if (!questions.some(question => question.subject_id === subjectId)) {

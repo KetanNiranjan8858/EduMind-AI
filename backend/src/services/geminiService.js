@@ -1,4 +1,5 @@
 import { savedResultsCoaching } from '../utils/prepCoaching.js';
+import { customExam } from '../utils/examCatalog.js';
 import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
@@ -268,7 +269,9 @@ export async function chatWithDocuments({ sources = [], messages = [], userQuery
       }
     }
 
-    const systemPrompt = `You are EduMind AI, a precision-focused academic assistant${examId === 'ssc_chsl' ? ' and SSC CHSL Tier I tutor' : examId === 'gate_cs' ? ' and GATE CS/IT tutor' : ''}.
+    const custom = customExam(examId);
+    const tutor = examId === 'ssc_chsl' ? 'SSC CHSL Tier I' : examId === 'gate_cs' ? 'GATE CS/IT' : custom?.name;
+    const systemPrompt = `You are EduMind AI, a precision-focused academic assistant${tutor ? ' and ' + tutor + ' tutor' : ''}.
 CRITICAL MANDATORY INSTRUCTIONS:
 1. Generate ONLY precise, exact answers and the actual words, formulas, definitions, code, or derivations requested by the user.
 2. DO NOT generate extra conversational filler, greetings, pleasantries, apologies, or introductory remarks (e.g. NEVER say "Hello!", "Certainly!", "Sure! I would be glad to help", "Here is the explanation:", or similar).

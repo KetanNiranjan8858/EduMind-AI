@@ -139,7 +139,7 @@ export function recordStudyResult(progress, data, countSubjectPractice, now = Da
 
   const week = quiz.weeklyChallenge?.week;
   if (week) {
-    const key = quiz.track === 'ssc_chsl' ? 'ssc_chsl:' + week : week;
+    const key = quiz.track && quiz.track !== 'gate_cs' ? quiz.track + ':' + week : week;
     weekly[key] = Math.max(weekly[key] ?? 0, stats.overallPercentage);
   }
 
@@ -166,10 +166,10 @@ export function pickPracticeQuestions(pool, count = 5) {
 }
 
 export function weeklyScores(progress, examId) {
-  const prefix = 'ssc_chsl:';
+  const prefix = examId + ':';
   return Object.fromEntries(Object.entries(progress.weekly).flatMap(([key, score]) => {
-    if (examId === 'ssc_chsl') return key.startsWith(prefix) ? [[key.slice(prefix.length), score]] : [];
-    return key.startsWith(prefix) ? [] : [[key, score]];
+    if (examId && examId !== 'gate_cs') return key.startsWith(prefix) ? [[key.slice(prefix.length), score]] : [];
+    return key.includes(':') ? [] : [[key, score]];
   }));
 }
 

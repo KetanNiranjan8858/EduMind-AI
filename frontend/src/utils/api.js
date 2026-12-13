@@ -322,14 +322,16 @@ export function deleteExamPrepTest(id, password) {
 }
 
 // ================= ADMIN COMMAND CENTER =================
-export async function fetchAdminStudents() {
-  const res = await fetch(`${API_BASE}/admin/students`);
+export async function fetchAdminStudents(examId) {
+  const query = examId ? '?examId=' + encodeURIComponent(examId) : '';
+  const res = await fetch(`${API_BASE}/admin/students${query}`, { cache: 'no-store' });
   if (!res.ok) throw new Error('Failed to fetch students data');
   return await res.json();
 }
 
-export async function fetchStudentPerformance(userId) {
-  const res = await fetch(`${API_BASE}/admin/students/${encodeURIComponent(userId)}/performance`);
+export async function fetchStudentPerformance(userId, examId) {
+  const query = examId ? '?examId=' + encodeURIComponent(examId) : '';
+  const res = await fetch(`${API_BASE}/admin/students/${encodeURIComponent(userId)}/performance${query}`, { cache: 'no-store' });
   if (!res.ok) throw new Error('Failed to fetch student performance');
   return await res.json();
 }
@@ -485,6 +487,9 @@ function imageForm(file) {
 export const extractAdminQuestion = file => examPrepRequest('/admin/questions/extract', { method: 'POST', body: imageForm(file) });
 export const uploadAdminQuestionImage = (file, password) => examPrepRequest('/admin/question-images', { method: 'POST', body: imageForm(file) }, password);
 export const fetchExamDashboard = examId => examPrepRequest('/examprep/dashboards/' + encodeURIComponent(examId), { cache: 'no-store' });
+export const createExamDashboard = (data, password) => examPrepRequest('/admin/dashboards', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+}, password);
 export const saveExamDashboard = (examId, data, password) => examPrepRequest('/admin/dashboards/' + encodeURIComponent(examId), {
   method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
 }, password);
