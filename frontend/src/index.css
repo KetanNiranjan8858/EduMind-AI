@@ -2,6 +2,41 @@
 @tailwind components;
 @tailwind utilities;
 
+:root { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+.theme-toggle {
+  --theme-toggle-surface: light-dark(#fcfbf5, #203832);
+  --theme-toggle-ink: light-dark(#164b3c, #c9edc7);
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  flex: none;
+  border: 1px solid light-dark(#d6e0d5, #638679);
+  border-radius: 10px;
+  background: var(--theme-toggle-surface);
+  color: var(--theme-toggle-ink);
+}
+.theme-toggle:hover { background: light-dark(#e5f2e6, #31584c); }
+.theme-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.theme-toggle-floating {
+  position: fixed;
+  z-index: 45;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(12px, env(safe-area-inset-left));
+  box-shadow: 0 2px 10px #0002;
+}
+body:has(.theme-toggle-inline) .theme-toggle-floating { display: none; }
+[data-theme="dark"] .dashboard-header-exam {
+  --header-ink: #d5eddf;
+  --header-text: #eef7f1;
+  --header-muted: #adcbc0;
+  --header-base: #192d27;
+  --header-button: #244036;
+  --header-border: #526f64;
+  --header-hover: #34574a;
+}
+
 @layer base {
   html, body {
     background-color: #F4EFE6;

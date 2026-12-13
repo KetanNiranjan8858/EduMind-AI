@@ -10,6 +10,27 @@ export function emailConfigured() {
 export async function sendOtpEmail({ toEmail, otp }) {
   const subject = 'EduMind AI password reset';
   const message = 'Your EduMind AI password reset code is ' + otp + '. It expires in 10 minutes. If you did not request it, ignore this email.';
+  return sendEmail({ toEmail, subject, message });
+}
+
+function supportRecipient() {
+  return process.env.SUPPORT_EMAIL?.trim() || process.env.RESET_EMAIL_FROM?.trim() || process.env.EMAIL_USER?.trim();
+}
+
+export function supportEmailConfigured() {
+  return emailConfigured() && Boolean(supportRecipient());
+}
+
+export function sendSupportEmail({ email, category, message }) {
+  return sendEmail({
+    toEmail: supportRecipient(),
+    replyTo: email,
+    subject: 'EduMind AI candidate ' + category.toLowerCase(),
+    message: 'Reply to: ' + email + '\n\n' + message
+  });
+}
+
+async function sendEmail({ toEmail, subject, message, replyTo }) {
   const apiKey = process.env.BREVO_API_KEY?.trim();
   const from = process.env.RESET_EMAIL_FROM?.trim();
   if (apiKey && from) {
@@ -20,6 +41,7 @@ export async function sendOtpEmail({ toEmail, otp }) {
       body: JSON.stringify({
         sender: { name: 'EduMind AI', email: from },
         to: [{ email: toEmail }],
+        ...(replyTo && { replyTo: { email: replyTo } }),
         subject,
         textContent: message
       }),
@@ -27,8 +49,8 @@ export async function sendOtpEmail({ toEmail, otp }) {
     });
     await response.body?.cancel();
     if (!response.ok) {
-      console.error('[EduMind Mailer] Brevo rejected the reset email.', { status: response.status });
-      throw new Error(`Brevo rejected the password reset email (HTTP ${response.status}).`);
+      console.error('[EduMind Mailer] Brevo rejected an email.', { status: response.status });
+      throw new Error(`Brevo rejected the email (HTTP ${response.status}).`);
     }
     return;
   }
@@ -38,6 +60,7 @@ export async function sendOtpEmail({ toEmail, otp }) {
   await transporter.sendMail({
     from: { name: 'EduMind AI', address: user },
     to: toEmail,
+    replyTo,
     subject,
     text: message
   });

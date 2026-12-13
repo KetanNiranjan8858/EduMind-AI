@@ -1,6 +1,7 @@
 import React from 'react';
 import { Brain, Flame, Layers3, Target, UserRound } from 'lucide-react';
 import { followAppLink } from './LandingPage';
+import ThemeToggle from './ThemeToggle';
 import './DashboardHeader.css';
 
 export default function DashboardHeader({
@@ -22,6 +23,7 @@ export default function DashboardHeader({
         <SwitchIcon size={15} aria-hidden="true" /> {studio ? 'Exam Prep' : 'AI Studio'}
       </a>
       <div className="dashboard-header-actions">
+        <ThemeToggle />
         {children}
         {user && Number.isInteger(streak) && (
           <span className="dashboard-streak" title={streak + (streak === 1 ? ' day' : ' days') + ' study streak'}>

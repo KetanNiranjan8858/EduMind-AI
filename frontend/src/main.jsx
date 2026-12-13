@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { Analytics } from '@vercel/analytics/react';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
+import ThemeToggle, { ThemeProvider } from './components/ThemeToggle';
 import './index.css';
 
 function stripUrlDetails(event) {
@@ -14,9 +15,12 @@ function stripUrlDetails(event) {
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
+    <ThemeProvider>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+      <ThemeToggle floating />
+    </ThemeProvider>
     <Analytics beforeSend={stripUrlDetails} />
   </React.StrictMode>
 );
