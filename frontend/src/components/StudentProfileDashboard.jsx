@@ -6,6 +6,7 @@ import { formatTime } from '../utils/helpers';
 import StudentProfileFields from './StudentProfileFields';
 import ProfileActivityChart from './ProfileActivityChart';
 import ProfileActivityCalendar from './ProfileActivityCalendar';
+import ThemeToggle from './ThemeToggle';
 
 const card = 'prep-surface space-y-4 p-4 sm:p-5';
 const action = 'prep-secondary';
@@ -98,11 +99,14 @@ export default function StudentProfileDashboard({ student, progress, activityNow
   const earlier = details?.attempts || [];
   const prepAttempts = earlier.filter(attempt => attempt.category === 'examprep');
   return (
-    <div className="prep-dashboard min-h-dvh text-slate-100">
+    <div className="prep-dashboard prep-profile min-h-dvh text-slate-100">
       <header className="border-b border-sand-300 bg-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-5">
           <button type="button" className={action} onClick={onBack}><ArrowLeft className="h-4 w-4" /> Back</button>
-          {student && <button type="button" className={action} onClick={onSignOut}><LogOut className="h-4 w-4" /> Sign out</button>}
+          <div className="flex flex-wrap items-center gap-2">
+            <ThemeToggle />
+            {student && <button type="button" className={action} onClick={onSignOut}><LogOut className="h-4 w-4" /> Sign out</button>}
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-5xl space-y-3 p-3 sm:space-y-4 sm:p-5">

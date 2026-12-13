@@ -544,7 +544,7 @@ html:has(.landing-compact)::-webkit-scrollbar, body:has(.landing-compact)::-webk
 .landing-compact .landing-destination h3, .landing-compact .landing-feature h3 { font-size: var(--compact-card-title); letter-spacing: -.02em; overflow-wrap: anywhere; }
 .landing-compact .landing-destination p { color: var(--compact-ink); }
 .landing-compact .landing-destination p, .landing-compact .landing-feature p { font-size: var(--compact-body); line-height: 1.45; overflow-wrap: anywhere; }
-.landing-compact .landing-feature { padding: clamp(10px, 2.4vw, 24px); border-radius: 12px; }
+.landing-compact .landing-feature { padding: clamp(10px, 2.4vw, 24px) 0; }
 .landing-compact .landing-feature-icon { width: var(--compact-icon); height: var(--compact-icon); margin-bottom: clamp(7px, 1.4vw, 14px); }
 .landing-compact .landing-footer { padding-block: clamp(23px, 4vw, 40px); }
 .landing-compact .landing-footer-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 16px; }

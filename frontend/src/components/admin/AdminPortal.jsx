@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, BookOpen, ExternalLink, Flag, LayoutDashboard, Library, Mail, Plus, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { examDashboardStatus, examTracks, getExamTrack, registerExamTrack, setExamDashboardStatus } from '../../data/examTracks';
 import { fetchCandidateMessages } from '../../utils/api';
+import ThemeToggle from '../ThemeToggle';
 import AdminExamDashboard from './AdminExamDashboard';
 import AdminQuestionManager from './AdminQuestionManager';
 import AdminQuestionReports from './AdminQuestionReports';
@@ -87,9 +88,23 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
             <button type="button" onClick={() => onPreviewLibrary(examId)} className={navLink}>
               <ExternalLink className="h-4 w-4" /> Preview student library
             </button>
+            <ThemeToggle />
           </div>
         </div>
-        <nav aria-label="Admin sections" className="mx-auto flex max-w-7xl gap-1.5 overflow-x-auto px-3 pb-3 sm:flex-wrap sm:px-6">
+        <div className="flex items-center gap-2 px-3 pb-3 sm:hidden">
+          <select aria-label="Admin section" value={activeSection} onChange={event => setActiveSection(event.target.value)}
+            className="min-h-10 w-full min-w-0 rounded-lg border border-sand-300 bg-white px-2 text-sm font-semibold">
+            {sections.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}{id === 'messages' && messageCounts[examId] > 0 ? ' (' + messageCounts[examId] + ' unsolved)' : ''}
+              </option>
+            ))}
+          </select>
+          {messageCounts[examId] > 0 && (
+            <span aria-label={messageCounts[examId] + ' unsolved messages'} className="grid min-h-5 min-w-5 shrink-0 place-items-center rounded-full bg-red-700 px-1 text-xs font-bold text-white">{messageCounts[examId]}</span>
+          )}
+        </div>
+        <nav aria-label="Admin sections" className="mx-auto hidden max-w-7xl flex-wrap gap-1.5 px-6 pb-3 sm:flex">
           {sections.map(({ id, label, icon: Icon }) => (
             <button
               key={id}

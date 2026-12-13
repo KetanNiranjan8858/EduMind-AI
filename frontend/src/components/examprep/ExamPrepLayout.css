@@ -5,6 +5,8 @@
   background: radial-gradient(ellipse at 90% 0, #e6ebe0 0, transparent 36rem), #f7f4ed;
 }
 
+.prep-dashboard.prep-profile { display: block; }
+
 .prep-dashboard > .dashboard-header {
   grid-column: 1 / -1;
   border-bottom: 1px solid #e4dfd2;
