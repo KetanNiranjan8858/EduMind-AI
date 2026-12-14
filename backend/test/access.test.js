@@ -360,6 +360,10 @@ test('sessions isolate data and enforce administrator access', async (t) => {
   upload.append('files', new Blob(['Class outline'], { type: 'text/plain' }), 'outline.txt');
   await request('/api/files/upload?workspaceId=' + workspace.id, { method: 'POST', cookie: bob.cookie, form: upload, status: 404 });
   await request('/api/files/upload?workspaceId=' + workspace.id, { method: 'POST', cookie: alice.cookie, form: upload, status: 201 });
+  const wrongField = new FormData();
+  wrongField.append('file', new Blob(['outline']), 'outline.txt');
+  const rejected = await request('/api/files/upload', { method: 'POST', cookie: alice.cookie, form: wrongField, status: 400 });
+  assert.match((await rejected.json()).message, /15 files/);
   const notePath = '/api/files/' + note.id + '/content';
   assert.equal(await (await request(notePath, { cookie: alice.cookie })).text(), 'Alice study material');
   await request(notePath, { cookie: bob.cookie, status: 404 });

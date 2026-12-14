@@ -613,9 +613,9 @@ export default function App() {
         setSelectedIds((prev) => [...res.files.map((f) => f.id), ...prev]);
       }
     } catch (err) {
-      alert(`Upload failed: ${err.message}`);
+      if (workspaceIsCurrent()) alert(`Upload failed: ${err.message}`);
     } finally {
-      setUploading(false);
+      if (accountRef.current === currentUser.id) setUploading(false);
     }
   }
 
@@ -682,9 +682,9 @@ export default function App() {
         }
       }
     } catch (err) {
-      alert(`Quiz generation failed: ${err.message}`);
+      if (workspaceIsCurrent()) alert(`Quiz generation failed: ${err.message}`);
     } finally {
-      setGeneratingQuiz(false);
+      if (accountRef.current === currentUser.id) setGeneratingQuiz(false);
     }
   }
 
@@ -1018,6 +1018,9 @@ export default function App() {
     setStudioExamHistory([]);
     setExamPrepHistory([]);
     setPracticeActivity([]);
+    setQuestionBanks({});
+    setUploading(false);
+    setGeneratingQuiz(false);
     setRecentQuizzes([]);
     setActiveWorkspaceId('ws_default');
     setWorkspaces([]);

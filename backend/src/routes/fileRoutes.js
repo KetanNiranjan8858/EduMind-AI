@@ -35,7 +35,8 @@ const storage = multer.diskStorage({
 const upload = multer({
   storage,
   limits: {
-    fileSize: 100 * 1024 * 1024 // 100 MB max for videos/PDFs
+    fileSize: 100 * 1024 * 1024,
+    files: 15
   }
 });
 
@@ -51,7 +52,17 @@ async function checkUploadWorkspace(req, res, next) {
   }
 }
 
-router.post('/upload', checkUploadWorkspace, upload.array('files', 15), uploadFiles);
+const receiveFiles = upload.array('files', 15);
+router.post('/upload', checkUploadWorkspace, (req, res, next) => {
+  receiveFiles(req, res, err => {
+    if (!(err instanceof multer.MulterError)) return next(err);
+    const tooLarge = err.code === 'LIMIT_FILE_SIZE';
+    res.status(tooLarge ? 413 : 400).json({
+      success: false,
+      message: tooLarge ? 'Each file must be 100 MB or smaller.' : 'Choose up to 15 files using the files field.'
+    });
+  });
+}, uploadFiles);
 router.post('/note', createNote);
 router.get('/', getAllSources);
 router.get('/:id/content', downloadSource);

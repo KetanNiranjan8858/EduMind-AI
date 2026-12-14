@@ -30,4 +30,5 @@ test('six options are supported without truncating expressions containing minus 
   const options = getSafeOptions(['A. 1','B. 2','C. 3','D. 4','F. 6',{ key: 'E', text: '5' }]);
   assert.deepEqual(options.map(o => o.key), ['A','B','C','D','F','E']);
   assert.equal(getSafeOptions(['A-B'])[0].text, 'A-B');
+  assert.equal(getSafeOptions(['A- Binary tree'])[0].text, 'Binary tree');
 });

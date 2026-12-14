@@ -49,10 +49,15 @@ async function exercise(browser, width, height) {
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
   let failBank = false;
+  const submissions = [];
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== base) return route.abort();
     if (url.pathname.startsWith('/api/')) {
+      if (url.pathname === '/api/history' && route.request().method() === 'POST') {
+        submissions.push(route.request().postDataJSON());
+        return route.fulfill({ status: 201, json: { success: true, attemptId: 'saved-attempt' } });
+      }
       if (failBank && url.pathname === '/api/examprep/questions') return route.fulfill({ status: 503, json: {} });
       return route.fulfill({ json: { success: true, ...dataFor(url, role) } });
     }
@@ -69,6 +74,10 @@ async function exercise(browser, width, height) {
     const overflow = await page.evaluate(() => [...document.querySelectorAll('html, .prep-main, .admin-content, .admin-toolbar, .prep-navigation, .study-overview, .prep-modes')]
       .filter(el => el.scrollWidth > el.clientWidth + 2).map(el => [el.className || el.nodeName, el.scrollWidth, el.clientWidth]));
     assert.deepEqual(overflow, [], label + ' overflow: ' + JSON.stringify(overflow));
+    if ((label === 'overview' || label === 'admin') && (width === 390 || width === 1366)) {
+      const preview = await page.screenshot({ type: 'jpeg', quality: 55 });
+      for (const line of preview.toString('base64').match(/.{1,2000}/g)) console.log('LAYOUT ' + label + '-' + width + '.png ' + line);
+    }
     if (width === 390 || width === 1366) await page.screenshot({ path: shots + '/' + label + '-' + width + '.png' });
   }
   try {
@@ -109,6 +118,17 @@ async function exercise(browser, width, height) {
     await button('Subject analytics').waitFor();
     await page.goForward();
     await button('Study to-do list').click();
+    await button('Add task').click();
+    const task = 'Revise page replacement';
+    await page.getByLabel('Task name').fill(task);
+    await button('Save task').click();
+    const completed = page.getByRole('checkbox', { name: task });
+    await completed.check();
+    await page.reload();
+    await completed.waitFor();
+    assert.ok(await completed.isChecked());
+    await button('Delete ' + task).click();
+    await completed.waitFor({ state: 'detached' });
     await nav('Library').click();
     await page.getByText('No notes published yet.').waitFor();
     await button('My profile').click();
@@ -119,7 +139,28 @@ async function exercise(browser, width, height) {
     await button('Retry questions').waitFor();
     failBank = false;
     await button('Retry questions').click();
-    await button('Practice Virtual memory').waitFor();
+    await button('Start practice').waitFor();
+    await page.getByText('Practice Candidate keys with 1 question.', { exact: true }).waitFor();
+    assert.equal(await button('Retry questions').count(), 0);
+    await nav('Practice').click();
+    await button('Retake').waitFor();
+    await page.getByLabel('Search practice tests').fill('no matching mock');
+    await button('Clear search').click();
+    await button('Retake').click();
+    const correct = page.getByRole('radio').nth(1);
+    await correct.check();
+    await button('Leave exam').click();
+    await nav('Overview').click();
+    await button('Resume mock').click();
+    await page.reload();
+    await correct.waitFor();
+    assert.ok(await correct.isChecked());
+    await button('Submit exam').click();
+    await button('Yes, Submit Paper').click();
+    await page.getByText('Exam results', { exact: true }).waitFor();
+    assert.equal(submissions.length, 1);
+    assert.equal(submissions[0].userAnswers[question.id], 'B');
+    assert.equal(submissions[0].category, 'examprep');
     role = 'admin';
     await page.goto(base + '/admin');
     await page.locator('#question-bank-title').waitFor();
@@ -148,7 +189,10 @@ async function run() {
   mkdirSync(shots, { recursive: true });
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
   try {
-    for (const [width, height] of [[390, 844], [1366, 900], [320, 640], [768, 1024]]) await exercise(browser, width, height);
+    const results = await Promise.allSettled([[390, 844], [1366, 900], [320, 640], [768, 1024]]
+      .map(([width, height]) => exercise(browser, width, height)));
+    const failures = results.filter(result => result.status === 'rejected');
+    if (failures.length) throw new AggregateError(failures.map(result => result.reason), 'Dashboard checks failed');
   } finally { await browser.close(); }
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

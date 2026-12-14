@@ -50,16 +50,3 @@ jobs:
           path: dashboard-preview/
           if-no-files-found: ignore
           retention-days: 3
-      - name: Review upload dependency upgrade and fixture layouts
-        if: always() && github.event_name == 'push'
-        run: |
-          cd backend
-          npm install --package-lock-only --ignore-scripts --no-fund multer@2
-          npm audit fix --package-lock-only --ignore-scripts --no-fund || npm audit || true
-          git diff -- package.json package-lock.json | gzip | base64 -w 2000 | sed 's/^/LOCKDIFF /'
-          cd ..
-          for shot in dashboard-preview/{overview,admin}-{390,1366}.png; do
-            if [ -f "$shot" ]; then
-              convert "$shot" -resize '950x900>' -quality 68 jpeg:- | base64 -w 2000 | sed "s|^|LAYOUT $(basename "$shot") |"
-            fi
-          done

@@ -17,7 +17,7 @@ export function getSafeOptions(rawOptions) {
       if (typeof item === 'string') {
         const trimmed = item.trim();
         // Check if string starts with "A.", "A)", "A -", etc.
-        const match = trimmed.match(/^([A-F])(?:[.):]\s*|\s+-\s+)(.+)$/i);
+        const match = trimmed.match(/^([A-F])(?:[.):]\s*|\s*-\s+)(.+)$/i);
         if (match) {
           const key = match[1].toUpperCase();
           const text = match[2].trim();
