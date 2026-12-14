@@ -110,10 +110,10 @@ export default function SubjectAnalyticsModal({
                 <TrendingUp className="w-3.5 h-3.5 text-cyan-800" />
               </div>
               <div className="text-base font-extrabold text-cyan-800 font-mono">
-                {accuracy}%
+                {accuracy == null ? '—' : accuracy + '%'}
               </div>
               <div className="text-[10px] text-slate-500 mt-1 font-mono">
-                {totalCorrect} Correct / {totalAttempted} Attempted
+                {totalCorrect} Correct / {totalAttempted} scored
               </div>
             </div>
           </div>

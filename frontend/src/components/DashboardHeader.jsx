@@ -5,7 +5,7 @@ import ThemeToggle from './ThemeToggle';
 import './DashboardHeader.css';
 
 export default function DashboardHeader({
-  studio = false, examName, onHome, onSwitch, switchPath, user, streak, onAccount, onSignIn, children, accountMenu
+  studio = false, examName, onHome, onSwitch, switchPath, user, streak, onAccount, onSignIn, children
 }) {
   const SwitchIcon = studio ? Target : Layers3;
   return (
@@ -38,7 +38,6 @@ export default function DashboardHeader({
           <UserRound size={16} aria-hidden="true" />
           <span className={user ? 'hidden sm:inline' : undefined}>{user ? user.name : 'Sign in'}</span>
         </button>
-        {accountMenu}
       </div>
     </header>
   );

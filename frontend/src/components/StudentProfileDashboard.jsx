@@ -40,7 +40,7 @@ export default function StudentProfileDashboard({ student, progress, activityNow
   async function openDashboard(event) {
     event.preventDefault();
     const exam = exams.find(track => track.id === (examChoice ?? currentSelection));
-    if (!exam || saving) return;
+    if (!exam || saving || examDashboardStatus(exam.id) !== 'visible') return;
     if (exam.id === selectedExam?.id) return onOpenExam(exam.id);
     setSaving(true);
     setError('');
@@ -77,7 +77,8 @@ export default function StudentProfileDashboard({ student, progress, activityNow
       });
       const exam = profileExamTrack(user.targetExam);
       onUpdated(user);
-      if (exam && exam.id !== selectedExam?.id) onOpenExam(exam.id);
+      setExamChoice(null);
+      if (exam && exam.id !== selectedExam?.id && examDashboardStatus(exam.id) === 'visible') onOpenExam(exam.id);
       setForm(null);
       setNotice('Profile updated.');
     } catch (err) {
@@ -150,16 +151,19 @@ export default function StudentProfileDashboard({ student, progress, activityNow
               </div>
             </form>
           ) : <>
-            <StudentProfileFields student={student} />
+            <details className="profile-details">
+              <summary>Account details</summary>
+              <StudentProfileFields student={student} />
+            </details>
             <form onSubmit={openDashboard} className="flex flex-wrap items-end gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3">
               <label className="min-w-0 flex-1 space-y-1 text-sm font-semibold text-teal-900 sm:flex-none">
                 <span className="flex items-center gap-2"><GraduationCap size={17} aria-hidden="true" /> Select exam</span>
                 <select className={field} value={examChoice ?? currentSelection} onChange={event => setExamChoice(event.target.value)} required>
                   <option value="" disabled>Choose an exam</option>
-                  {exams.map(exam => <option key={exam.id} value={exam.id}>{exam.name}{examDashboardStatus(exam.id) === 'coming-soon' ? ' (coming soon)' : ''}</option>)}
+                  {exams.map(exam => <option key={exam.id} value={exam.id} disabled={examDashboardStatus(exam.id) !== 'visible'}>{exam.name}{examDashboardStatus(exam.id) === 'coming-soon' ? ' (coming soon)' : ''}</option>)}
                 </select>
               </label>
-              <button type="submit" className={primary} disabled={saving}>{saving ? 'Saving...' : 'Open dashboard'}</button>
+              <button type="submit" className={primary} disabled={saving || examDashboardStatus(examChoice ?? currentSelection) !== 'visible'}>{saving ? 'Saving…' : 'Open dashboard'}</button>
             </form>
             {error && <p role="alert" className="rounded-lg bg-rose-50 p-2 text-sm text-rose-800">{error}</p>}
           </>}
@@ -167,8 +171,10 @@ export default function StudentProfileDashboard({ student, progress, activityNow
         </section>
 
         {student && <>
+          {details && <>
           <ProfileActivityCalendar attempts={prepAttempts} activity={details?.practiceActivity} progress={progress} now={activityNow} />
           <ProfileActivityChart attempts={prepAttempts} activity={details?.practiceActivity} progress={progress} />
+          </>}
           <section className={card}>
             <h2 className="text-sm font-bold">Exam history</h2>
             {!details && !fetchError && <p role="status" className="text-sm text-slate-300">Loading exam history…</p>}

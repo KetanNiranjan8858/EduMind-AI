@@ -17,7 +17,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ThemeProvider>
       <ErrorBoundary>
-        <App />
+        <React.Suspense fallback={<main role="status" className="p-6 text-sm">Loading EduMind AI…</main>}>
+          <App />
+        </React.Suspense>
       </ErrorBoundary>
       <ThemeToggle floating />
     </ThemeProvider>

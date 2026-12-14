@@ -108,3 +108,14 @@
   .dashboard-heading h1 { font-size: .85rem; }
   .dashboard-heading p { font-size: .61rem; }
 }
+
+.dashboard-header-exam { --header-base: #fffefa; }
+@media (max-width: 940px) {
+  .dashboard-header { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .dashboard-heading h1 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .dashboard-header .dashboard-header-actions { gap: .35rem; }
+}
+@media (max-width: 460px) {
+  .dashboard-header-studio { grid-template-columns: minmax(0, 1fr) auto; }
+  .dashboard-header-studio .dashboard-header-actions { grid-column: 1 / -1; justify-content: flex-end; }
+}

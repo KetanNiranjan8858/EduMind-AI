@@ -14,11 +14,7 @@ import DashboardHeader from './components/DashboardHeader';
 import DashboardAccessGate from './components/DashboardAccessGate';
 import ExamPrepDashboard from './components/ExamPrepDashboard';
 import { examDashboardStatus, examPrepPath, examPrepRoute, examTracks, getExamTrack, isExamPrepTrack, loadExamTracks, profileExamTrack } from './data/examTracks';
-import ExamView from './components/ExamView';
-import QuickPracticeView from './components/examprep/QuickPracticeView';
 import StudyTaskAlerts from './components/examprep/StudyTaskAlerts';
-import AnalyticsView from './components/AnalyticsView';
-import StudentProfileDashboard from './components/StudentProfileDashboard';
 import AdminAccessGate from './components/admin/AdminAccessGate';
 import ResizeHandle from './components/ResizeHandle';
 import PanelNavigation from './components/PanelNavigation';
@@ -49,6 +45,10 @@ import { buildPrepPerformance, summarizePaper } from './utils/prepPerformance';
 import { clearRouteSnapshots, readRouteSnapshot, saveRouteSnapshot } from './utils/routeSnapshots';
 import { emptyStudyProgress, loadStudyProgress, previousWeeklyBest, recordStudyResult, studyQuestionKey, updateBookmark, weeklyScores } from './utils/studyProgress';
 
+const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
+const ExamView = lazy(() => import('./components/ExamView'));
+const QuickPracticeView = lazy(() => import('./components/examprep/QuickPracticeView'));
+const StudentProfileDashboard = lazy(() => import('./components/StudentProfileDashboard'));
 const AdminPortal = lazy(() => import('./components/admin/AdminPortal'));
 
 const emptyQuestions = [];

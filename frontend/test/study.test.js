@@ -73,3 +73,17 @@ test('malformed browser entries do not hide valid study history', () => {
     else delete globalThis.localStorage;
   }
 });
+
+test('recommend missed questions first and keep same-named topics in different subjects separate', async () => {
+  const { practicePlan, practiceSet } = await import('../src/utils/recommendations.js');
+  const qs = ['dbms','os','os','os'].map((subjectId, i) => ({ id: 'q' + i, subjectId, topic: 'Locks' }));
+  const weak = [{ key: JSON.stringify(['os', 'locks']), missedKeys: ['bank:q3'] }];
+  const { suggested } = practicePlan(qs, weak);
+  const retry = practiceSet(suggested, 2);
+  assert.equal(retry.questions[0].id, 'q3');
+  assert.equal(retry.questions[1].subjectId, 'os');
+  assert.equal(new Set(retry.questions).size, 2);
+  const mastered = [{ outcomes: [{ key: 'bank:q1', result: 'correct' }] }];
+  const fresh = practicePlan(qs.slice(1), [], mastered);
+  assert.deepEqual(fresh.suggested.pool, qs.slice(2));
+});

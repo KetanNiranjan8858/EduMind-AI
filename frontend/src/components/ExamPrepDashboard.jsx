@@ -45,6 +45,7 @@ export default function ExamPrepDashboard({
   section = 'overview',
   librarySearch = '',
   onSectionChange,
+  historyError, onRetryHistory, onRetryBank,
   onOpenAccount,
   onLaunchExam,
   onReviewAttempt,
@@ -63,12 +64,16 @@ export default function ExamPrepDashboard({
   onRequireLogin
 }) {
   const confirmAdminChange = useAdminPasswordConfirmation();
-  const [activeTool, setActiveTool] = useState('tasks');
+  const query = new URLSearchParams(librarySearch);
+  const activeTool = studyTools.find(tool => tool.id === query.get('tool'))?.id || 'tasks';
+  const openTool = id => onSectionChange('tools', exam.id, id === 'tasks' ? '' : '?tool=' + id);
 
   // Database-backed Questions, Subjects and Published Tests State
   const [dbSubjects, setDbSubjects] = useState(exam.subjects);
   const [publishedTests, setPublishedTests] = useState([]);
   const [loadingDb, setLoadingDb] = useState(true);
+  const [testsError, setTestsError] = useState(false);
+  const [testRefresh, setTestRefresh] = useState(0);
   const [overview, setOverview] = useState(null);
   const [rewards, setRewards] = useState(null);
   const [rewardError, setRewardError] = useState('');
@@ -115,11 +120,7 @@ export default function ExamPrepDashboard({
 
   useEffect(() => {
     let active = true;
-    setLoadingDb(true);
-    Promise.allSettled([
-      fetchExamPrepSubjects(exam.id), fetchExamPrepTests(exam.id),
-      fetchExamDashboard(exam.id)
-    ]).then(([subjects, tests, content]) => {
+    Promise.allSettled([fetchExamPrepSubjects(exam.id), fetchExamDashboard(exam.id)]).then(([subjects, content]) => {
       if (!active) return;
       if (subjects.status === 'fulfilled' && subjects.value.subjects?.length) {
         setDbSubjects(exam.subjects.map(subject => ({
@@ -127,16 +128,26 @@ export default function ExamPrepDashboard({
         })));
       }
       if (content.status === 'fulfilled') setOverview(content.value?.dashboard || null);
-      if (tests.status === 'fulfilled') setPublishedTests(tests.value.tests || []);
-      setLoadingDb(false);
+
     });
     return () => { active = false; };
   }, [exam]);
 
+  useEffect(() => {
+    let active = true;
+    setLoadingDb(true);
+    setTestsError(false);
+    fetchExamPrepTests(exam.id).then(result => {
+      if (active) setPublishedTests(result.tests || []);
+    }).catch(() => {
+      if (active) setTestsError(true);
+    }).finally(() => { if (active) setLoadingDb(false); });
+    return () => { active = false; };
+  }, [exam.id, testRefresh]);
+
   // Left Sidebar: Checkbox selection of subjects (Default: ['all'])
   const [selectedSubjectIds, setSelectedSubjectIds] = useState(['all']);
-  const practiceQuery = new URLSearchParams(librarySearch);
-  const requestedBank = practiceQuery.get('questions');
+  const requestedBank = query.get('questions');
   const questionMode = ['important', 'saved'].includes(requestedBank) ? requestedBank : 'mock';
 
   // Modal State: Subject-wise Detailed Analytics Modal
@@ -146,6 +157,7 @@ export default function ExamPrepDashboard({
   const [showGenerateModal, setShowGenerateModal] = useState(false);
 
   // AI Assistant Chat State
+  const chatGeneration = useRef(0);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [isAiThinking, setIsAiThinking] = useState(false);
@@ -196,21 +208,17 @@ export default function ExamPrepDashboard({
     });
   }
 
-  const totalAttempted = useMemo(() => {
-    return examHistory.reduce((sum, h) => sum + (Number(h.attempted_count) || 0), 0);
-  }, [examHistory]);
-
-  const totalCorrect = useMemo(() => {
-    return examHistory.reduce((sum, h) => sum + (Number(h.correct_count) || 0), 0);
-  }, [examHistory]);
+  const progressTotals = useMemo(() => questionProgressTotals(examHistory, practiceActivity || [], studyProgress),
+    [examHistory, practiceActivity, studyProgress]);
+  const totalCorrect = progressTotals.correct;
+  const totalScored = progressTotals.correct + progressTotals.wrong;
+  const accuracy = progressTotals.accuracy;
 
   const subjectProgress = useMemo(() => summarizeExamSubjects(examHistory), [examHistory]);
   const studyData = useStudentStudyData(dbQuestions, dbSubjects, subjectProgress, studyProgress);
   const coverage = useMemo(() => questionCoverage(dbQuestions, examHistory, practiceActivity || [],
     studyProgress.topicRuns || [], rewards?.answered || []), [dbQuestions, examHistory, practiceActivity, studyProgress.topicRuns, rewards]);
 
-  const accuracy =
-    totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
 
   // Detailed Subject-Wise Analytics Breakdown
   const subjectAnalytics = useMemo(() => {
@@ -243,6 +251,7 @@ export default function ExamPrepDashboard({
 
       return {
         ...subject,
+        shortName: subject.shortName || subject.name,
         attemptsCount,
         attempted,
         correct,
@@ -273,6 +282,7 @@ export default function ExamPrepDashboard({
     const text = (customQuery || chatInput).trim();
     if (!text || isAiThinking) return;
 
+    const generation = chatGeneration.current;
     const userMsg = {
       id: `user-${Date.now()}`,
       sender: 'user',
@@ -292,6 +302,7 @@ export default function ExamPrepDashboard({
         performanceContext: isPerformanceQuestion(text) ? prepCoachingContext(prepPerformance, studyData.subjects) : undefined
       });
 
+      if (generation !== chatGeneration.current) return;
       const aiMsg = {
         id: `ai-${Date.now()}`,
         sender: 'ai',
@@ -300,6 +311,7 @@ export default function ExamPrepDashboard({
 
       setChatMessages((prev) => [...prev, aiMsg]);
     } catch (err) {
+      if (generation !== chatGeneration.current) return;
       setChatMessages((prev) => [
         ...prev,
         {
@@ -309,25 +321,26 @@ export default function ExamPrepDashboard({
         }
       ]);
     } finally {
-      setIsAiThinking(false);
+      if (generation === chatGeneration.current) setIsAiThinking(false);
     }
   }
 
   function handleChatKeyDown(e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSendChatMessage();
     }
   }
 
   function handleClearChat() {
+    chatGeneration.current++;
+    setIsAiThinking(false);
     setChatMessages([]);
   }
 
   const subjectBank = dbQuestions.filter(question => isAllSelected || selectedSubjectIds.includes(question.subjectId));
   const filteredBank = subjectBank.filter(question => questionMode === 'saved'
     ? studyProgress.review[studyQuestionKey(question)]?.bookmarked : question.important);
-  const progressTotals = questionProgressTotals(examHistory, practiceActivity || [], studyProgress);
   const progressCards = [
     ['Questions attempted', progressTotals.attempted, ListChecks, 'attempted'],
     ['Correct', progressTotals.correct, CheckCircle2, 'correct'],
@@ -349,20 +362,23 @@ export default function ExamPrepDashboard({
         onKeyDownChatInput={handleChatKeyDown} onSendMessage={handleSendChatMessage} onClearChat={handleClearChat}
         isAiThinking={isAiThinking} chatEndRef={chatEndRef}
         hasPerformanceData={prepPerformance.papers.length > 0 || prepPerformance.weakTopics.length > 0}
-        focusSubject={focusSubject} bestSubject={bestSubject} accuracy={accuracy} totalAttempted={totalAttempted} />
+        focusSubject={focusSubject} bestSubject={bestSubject} accuracy={accuracy} totalAttempted={totalScored} />
     ) : (
       <div className="prep-surface">
+        {activeTool === 'challenge' && testsError ? (
+          <p className="prep-warning" role="alert">Couldn’t load challenges.
+            <button type="button" onClick={() => setTestRefresh(value => value + 1)}>Retry</button></p>
+        ) : activeTool === 'challenge' && loadingDb ? <p role="status" className="p-4">Loading challenges…</p> :
         <StudyToolsSidebar key={activeTool} activeTool={activeTool} studyData={studyData}
           progress={studyProgress} tests={publishedTests} attempts={examHistory}
-          onStartPractice={onStartPractice} onLaunchExam={onLaunchExam} onToggleBookmark={onToggleBookmark} />
+          onStartPractice={onStartPractice} onLaunchExam={onLaunchExam} onToggleBookmark={onToggleBookmark} />}
       </div>
     );
 
   return (
     <div className={`exam-prep-frame prep-dashboard h-dvh overflow-hidden font-sans text-slate-100${section === 'overview' ? ' prep-dashboard-overview' : ''}`}>
       <DashboardHeader examName={exam.name} onHome={onReturnHome} user={currentUser} streak={studyStreak}
-        onAccount={onOpenAccount} switchPath="/studio" onSwitch={onReturnToStudio}
-        accountMenu={<ExamPrepNavigation examId={exam.id} section={section} onSectionChange={onSectionChange} mobile />}>
+        onAccount={onOpenAccount} switchPath="/studio" onSwitch={onReturnToStudio}>
         <button type="button" className="prep-coin-button" data-tooltip="Coins · Leaderboard" aria-label={(rewards?.coins ?? 0) + ' coins. Open leaderboard'}
           aria-haspopup="dialog" aria-expanded={showLeaderboard} aria-controls="coin-leaderboard-drawer"
           onClick={() => { setShowLeaderboard(true); refreshRewards(); }}>
@@ -373,9 +389,14 @@ export default function ExamPrepDashboard({
 
       <main key={section} id={'examprep-' + section} className="prep-main min-w-0 min-h-0 overflow-y-auto">
         <div className="prep-shell">
+          {historyError && <p className="prep-warning" role="alert">Saved exam history is unavailable. Totals may be incomplete.
+            <button type="button" onClick={onRetryHistory}>Retry history</button></p>}
+          {questionBankStatus === 'unavailable' && ['overview', 'practice', 'progress'].includes(section) &&
+            <p className="prep-warning" role="alert">Couldn’t load the question bank.
+              <button type="button" onClick={onRetryBank}>Retry questions</button></p>}
           {section === 'overview' && (
             <StudyOverview exam={exam} announcement={overview?.announcement} questions={dbQuestions} bankStatus={questionBankStatus}
-              analysis={prepPerformance} attempts={examHistory} activity={practiceActivity}
+              totals={progressTotals} analysis={prepPerformance} attempts={examHistory} activity={practiceActivity}
               progress={studyProgress} now={studyData.now} onNavigate={onSectionChange}
               onResumeExam={onResumeExam} onStartPractice={onStartPractice} onOpenLatestResult={onOpenLatestResult} />
           )}
@@ -383,22 +404,26 @@ export default function ExamPrepDashboard({
           {section === 'practice' && (
             <div className="space-y-4">
               <header className="prep-page-title flex flex-wrap items-end justify-between gap-3">
-                <div><h2>Practice</h2><p>Review important questions or take a timed mock for {exam.name}.</p></div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className="prep-secondary"
-                    onClick={() => onSectionChange('practice', exam.id, questionMode === 'saved' ? '' : '?questions=saved')}>
-                    <Bookmark size={16} aria-hidden="true" /> {questionMode === 'saved' ? 'Back to mock tests' : 'Important questions'}
-                  </button>
-                  {onReviewMistakes && <button type="button" className="prep-secondary" onClick={onReviewMistakes}>Review mistakes</button>}
-                </div>
+                <div><h2>Practice</h2><p>Choose a timed paper or work through questions at your own pace.</p></div>
+                {onReviewMistakes && <button type="button" className="prep-secondary" onClick={onReviewMistakes}>Review mistakes</button>}
               </header>
+              <div role="group" className="prep-modes" aria-label="Practice type">
+                {[
+                  ['mock', 'Mock tests'], ['important', 'Recommended'], ['saved', 'Saved questions']
+                ].map(([mode, label]) => (
+                  <button key={mode} type="button" aria-pressed={mode === questionMode}
+                    onClick={() => onSectionChange('practice', exam.id, mode === 'mock' ? '' : '?questions=' + mode)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
                 <details className="prep-surface xl:hidden">
                   <summary className="cursor-pointer p-3 text-sm font-semibold text-teal-900">Filter by subject</summary>
                   <div className="px-2 pb-2">{subjectFilters}</div>
                 </details>
                 {questionMode === 'mock' ? <ExamPrepTestsView exam={exam}
-                  tests={publishedTests} attempts={examHistory} loading={loadingDb}
+                  tests={publishedTests} attempts={examHistory} loading={loadingDb} loadError={testsError} onRetry={() => setTestRefresh(value => value + 1)}
                   selectedSubjectIds={selectedSubjectIds} isAllSelected={isAllSelected} dbSubjects={dbSubjects}
                   onLaunchExam={onLaunchExam} onReviewAttempt={onReviewAttempt} onOpenGenerateModal={() => setShowGenerateModal(true)}
                   onDeleteTest={handleDeleteTest} canDeleteTest={test => test.isPrivate || currentUser.role === 'admin'} />
@@ -415,7 +440,7 @@ export default function ExamPrepDashboard({
             <div className="space-y-4">
               <header className="prep-page-title flex flex-wrap items-end justify-between gap-3">
                 <div><h2>Progress</h2><p>See what to revisit and how your recent papers compare.</p></div>
-                <button type="button" className="prep-secondary" onClick={() => { setActiveTool('tutor'); onSectionChange('tools'); }}>
+                <button type="button" className="prep-secondary" onClick={() => openTool('tutor')}>
                   <MessageSquare size={16} aria-hidden="true" /> Ask the AI Tutor
                 </button>
               </header>
@@ -451,7 +476,7 @@ export default function ExamPrepDashboard({
                 <div role="group" aria-label="Choose a study tool" className="prep-surface prep-tools-menu">
                   {studyTools.map(({ id, label, icon: Icon }) => (
                     <button key={id} type="button" aria-pressed={activeTool === id} aria-controls="study-tool-content"
-                      onClick={() => setActiveTool(id)}><Icon size={18} aria-hidden="true" />{label}</button>
+                      onClick={() => openTool(id)}><Icon size={18} aria-hidden="true" />{label}</button>
                   ))}
                 </div>
                 <div id="study-tool-content" className="min-w-0">{studyToolContent}</div>
@@ -481,7 +506,7 @@ export default function ExamPrepDashboard({
         attemptedSubjectIds={attemptedSubjectIds}
         accuracy={accuracy}
         totalCorrect={totalCorrect}
-        totalAttempted={totalAttempted}
+        totalAttempted={totalScored}
       />
 
       {/* 5. Generate Exam for Attempt Modal */}

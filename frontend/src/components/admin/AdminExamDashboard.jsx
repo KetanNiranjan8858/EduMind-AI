@@ -70,7 +70,7 @@ export default function AdminExamDashboard({ exam, onPreview, onStatusChange }) 
           ? 'Deleted from candidate choices. Admin can restore it.' : 'Candidates can open this dashboard.'}</p>
         <div className="flex flex-wrap gap-2">
           {status !== 'visible' && <button type="button" disabled={busy} className="prep-secondary" onClick={() => changeStatus('visible')}>{status === 'deleted' ? 'Restore dashboard' : 'Show dashboard'}</button>}
-          {status === 'visible' && <button type="button" disabled={busy} className="prep-secondary" onClick={() => changeStatus('coming-soon')}>Do not show</button>}
+          {status === 'visible' && <button type="button" disabled={busy} className="prep-secondary" onClick={() => changeStatus('coming-soon')}>Mark as coming soon</button>}
           {status !== 'deleted' && <button type="button" disabled={busy} className="rounded-lg border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-800" onClick={() => changeStatus('deleted')}>Delete dashboard</button>}
         </div>
       </section>
@@ -79,7 +79,7 @@ export default function AdminExamDashboard({ exam, onPreview, onStatusChange }) 
           {[['heading', 'Heading', 100], ['summary', 'Exam overview', 600], ['announcement', 'Announcement (optional)', 500]].map(([key, label, maxLength]) => {
             const Tag = key === 'heading' ? 'input' : 'textarea';
             return <label key={key} className="block text-xs font-semibold text-teal-900">{label}
-              <Tag className={field} value={form[key]} maxLength={maxLength} required={key !== 'announcement'}
+              <Tag className={field} disabled={busy} value={form[key] ?? ''} maxLength={maxLength} required={key !== 'announcement'}
                 onChange={event => setForm({ ...form, [key]: event.target.value })} />
             </label>;
           })}
