@@ -42,7 +42,7 @@
 .study-actions button:disabled { opacity: .65; }
 .study-actions button:first-child:hover { background: light-dark(#e7ffd0, #e7ffd0); }
 .study-actions button + button { text-decoration: underline; text-underline-offset: .22rem; }
-.study-goal { display: grid; place-items: center; width: clamp(8rem, 13vw, 10.6rem); margin-inline: 1vw; }
+.study-goal { display: grid; text-align: center; place-items: center; width: clamp(8rem, 13vw, 10.6rem); margin-inline: 1vw; }
 .study-goal > * { grid-area: 1/1; }
 .study-goal svg { width: 100%; fill: none; stroke-width: 7; }
 .study-goal strong { font-size: clamp(1.65rem, 3vw, 2.25rem); letter-spacing: -.045em; line-height: 1.25; }

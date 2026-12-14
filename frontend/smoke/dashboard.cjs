@@ -89,7 +89,7 @@ async function exercise(browser, width, height) {
     await page.goBack();
     await page.getByText('Recommended questions', { exact: true }).waitFor();
     await button('Practice 1 question').click();
-    await page.locator('main section').getByText(question.question, { exact: true }).waitFor();
+    await page.getByRole('paragraph').filter({ hasText: question.question }).waitFor();
     await page.getByRole('radio').nth(1).check();
     await page.getByLabel('Mark as important').check();
     await button('Check answer').click();
