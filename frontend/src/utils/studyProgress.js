@@ -1,4 +1,4 @@
-import { calculateScore } from './helpers';
+import { calculateScore } from './helpers.js';
 
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -13,7 +13,19 @@ export function studyQuestionKey(question) {
 
 export function loadStudyProgress(key) {
   try {
-    return { ...emptyStudyProgress, ...JSON.parse(localStorage.getItem(key)) };
+    const data = JSON.parse(localStorage.getItem(key));
+    if (!data || typeof data !== 'object') return emptyStudyProgress;
+    const entries = value => Object.entries(value || {}).filter(([, item]) => item && typeof item === 'object');
+    const list = value => Array.isArray(value) ? value : [];
+    return {
+      review: Object.fromEntries(entries(data.review).filter(([, item]) => item.question && typeof item.question === 'object')),
+      subjects: Object.fromEntries(entries(data.subjects)),
+      weekly: Object.fromEntries(Object.entries(data.weekly || {}).filter(([, score]) => Number.isFinite(score))),
+      topicRuns: list(data.topicRuns).filter(run => Array.isArray(run?.outcomes) && run.outcomes.every(item =>
+        typeof item?.key === 'string' && ['correct', 'wrong', 'skipped'].includes(item.result))),
+      dailyRuns: list(data.dailyRuns).filter(run => run?.id && Number.isInteger(run.attempted)),
+      papers: list(data.papers).filter(paper => paper?.id && Array.isArray(paper.questions) && paper.questions.every(Boolean))
+    };
   } catch {
     return emptyStudyProgress;
   }
@@ -120,7 +132,7 @@ export function recordStudyResult(progress, data, countSubjectPractice, now = Da
       const consecutive = item.isCorrect ? (previous?.consecutive ?? 0) + 1 : 0;
       const delay = item.isCorrect ? [3, 7, 14, 30][Math.min(consecutive - 1, 3)] : 1;
       review[key] = {
-        question,
+        question: { ...question, examId: quiz.track || question.examId },
         bookmarked: Boolean(previous?.bookmarked),
         scheduled: true,
         missed: !item.isCorrect,

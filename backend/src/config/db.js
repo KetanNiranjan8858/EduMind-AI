@@ -1,6 +1,5 @@
 import { defaultSscDashboard, examPrepWorkspace, registerCustomExam, setDashboardVisibility, sscStarterRows, supportedExam } from '../utils/examCatalog.js';
 import { subjectCodes } from '../utils/questionIdentifiers.js';
-import mysql from 'mysql2/promise';
 import { randomUUID } from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
@@ -202,7 +201,7 @@ function startJson() {
   console.log('[EduMind DB] Using local JSON storage.');
 }
 
-async function connectMySQL(options, database) {
+async function connectMySQL(mysql, options, database) {
   try {
     return await mysql.createConnection({ ...options, database });
   } catch (err) {
@@ -273,6 +272,7 @@ async function initializeStorage() {
   if (!['auto', 'mysql', 'json'].includes(mode)) throw new Error('DB_MODE must be auto, mysql, or json.');
   if (mode === 'json') return startJson();
 
+  const { default: mysql } = await import('mysql2/promise');
   const options = {
     host: process.env.DB_HOST || 'localhost',
     user: process.env.DB_USER || 'root',
@@ -288,7 +288,7 @@ async function initializeStorage() {
   const database = process.env.DB_NAME || 'edumind_db';
   let connection;
   try {
-    connection = await connectMySQL(options, database);
+    connection = await connectMySQL(mysql, options, database);
   } catch (err) {
     const unavailable = unavailableCodes.has(err.code) ||
       (err.errors?.length && err.errors.every(cause => unavailableCodes.has(cause.code)));
@@ -882,21 +882,17 @@ export async function query(sql, params = []) {
       };
     }
 
-    if (isPrep) {
-      // Save strictly into Exam Prep Database
-      const examPrepStore = readExamPrepStore();
-      if (!examPrepStore.exam_attempts) examPrepStore.exam_attempts = [];
-      if (examPrepStore.exam_attempts.some(existing => existing.id === attempt.id)) return { affectedRows: 0, insertId: attempt.id };
-      examPrepStore.exam_attempts.unshift(attempt);
-      writeExamPrepStore(examPrepStore);
-    } else {
-      // Save strictly into Landing Studio Database
-      const landingStore = readLandingStore();
-      if (!landingStore.exam_attempts) landingStore.exam_attempts = [];
-      if (landingStore.exam_attempts.some(existing => existing.id === attempt.id)) return { affectedRows: 0, insertId: attempt.id };
-      landingStore.exam_attempts.unshift(attempt);
-      writeLandingStore(landingStore);
+    // Match MySQL's primary key and let the controller replay the original result.
+    const prep = readExamPrepStore();
+    const landing = readLandingStore();
+    if ([prep, landing].some(store => store.exam_attempts?.some(existing => existing.id === attempt.id))) {
+      throw Object.assign(new Error('Exam attempt already exists.'), { code: 'ER_DUP_ENTRY' });
     }
+    const store = isPrep ? prep : landing;
+    store.exam_attempts ??= [];
+    store.exam_attempts.unshift(attempt);
+    if (isPrep) writeExamPrepStore(store);
+    else writeLandingStore(store);
 
     return { affectedRows: 1, insertId: attempt.id };
   }

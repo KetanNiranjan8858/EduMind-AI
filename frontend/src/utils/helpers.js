@@ -9,39 +9,16 @@ export function cleanQuestionStatement(questionText, sourceFiles = []) {
   if (!questionText || typeof questionText !== 'string') return '';
   let clean = questionText.trim();
 
-  // Strip leading [Easy] / [Medium] / [Hard]
+  // Strip only explicit source labels. "In a 32-bit system, ..." and
+  // identifiers like "i" or "x" are part of the problem statement.
   clean = clean.replace(/^\[(Easy|Medium|Hard|Assessment|Gate)\]\s*/i, '');
-
-  // Strip patterns like:
-  // "Based on the source material '...':"
-  // "Based on the uploaded documents:"
-  // "Based on the provided document '...':"
-  // "According to the uploaded files '...':"
-  clean = clean.replace(/^Based on (the )?(source material|uploaded documents?|documents?|notes?|source|sources|text)[^:?\n]*[:,-]\s*/i, '');
-  clean = clean.replace(/^(According to|In the document|In the file|In)\s+["']?[^:?\n]+["']?[:,-]\s*/i, '');
-
-  // Strip explicit file names if passed in sourceFiles
-  if (Array.isArray(sourceFiles)) {
-    for (const sf of sourceFiles) {
-      if (!sf || typeof sf !== 'string') continue;
-      const base = sf.replace(/\.[^/.]+$/, '');
-      const escapedSf = sf.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      clean = clean.replace(new RegExp(`^.*?(${escapedSf}|${escapedBase})["']?\\s*[:,-]?\\s*`, 'i'), '');
-    }
+  clean = clean.replace(/^(?:based on|according to|in)\s+(?:the\s+)?(?:uploaded\s+|provided\s+)?(?:source material|documents?|notes?|sources?|text|files?)(?:\s+["'][^"'\n]+["'])?\s*[:,–-]\s*/i, '');
+  clean = clean.replace(/^(?:(?:based on|according to|in)\s+)?["']?[^"':,?\n]+\.(?:pdf|docx?|txt|md|pptx?)["']?\s*[:,–-]\s*/i, '');
+  for (const file of Array.isArray(sourceFiles) ? sourceFiles : []) {
+    if (typeof file !== 'string' || !file.trim()) continue;
+    const escaped = file.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    clean = clean.replace(new RegExp('^(?:(?:based on|according to|in)\\s+)?["\\x27]?' + escaped + '["\\x27]?\\s*[:,–-]\\s*', 'i'), '');
   }
-
-  // Strip generic extensions like file.pdf, file.docx
-  clean = clean.replace(/^.*?[\w,\s-]+\.(pdf|docx|txt|md|pptx)["']?\s*[:,-]?\s*/i, '');
-
-  // Clean template prefix if present
-  clean = clean.replace(/^Regarding\s+["']?[^:?\n]+["']?,\s*which\s+/i, 'Which ');
-
-  // Capitalize first letter
-  if (clean.length > 0) {
-    clean = clean.charAt(0).toUpperCase() + clean.slice(1);
-  }
-
   return clean || questionText;
 }
 
@@ -57,10 +34,11 @@ export function calculateScore(questions, userAnswers, questionTimes) {
  * Format seconds into mm:ss or hh:mm:ss
  */
 export function formatTime(seconds) {
-  if (isNaN(seconds) || seconds < 0) return '00:00';
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  const value = Math.floor(Number(seconds));
+  if (!Number.isFinite(value) || value < 0) return '00:00';
+  const parts = [Math.floor(value / 60) % 60, value % 60];
+  if (value >= 3600) parts.unshift(Math.floor(value / 3600));
+  return parts.map(part => String(part).padStart(2, '0')).join(':');
 }
 
 /**

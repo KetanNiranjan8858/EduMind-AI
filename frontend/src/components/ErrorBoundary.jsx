@@ -15,14 +15,6 @@ export default class ErrorBoundary extends React.Component {
     this.setState({ errorInfo });
   }
 
-  handleReset = () => {
-    try {
-      localStorage.clear();
-      sessionStorage.clear();
-    } catch {}
-    window.location.href = '/';
-  };
-
   render() {
     if (this.state.hasError) {
       return (
@@ -35,7 +27,7 @@ export default class ErrorBoundary extends React.Component {
               Something unexpected occurred
             </h2>
             <p className="text-xs text-[#78716C] leading-relaxed">
-              EduMind AI encountered a runtime state issue. You can reload the page or reset the local workspace cache to restore normal operation.
+              Try reloading this page or return home. Your saved progress will stay on this device.
             </p>
             {this.state.error && (
               <div className="p-3 bg-[#FAF7F2] border border-[#E6DFD3] rounded-xl text-left font-mono text-[11px] text-[#173F3D] overflow-x-auto max-h-32">
@@ -52,10 +44,10 @@ export default class ErrorBoundary extends React.Component {
               </button>
               <button
                 type="button"
-                onClick={this.handleReset}
+                onClick={() => window.location.assign('/')}
                 className="flex-1 py-2 px-3 bg-[#173F3D] hover:bg-[#102B2A] text-white font-semibold text-xs rounded-xl transition-colors shadow-sm"
               >
-                Reset & Clear Cache
+                Return home
               </button>
             </div>
           </div>

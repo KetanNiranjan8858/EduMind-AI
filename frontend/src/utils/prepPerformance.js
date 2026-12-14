@@ -1,5 +1,5 @@
-import { calculateScore } from './helpers';
-import { questionTopicKey, studyQuestionKey, summarizeTopicMistakes } from './studyProgress';
+import { calculateScore } from './helpers.js';
+import { questionTopicKey, studyQuestionKey, summarizeTopicMistakes } from './studyProgress.js';
 
 export function summarizePaper(data, id, completedAt) {
   const { quiz, userAnswers, questionTimes } = data ?? {};
@@ -69,7 +69,8 @@ function withTopicDetails(paper, bank) {
 export function buildPrepPerformance(attempts, progress, latestResult, questions) {
   const bank = new Map(questions.map(question => [studyQuestionKey(question), question]));
   const papers = new Map();
-  for (const attempt of attempts.slice(0, 2)) {
+  for (const attempt of attempts) {
+    if (papers.size >= 2) break;
     const id = attempt.quiz?.sessionId || attempt.id;
     const paper = summarizePaper(attempt, id, Date.parse(attempt.submitted_at) || 0);
     if (paper) papers.set(id, paper);

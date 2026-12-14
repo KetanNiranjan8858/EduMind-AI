@@ -1,8 +1,7 @@
 import { supportedExam } from '../utils/examCatalog.js';
 import { recordQuestionProgress, validProgressAnswer } from '../utils/questionProgress.js';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { gradeAttempt } from '../utils/examScoring.js';
-import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
 import { canAccessWorkspace, resourceNotFound } from '../utils/ownership.js';
 
@@ -66,13 +65,19 @@ export async function saveExamAttempt(req, res) {
       questionTimes = {},
       timeTakenSeconds = 0,
       category = null
-    } = req.body;
+    } = req.body || {};
     const { id: userId, candidateId, email: userEmail, name: userName } = req.user;
 
     if (!submittedQuiz || !Array.isArray(submittedQuiz.questions)) {
       return res.status(400).json({ success: false, message: 'Quiz questions are required to save an attempt.' });
     }
 
+    const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
+    if (!submittedQuiz.questions.every(isRecord) || !isRecord(userAnswers) || !isRecord(questionTimes) ||
+        !Number.isSafeInteger(timeTakenSeconds) || timeTakenSeconds < 0 || timeTakenSeconds > 2147483647 ||
+        (submittedQuiz.quizTitle != null && typeof submittedQuiz.quizTitle !== 'string')) {
+      return res.status(400).json({ success: false, message: 'Invalid exam answers, questions or timing.' });
+    }
     let quiz = { ...submittedQuiz };
     delete quiz.weeklyChallenge;
     const examPrep = isExamPrep({ category, workspaceId, quiz, title: quiz.quizTitle });
@@ -98,7 +103,7 @@ export async function saveExamAttempt(req, res) {
     const sessionId = typeof quiz.sessionId === 'string' && /^[a-zA-Z0-9-]{1,64}$/.test(quiz.sessionId) ? quiz.sessionId : null;
     const id = sessionId
       ? 'att_' + createHash('sha256').update(userId + '/' + sessionId).digest('hex').slice(0, 40)
-      : 'att_' + Date.now() + '_' + uuidv4().slice(0, 8);
+      : 'att_' + Date.now() + '_' + randomUUID().slice(0, 8);
     const quizTitle = quiz.quizTitle || 'Practice Assessment';
     const difficulty = quiz.difficulty || 'Medium';
     const { totalQuestions, attemptedCount, correctCount, incorrectCount, accuracyPercentage, overallPercentage } =
@@ -141,12 +146,16 @@ export async function saveExamAttempt(req, res) {
     } catch (error) {
       if (!sessionId || error.code !== 'ER_DUP_ENTRY') throw error;
       const [previous] = await db.query('SELECT * FROM exam_attempts WHERE id = ?', [id]);
-      if (previous?.user_id === userId && previous.quiz_id === quiz.id) {
+      if (previous?.user_id !== userId || previous.quiz_id !== (quiz.id || id) ||
+          previous.workspace_id !== effectiveWorkspaceId || previous.category !== effectiveCategory) {
+        return res.status(409).json({ success: false, message: 'This session was already used for another attempt.' });
+      }
+      if (verifiedExamId) {
         const stored = previous.user_answers_json;
         answersForProgress = typeof stored === 'string' ? JSON.parse(stored) : stored;
         answeredAt = new Date(previous.submitted_at);
-      } else {
-        verifiedExamId = undefined;
+        const original = previous.quiz_json;
+        quiz = typeof original === 'string' ? JSON.parse(original) : original;
       }
     }
 

@@ -1,4 +1,4 @@
-import { calculateScore } from './helpers';
+import { calculateScore } from './helpers.js';
 
 export function questionCoverage(questions, attempts, practiceActivity, runs, recorded) {
   const outcomes = new Map(recorded.map(({ id, correct }) => [id, correct]));

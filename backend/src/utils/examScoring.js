@@ -17,7 +17,7 @@ export function getSafeOptions(rawOptions) {
       if (typeof item === 'string') {
         const trimmed = item.trim();
         // Check if string starts with "A.", "A)", "A -", etc.
-        const match = trimmed.match(/^([A-D])[\.\)\:\-]\s*(.*)$/i);
+        const match = trimmed.match(/^([A-F])(?:[.):]\s*|\s+-\s+)(.+)$/i);
         if (match) {
           const key = match[1].toUpperCase();
           const text = match[2].trim();
@@ -32,7 +32,7 @@ export function getSafeOptions(rawOptions) {
 
       if (typeof item === 'object' && item !== null) {
         const text = String(item.text ?? item.option ?? item.value ?? JSON.stringify(item));
-        const key = (item.key || item.label || defaultKey).toString().toUpperCase().replace(/[^A-D]/g, '') || defaultKey;
+        const key = (item.key || item.label || defaultKey).toString().toUpperCase().replace(/[^A-F]/g, '') || defaultKey;
         return {
           key,
           text,
@@ -83,10 +83,10 @@ export function getQuestionRules(question) {
   const expected = String(question.correctAnswer ?? question.answer ?? '').trim();
   const hasOptions = question.options && Object.values(question.options).some(Boolean);
   const inferredType = /^[A-F](?:\s*,\s*[A-F])+$/i.test(expected) ? 'MSQ'
-    : !hasOptions && /^[+\-\d.]/.test(expected) ? 'NAT' : 'MCQ';
-  const type = String(question.questionType || question.question_type || inferredType).toUpperCase();
+    : !hasOptions && (numericValue.test(expected) || numericRange.test(unpackRange(expected))) ? 'NAT' : 'MCQ';
+  const type = String(question.questionType || question.question_type || inferredType).trim().toUpperCase();
   const marks = Number(question.marks ?? 1);
-  const negativeMarks = Number(question.negativeMarks ?? question.negative_marks ?? (type === 'MCQ' ? 0.33 : 0));
+  const negativeMarks = Number(question.negativeMarks ?? question.negative_marks ?? (type === 'MCQ' ? (marks === 2 ? 0.66 : 0.33) : 0));
   return {
     type,
     marks: Number.isFinite(marks) && marks > 0 ? marks : 1,
@@ -119,12 +119,16 @@ const numericPattern = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?';
 const numericValue = new RegExp('^' + numericPattern + '$', 'i');
 const numericRange = new RegExp('^(' + numericPattern + ')\\s*(?:to|\\.\\.|[-–—,])\\s*(' + numericPattern + ')$', 'i');
 
+function unpackRange(expected) {
+  return String(expected ?? '').trim().replace(/^\[\s*|\s*\]$/g, '');
+}
+
 function matchesNumeric(rawAnswer, expected) {
   const response = String(rawAnswer).trim();
   if (!numericValue.test(response)) return false;
   const value = Number(response);
   if (!Number.isFinite(value)) return false;
-  const key = String(expected ?? '').trim().replace(/^\[\s*|\s*\]$/g, '');
+  const key = unpackRange(expected);
   const range = key.match(numericRange);
   if (range) {
     const first = Number(range[1]);

@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { indexMockAttempts, filterMockTests } from '../../utils/mockTests.js';
 import {
   Sparkles,
   Play,
@@ -7,7 +8,6 @@ import {
   Trash2,
   Search,
   Plus,
-  Flame,
   CheckCircle2,
   BarChart3,
   RotateCcw
@@ -25,6 +25,7 @@ export default function ExamPrepTestsView({
   tests = [],
   attempts = [],
   loading = false,
+  loadError, onRetry,
   selectedSubjectIds = ['all'],
   isAllSelected = true,
   exam,
@@ -37,52 +38,9 @@ export default function ExamPrepTestsView({
 }) {
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Match test to its latest recorded attempt
-  function getLatestAttemptForTest(test) {
-    if (!attempts || attempts.length === 0) return null;
-    return attempts.find((a) => {
-      if (a.quiz_id && test.id && (a.quiz_id === test.id || a.quiz?.id === test.id)) return true;
-      if (a.quiz_title && test.title && a.quiz_title.trim().toLowerCase() === test.title.trim().toLowerCase()) return true;
-      if (a.quiz_title && test.title && (a.quiz_title.includes(test.title) || test.title.includes(a.quiz_title))) return true;
-      return false;
-    });
-  }
-
-  // Filter tests matching selected subjects, difficulty, and search query
-  const filteredTests = useMemo(() => {
-    return (tests || []).filter((test) => {
-      // 1. Subject filter
-      if (!isAllSelected && selectedSubjectIds.length > 0 && !selectedSubjectIds.includes('all')) {
-        const testSubjectIds = (test.subjectIds || test.subject_ids || test.subjectId || '')
-          .split(',')
-          .map((s) => s.trim().toLowerCase());
-        const hasMatchingSubject = selectedSubjectIds.some((id) =>
-          testSubjectIds.includes(id.toLowerCase())
-        );
-        // Also check if test title contains any selected subject name
-        const selectedNames = dbSubjects
-          .filter((s) => selectedSubjectIds.includes(s.id))
-          .map((s) => s.name.toLowerCase());
-        const titleMatch = selectedNames.some((name) =>
-          (test.title || '').toLowerCase().includes(name)
-        );
-
-        if (!testSubjectIds.includes('all') && !hasMatchingSubject && !titleMatch && testSubjectIds.length > 0 && testSubjectIds[0] !== '') {
-          return false;
-        }
-      }
-
-      // Search by title or subject.
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const inTitle = (test.title || '').toLowerCase().includes(q);
-        const inSubjects = (test.subjectIds || test.subject_ids || '').toLowerCase().includes(q);
-        if (!inTitle && !inSubjects) return false;
-      }
-
-      return true;
-    });
-  }, [tests, selectedSubjectIds, isAllSelected, searchQuery, dbSubjects]);
+  const results = useMemo(() => indexMockAttempts(tests, attempts), [tests, attempts]);
+  const filteredTests = useMemo(() => filterMockTests(tests, dbSubjects, selectedSubjectIds, searchQuery),
+    [tests, dbSubjects, selectedSubjectIds, searchQuery]);
 
   const activeSubjectTitle = useMemo(() => {
     if (isAllSelected) return 'All ' + exam.name + ' subjects';
@@ -152,6 +110,12 @@ export default function ExamPrepTestsView({
         <div className="p-3 sm:p-4 space-y-4">
           {loading ? (
             <p role="status" className="p-3 text-sm text-slate-300">Loading practice tests…</p>
+          ) : loadError ? (
+            <p role="alert" className="p-3 text-sm">Couldn’t refresh mock tests. <button type="button" className="font-semibold underline" onClick={onRetry}>Retry</button></p>
+          ) : !selectedSubjectIds.length ? (
+            <p role="status" className="p-3 text-sm">Select a subject to see its tests.</p>
+          ) : !filteredTests.length && searchQuery.trim() ? (
+            <p role="status" className="p-3 text-sm">No tests match your search. <button type="button" className="font-semibold underline" onClick={() => setSearchQuery('')}>Clear search</button></p>
           ) : filteredTests.length === 0 ? (
             <div className="h-72 flex flex-col items-center justify-center text-center p-6 bg-white rounded-2xl border border-[#E6DFD3] shadow-xs">
               <div className="w-12 h-12 rounded-2xl bg-[#FAF7F2] text-[#173F3D] border border-[#E6DFD3] flex items-center justify-center mb-3 shadow-2xs">
@@ -184,8 +148,8 @@ export default function ExamPrepTestsView({
                   parsedQuestions = test.questions || [];
                 }
 
-                const totalQ = test.total_questions || test.totalQuestions || parsedQuestions.length || 10;
-                const timeLimit = test.time_limit_minutes || test.timeLimitMinutes || 25;
+                const totalQ = parsedQuestions.length;
+                const timeLimit = test.time_limit_minutes || test.timeLimitMinutes || totalQ;
                 const diff = test.difficulty || 'Hard';
 
                 // Build normalized quiz object to launch
@@ -203,7 +167,7 @@ export default function ExamPrepTestsView({
                   questions: parsedQuestions
                 };
 
-                const latestAttempt = getLatestAttemptForTest(test);
+                const latestAttempt = results.get(test.id);
                 const hasAttempted = Boolean(latestAttempt);
 
                 return (
@@ -271,23 +235,24 @@ export default function ExamPrepTestsView({
                       </h3>
 
                       {/* Subject Tags */}
-                      {test.subject_ids && (
+                      {(test.subjectIds || test.subject_ids) && (
                         <p className="text-[11px] text-[#78716C] truncate">
-                          Subjects: {test.subject_ids}
+                          Subjects: {String(test.subjectIds || test.subject_ids).split(',').map(id =>
+                            dbSubjects.find(subject => subject.id === id.trim())?.shortName || id.trim()).join(', ')}
                         </p>
                       )}
 
                       {/* Latest Attempt Performance Banner */}
                       {hasAttempted && (
-                        <div className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E6DFD3] flex items-center justify-between text-xs">
+                        <div className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E6DFD3] flex flex-wrap gap-1 items-center justify-between text-xs">
                           <div className="flex items-center gap-2">
-                            <span className="text-[#78716C]">Latest Score:</span>
+                            <span className="text-[#78716C]">Correct</span>
                             <strong className="text-[#173F3D] font-bold">
-                              {latestAttempt.correct_count} / {latestAttempt.total_questions} ({latestAttempt.accuracy_percentage}%)
+                              {latestAttempt.correct_count} / {latestAttempt.total_questions}
                             </strong>
                           </div>
                           <span className="text-[10px] text-[#78716C] font-mono">
-                            Time: {formatDuration(latestAttempt.time_taken_seconds)}
+                            {latestAttempt.accuracy_percentage}% accuracy · {formatDuration(latestAttempt.time_taken_seconds)}
                           </span>
                         </div>
                       )}
@@ -296,7 +261,7 @@ export default function ExamPrepTestsView({
                     {/* Card Bottom CTA Row */}
                     <div className="pt-3 border-t border-[#E6DFD3] flex items-center justify-end gap-2 flex-wrap">
                       <div className="flex flex-wrap items-center justify-end gap-2">
-                        {hasAttempted ? (
+                        {!totalQ ? <span className="text-xs">No questions available</span> : hasAttempted ? (
                           <>
                             {/* Dedicated Analytics Option for Attempted Test */}
                             {onReviewAttempt && (

@@ -292,7 +292,7 @@ export async function fetchExamPrepQuestions(params = {}) {
   if (params.limit) qs.append('limit', params.limit);
   const qStr = qs.toString();
   const url = qStr ? `${API_BASE}/examprep/questions?${qStr}` : `${API_BASE}/examprep/questions`;
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: params.signal });
   if (!res.ok) throw new Error('Failed to fetch exam prep questions');
   return await res.json();
 }

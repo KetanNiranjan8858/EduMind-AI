@@ -69,28 +69,31 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
   const [messages, setMessages] = useState([defaultWelcome]);
   const [inputQuery, setInputQuery] = useState('');
   const [loading, setLoading] = useState(false);
-  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(Boolean(userId));
   const messagesEndRef = useRef(null);
 
   // Load chat history when workspace or user changes
   useEffect(() => {
     if (!userId) return;
+    let active = true;
     async function loadHistory() {
       try {
         setLoadingHistory(true);
         const res = await fetchChatHistory(workspaceId);
+        if (!active) return;
         if (res.messages && res.messages.length > 0) {
           setMessages(res.messages);
         } else {
           setMessages([defaultWelcome]);
         }
       } catch (err) {
-        setMessages([defaultWelcome]);
+        if (active) setMessages([defaultWelcome]);
       } finally {
-        setLoadingHistory(false);
+        if (active) setLoadingHistory(false);
       }
     }
     loadHistory();
+    return () => { active = false; };
   }, [workspaceId, userId]);
 
   useEffect(() => {
@@ -100,7 +103,7 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
   async function handleSend(queryToSend) {
     if (onRequireLogin && !onRequireLogin()) return;
     const text = (queryToSend || inputQuery).trim();
-    if (!text || loading) return;
+    if (!text || loading || loadingHistory) return;
 
     const userMsg = {
       id: `user-${Date.now()}`,
@@ -151,6 +154,7 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
   async function handleClearHistory() {
     if (onRequireLogin && !onRequireLogin()) return;
     if (!window.confirm('Clear all conversation history in this workspace?')) return;
+    setLoadingHistory(true);
     try {
       await clearChatHistory(workspaceId);
       setMessages([
@@ -162,7 +166,7 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
       ]);
     } catch (err) {
       alert('Could not clear chat history: ' + err.message);
-    }
+    } finally { setLoadingHistory(false); }
   }
 
   const promptSuggestions = [
@@ -245,6 +249,7 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
           ) : null}
 
           <button
+            disabled={loading || loadingHistory}
             onClick={handleClearHistory}
             className="p-1.5 text-[#675F7C] hover:text-rose-500 hover:bg-[#F7F3FF] rounded-lg transition-colors text-xs flex items-center gap-1 cursor-pointer"
             title="Clear Chat History"
@@ -325,6 +330,7 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
         {promptSuggestions.map(([label, prompt]) => (
           <button
             key={label}
+            disabled={loading || loadingHistory}
             onClick={() => handleSend(prompt)}
             className="text-[#251E41] hover:text-[#5143A4] bg-[#E7DFF8] hover:bg-[#D0C6E9] border border-[#D0C6E9] rounded-full shrink-0 transition-colors cursor-pointer text-[11px] px-3.5 py-1 font-medium shadow-2xs"
           >
@@ -354,7 +360,7 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
           <button
             type="button"
             onClick={() => handleSend()}
-            disabled={loading || !inputQuery.trim()}
+            disabled={loading || loadingHistory || !inputQuery.trim()}
             className="absolute right-2.5 p-2 bg-[#5143A4] hover:bg-[#3D2E86] text-white disabled:opacity-40 rounded-xl transition-all cursor-pointer shadow-2xs"
             title="Send query"
           >
