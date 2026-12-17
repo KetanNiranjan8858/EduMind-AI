@@ -1,3 +1,4 @@
+import ModalDialog from './ModalDialog';
 import React from 'react';
 import { X, FileText, Image, Video, File, Download } from 'lucide-react';
 import { formatBytes } from '../utils/helpers';
@@ -12,7 +13,7 @@ export default function SourcePreviewModal({ source, onClose }) {
   const fileUrl = source.id ? '/api/files/' + encodeURIComponent(source.id) + '/content' : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
+    <ModalDialog label="Source preview" className="max-w-2xl" onClose={onClose}>
       <div className="bg-dark-900 border border-slate-700/80 rounded-2xl w-full max-w-2xl max-h-[85vh] shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-dark-850">
@@ -23,7 +24,7 @@ export default function SourcePreviewModal({ source, onClose }) {
             <div className="truncate">
               <h3 className="font-semibold text-slate-100 text-sm truncate">{source.original_name}</h3>
               <p className="text-[11px] text-slate-400 font-mono">
-                {source.file_type.toUpperCase()} • {formatBytes(source.file_size)} • {new Date(source.created_at).toLocaleString()}
+                {(source.file_type || 'file').toUpperCase()} • {formatBytes(source.file_size)} • {new Date(source.created_at).toLocaleString()}
               </p>
             </div>
           </div>
@@ -41,6 +42,7 @@ export default function SourcePreviewModal({ source, onClose }) {
               </a>
             )}
             <button
+              aria-label="Close source preview"
               onClick={onClose}
               className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
             >
@@ -86,6 +88,6 @@ export default function SourcePreviewModal({ source, onClose }) {
           )}
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

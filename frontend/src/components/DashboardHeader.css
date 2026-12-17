@@ -108,3 +108,15 @@
   .dashboard-heading h1 { font-size: .85rem; }
   .dashboard-heading p { font-size: .61rem; }
 }
+@media (max-width: 790px) {
+  .dashboard-header-studio { grid-template-columns: minmax(0, 1fr) 108px auto; }
+  .dashboard-header-studio .dashboard-account span { display: none; }
+  .dashboard-header-studio .dashboard-account { min-width: 40px; }
+}
+@media (max-width: 490px) {
+  .dashboard-header-studio { grid-template-columns: minmax(0, 1fr) 40px auto; gap: 6px; padding-inline: 8px; }
+  .dashboard-header-studio :is(.dashboard-heading p, .dashboard-switch span) { display: none; }
+  .dashboard-header-studio :is(.dashboard-header-actions, .dashboard-identity) { gap: 5px; }
+  .dashboard-header-studio .dashboard-streak { padding-inline: 5px; }
+  .dashboard-header-studio .dashboard-logo { flex-shrink: 0; }
+}

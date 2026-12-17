@@ -37,7 +37,7 @@ async function createAccount({ email, name, passwordHash, authProvider, candidat
     password_hash: passwordHash,
     candidate_id: (typeof candidateId === 'string' && candidateId.trim().slice(0, 48)) || 'EDM-' + uuidv4().slice(0, 12).toUpperCase(),
     mobile_number: mobileNumber,
-    target_exam: (typeof targetExam === 'string' && targetExam.trim().slice(0, 50)) || 'GATE CS / IT',
+    target_exam: (typeof targetExam === 'string' && targetExam.trim().slice(0, 100)) || 'GATE CS / IT',
     auth_provider: authProvider
   };
   await db.query(
@@ -265,7 +265,7 @@ export async function resetPassword(req, res, next) {
   resets.delete(email);
 
   try {
-    const result = await db.query('UPDATE users SET password_hash = ?, otp_code = NULL, otp_expires_at = NULL WHERE id = ?', [hashPassword(newPassword), reset.id]);
+    const result = await db.query('UPDATE users SET password_hash = ?, otp_code = NULL, otp_expires_at = NULL WHERE id = ? AND email = ?', [hashPassword(newPassword), reset.id, email]);
     if (!result?.affectedRows) return res.status(400).json({ success: false, message: 'Request a new verification code.' });
     await revokeUserSessions(reset.id);
     return res.json({ success: true, message: 'Password reset successfully. You can now sign in.' });

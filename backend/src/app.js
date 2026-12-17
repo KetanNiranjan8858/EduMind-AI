@@ -11,6 +11,7 @@ import workspaceRoutes from './routes/workspaceRoutes.js';
 import historyRoutes from './routes/historyRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import examPrepRoutes from './routes/examPrepRoutes.js';
+import examPrepPaymentRoutes, { razorpayWebhook } from './routes/examPrepPaymentRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import supportRoutes from './routes/supportRoutes.js';
 import { readSession, requireAdmin, requireUser, sameOriginWrites } from './utils/session.js';
@@ -29,6 +30,7 @@ if (!fs.existsSync(uploadDir)) {
 }
 
 // Middleware
+app.post('/api/examprep/payments/webhook', express.raw({ type: 'application/json', limit: '256kb' }), razorpayWebhook);
 app.use(sameOriginWrites);
 app.use(readSession);
 app.use('/api', (req, res, next) => {
@@ -45,6 +47,7 @@ app.use('/api/workspaces', requireUser, workspaceRoutes);
 app.use('/api/files', requireUser, fileRoutes);
 app.use('/api/ai', requireUser, aiRoutes);
 app.use('/api/history', requireUser, historyRoutes);
+app.use('/api/examprep/payments', examPrepPaymentRoutes);
 app.use('/api/examprep', examPrepRoutes);
 app.use('/api/admin', requireUser, requireAdmin, adminRoutes);
 
@@ -78,7 +81,7 @@ app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') {
     return res.status(413).json({ success: false, message: 'Request exceeds the size limit.' });
   }
-  console.error('[EduMind Express Error]', err.message);
+  console.error('[EduMind Express Error]', err.code || err.name);
   res.status(500).json({
     success: false,
     message: 'Internal Server Error'

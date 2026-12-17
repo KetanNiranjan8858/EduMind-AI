@@ -5,6 +5,7 @@ import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import ThemeToggle, { ThemeProvider } from './components/ThemeToggle';
 import './index.css';
+import './components/examprep/ExamPrepLayout.css';
 
 function stripUrlDetails(event) {
   const url = new URL(event.url);
@@ -17,7 +18,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ThemeProvider>
       <ErrorBoundary>
-        <App />
+        <React.Suspense fallback={<main role="status" className="grid min-h-dvh place-items-center text-sm">Opening EduMind…</main>}>
+          <App />
+        </React.Suspense>
       </ErrorBoundary>
       <ThemeToggle floating />
     </ThemeProvider>

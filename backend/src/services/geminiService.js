@@ -1,6 +1,6 @@
 import { savedResultsCoaching } from '../utils/prepCoaching.js';
 import { customExam } from '../utils/examCatalog.js';
-import fs from 'fs';
+import fs from 'node:fs/promises';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
 import { sourceFilePath } from '../utils/sourceFiles.js';
@@ -40,23 +40,43 @@ function getMimeType(filePath) {
   return map[ext] || 'application/octet-stream';
 }
 
-/**
- * Upload a local file to Gemini Files API
- */
-async function uploadToGeminiFilesAPI(ai, filePath, mimeType) {
-  try {
-    console.log(`[Gemini File API] Uploading ${filePath} (${mimeType})...`);
-    // The @google/genai Files API upload method
-    const uploadResult = await ai.files.upload({
-      file: filePath,
-      config: { mimeType }
-    });
-    console.log(`[Gemini File API] Upload successful: ${uploadResult.name || uploadResult.uri}`);
-    return uploadResult;
-  } catch (err) {
-    console.warn(`[Gemini File API] Upload via files API failed (${err.message}). Trying inline data fallback.`);
-    return null;
+// Keep the same set of selected sources for chat and quizzes. If one is
+// unavailable, stop before asking the model to answer from incomplete data.
+async function prepareSources(ai, sources) {
+  const contents = [];
+  let textContext = '';
+  for (const source of sources) {
+    const fullPath = sourceFilePath(source);
+    if (source.is_note && typeof source.note_content === 'string') {
+      if (!source.note_content.trim()) return null;
+      textContext += `\n--- NOTE: ${source.original_name} ---\n${source.note_content}\n`;
+      continue;
+    }
+
+    if (!fullPath) return null;
+    const { size } = await fs.stat(fullPath);
+    if (!size) return null;
+    const mimeType = source.mime_type || getMimeType(fullPath);
+    if (mimeType.startsWith('text/') || /\.(txt|md)$/i.test(fullPath)) {
+      const text = await fs.readFile(fullPath, 'utf8');
+      if (!text.trim()) return null;
+      textContext += `\n--- DOCUMENT: ${source.original_name} ---\n${text}\n`;
+      continue;
+    }
+
+    try {
+      const uploaded = await ai.files.upload({ file: fullPath, config: { mimeType } });
+      if (!uploaded?.uri) return null;
+      contents.push({ fileData: { fileUri: uploaded.uri, mimeType: uploaded.mimeType || mimeType } });
+    } catch (err) {
+      console.warn('[Gemini File API] Upload failed:', err.code || err.name);
+      if (size >= 15 * 1024 * 1024) return null;
+      const data = await fs.readFile(fullPath, 'base64');
+      contents.push({ inlineData: { data, mimeType } });
+    }
   }
+  if (textContext) contents.push({ text: textContext });
+  return contents;
 }
 
 /**
@@ -70,62 +90,8 @@ export async function generateQuiz({ sources, difficulty = 'Medium', questionCou
   }
 
   try {
-    const contents = [];
-    let textContext = '';
-
-    for (const source of sources) {
-      const fullPath = sourceFilePath(source);
-
-      if (source.is_note && source.note_content) {
-        textContext += `\n--- SOURCE NOTE: ${source.original_name} ---\n${source.note_content}\n`;
-        continue;
-      }
-
-      if (!fullPath || !fs.existsSync(fullPath)) {
-        console.warn(`[EduMind AI] File not found on disk: ${fullPath}`);
-        continue;
-      }
-
-      const mimeType = source.mime_type || getMimeType(fullPath);
-
-      // If text/markdown, read directly as text
-      if (mimeType.startsWith('text/') || fullPath.endsWith('.txt') || fullPath.endsWith('.md')) {
-        const textData = fs.readFileSync(fullPath, 'utf8');
-        textContext += `\n--- SOURCE DOCUMENT: ${source.original_name} ---\n${textData}\n`;
-      } else {
-        // Multi-modal (PDF, Image, Video): upload to Gemini File API
-        const uploadedFile = await uploadToGeminiFilesAPI(ai, fullPath, mimeType);
-        if (uploadedFile) {
-          contents.push({
-            fileData: {
-              fileUri: uploadedFile.uri,
-              mimeType: uploadedFile.mimeType
-            }
-          });
-        } else {
-          // If files API fails, send small files as base64 inlineData if feasible
-          try {
-            const buffer = fs.readFileSync(fullPath);
-            if (buffer.length < 15 * 1024 * 1024) {
-              contents.push({
-                inlineData: {
-                  data: buffer.toString('base64'),
-                  mimeType: mimeType
-                }
-              });
-            }
-          } catch (e) {
-            console.error(`Failed to inline file ${source.original_name}:`, e.message);
-          }
-        }
-      }
-    }
-
-    if (textContext.trim().length > 0) {
-      contents.push({ text: textContext });
-    }
-
-    if (!contents.length) return null;
+    const contents = await prepareSources(ai, sources);
+    if (!contents?.length) return null;
     const systemPrompt = `You are an elite academic question author and psychometric testing specialist.
 You must create exactly ${questionCount} multiple-choice questions (MCQs) strictly and solely based on the provided documents and notes.
 
@@ -176,7 +142,7 @@ You MUST return valid, pure JSON without markdown wrappers (or clean json) confo
       const cleanJson = responseText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
       parsedQuiz = JSON.parse(cleanJson);
     } catch (parseErr) {
-      console.warn('[EduMind AI] JSON parse failed on raw output, attempting regex extraction:', parseErr.message);
+      console.warn('[EduMind AI] JSON parse failed on raw output, attempting regex extraction:', parseErr.name);
       const jsonMatch = responseText.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         parsedQuiz = JSON.parse(jsonMatch[0]);
@@ -185,41 +151,47 @@ You MUST return valid, pure JSON without markdown wrappers (or clean json) confo
       }
     }
 
-    if (!Array.isArray(parsedQuiz?.questions) || !parsedQuiz.questions.length) {
-      throw new Error('Gemini returned no questions.');
+    if (!Array.isArray(parsedQuiz?.questions) || parsedQuiz.questions.length !== questionCount
+      || parsedQuiz.questions.some(q => typeof q?.question !== 'string' || !q.question.trim()
+        || !Array.isArray(q.options) || q.options.length !== 4
+        || q.options.some(option => typeof option !== 'string' || !option.trim())
+        || typeof q.correctAnswer !== 'string' || !/^[A-D]$/i.test(q.correctAnswer.trim()))) {
+      throw new Error('The generated quiz was incomplete.');
     }
-
-    // Attach metadata
-    parsedQuiz.sourceFiles = sources.map(s => s.original_name);
-    parsedQuiz.generatedAt = new Date().toISOString();
 
     // Sanitize questions: strictly strip any file names or source prefixes
-    if (parsedQuiz.questions && Array.isArray(parsedQuiz.questions)) {
-      parsedQuiz.questions = parsedQuiz.questions.map((q) => {
-        let text = (q.question || '').trim();
-        text = text.replace(/^\[(Easy|Medium|Hard|Assessment)\]\s*/i, '');
-        text = text.replace(/^Based on (the )?(source material|uploaded documents?|documents?|notes?|text)[^:?\n]*[:,-]\s*/i, '');
-        text = text.replace(/^(According to|In the document|In the file|In)\s+["']?[^:?\n]+["']?[:,-]\s*/i, '');
-        for (const s of sources) {
-          if (s.original_name) {
-            const escaped = s.original_name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            text = text.replace(new RegExp(`^.*?${escaped}["']?\\s*[:,-]?\\s*`, 'i'), '');
-          }
+    const questions = parsedQuiz.questions.map((q, index) => {
+      let text = (q.question || '').trim();
+      text = text.replace(/^\[(Easy|Medium|Hard|Assessment)\]\s*/i, '');
+      text = text.replace(/^Based on (the )?(source material|uploaded documents?|documents?|notes?|text)[^:?\n]*[:,-]\s*/i, '');
+      text = text.replace(/^(According to|In the document|In the file|In)\s+["']?[^:?\n]+["']?[:,-]\s*/i, '');
+      for (const s of sources) {
+        if (s.original_name) {
+          const escaped = s.original_name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          text = text.replace(new RegExp(`^.*?${escaped}["']?\\s*[:,-]?\\s*`, 'i'), '');
         }
-        text = text.replace(/^Regarding\s+["']?[^:?\n]+["']?,\s*which\s+/i, 'Which ');
-        if (text.length > 0) {
-          text = text.charAt(0).toUpperCase() + text.slice(1);
-        }
-        return {
-          ...q,
-          question: text || q.question
-        };
-      });
-    }
+      }
+      text = text.replace(/^Regarding\s+["']?[^:?\n]+["']?,\s*which\s+/i, 'Which ');
+      if (text.length > 0) {
+        text = text.charAt(0).toUpperCase() + text.slice(1);
+      }
+      return {
+        id: index + 1,
+        question: text || q.question,
+        options: q.options,
+        correctAnswer: q.correctAnswer.trim().toUpperCase(),
+        explanation: typeof q.explanation === 'string' ? q.explanation : ''
+      };
+    });
 
-    return parsedQuiz;
+    return {
+      quizTitle: (typeof parsedQuiz.quizTitle === 'string' && parsedQuiz.quizTitle.trim().slice(0, 255)) || 'Assessment Paper',
+      difficulty, totalQuestions: questions.length, questions,
+      sourceFiles: sources.map(s => s.original_name),
+      generatedAt: new Date().toISOString()
+    };
   } catch (err) {
-    console.error('[EduMind AI] Gemini generation error:', err);
+    console.error('[EduMind AI] Gemini generation error:', err.code || err.name);
     return null;
   }
 }
@@ -233,40 +205,15 @@ export async function chatWithDocuments({ sources = [], messages = [], userQuery
   if (!ai) {
     if (performanceContext) return savedResultsCoaching(performanceContext);
     return {
-      reply: `Gemini API key not configured. Please add GEMINI_API_KEY to backend/.env.`,
+      reply: `The AI tutor is currently unavailable. Please try again later.`,
       isMock: true
     };
   }
 
   try {
-    const contents = [];
-    let textContext = '';
-
-    for (const source of sources) {
-      const fullPath = sourceFilePath(source);
-
-      if (source.is_note && source.note_content) {
-        textContext += `\n--- NOTE: ${source.original_name} ---\n${source.note_content}\n`;
-        continue;
-      }
-
-      if (!fullPath || !fs.existsSync(fullPath)) continue;
-      const mimeType = source.mime_type || getMimeType(fullPath);
-
-      if (mimeType.startsWith('text/') || fullPath.endsWith('.txt') || fullPath.endsWith('.md')) {
-        const textData = fs.readFileSync(fullPath, 'utf8');
-        textContext += `\n--- DOCUMENT: ${source.original_name} ---\n${textData}\n`;
-      } else {
-        const uploadedFile = await uploadToGeminiFilesAPI(ai, fullPath, mimeType);
-        if (uploadedFile) {
-          contents.push({
-            fileData: {
-              fileUri: uploadedFile.uri,
-              mimeType: uploadedFile.mimeType
-            }
-          });
-        }
-      }
+    const contents = await prepareSources(ai, sources);
+    if (!contents) {
+      return { reply: 'One of the selected sources is empty or unavailable. Re-upload it or change your selection and try again.', error: true };
     }
 
     const custom = customExam(examId);
@@ -287,7 +234,7 @@ CRITICAL MANDATORY INSTRUCTIONS:
       ].join(' ') });
     }
 
-    contents.push({ text: `${systemPrompt}\n${textContext}` });
+    contents.push({ text: systemPrompt });
 
     // Append prior conversational turns if provided
     if (Array.isArray(messages)) {
@@ -320,10 +267,10 @@ CRITICAL MANDATORY INSTRUCTIONS:
       reply
     };
   } catch (err) {
-    console.error('[EduMind AI] Chat error:', err);
+    console.error('[EduMind AI] Chat error:', err.code || err.name);
     if (performanceContext) return savedResultsCoaching(performanceContext);
     return {
-      reply: `Sorry, an error occurred while processing your request with Gemini: ${err.message}`,
+      reply: `The AI tutor could not answer right now. Please check your sources and try again.`,
       error: true
     };
   }
@@ -403,7 +350,7 @@ CRITICAL MANDATORY INSTRUCTIONS:
 
     return { explanation };
   } catch (err) {
-    console.error('[Gemini Explanation] Error generating explanation:', err);
+    console.error('[Gemini Explanation] Error generating explanation:', err.code || err.name);
     return {
       explanation: `Option (${correctAnswer}) is correct.\n1. Principle: Evaluates fundamental invariants of ${topic || subject}.\n2. Derivation: Applying standard formulas confirms Option (${correctAnswer}) matches boundary constraints.\n3. Analysis: Distractor options violate time/space bounds or parity conditions.\n4. Conclusion: Option (${correctAnswer}) is verified correct.`
     };

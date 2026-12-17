@@ -6,6 +6,7 @@ import { studyQuestionKey } from '../../utils/studyProgress';
 import FormattedChatMessage from '../FormattedChatMessage';
 import QuestionAnswerInput from '../QuestionAnswerInput';
 import QuestionImage from '../QuestionImage';
+import ThemeToggle from '../ThemeToggle';
 import ReportQuestionButton from './ReportQuestionButton';
 
 const primary = 'min-h-10 rounded-xl bg-teal-800 px-4 text-sm font-semibold text-white hover:bg-teal-900 disabled:opacity-50';
@@ -50,11 +51,14 @@ export default function QuickPracticeView({ quiz, initialDraft, onSaveDraft, onE
     <main className="min-h-dvh bg-cream-50 px-3 py-4 text-slate-100 sm:px-6 sm:py-8">
       <div className="mx-auto max-w-3xl space-y-4">
         <header className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-teal-900">{quiz.quizTitle}</h1>
-            <p className="text-sm text-slate-300">Question {index + 1} of {quiz.questions.length}{subject ? ' · ' + subject : ''}</p>
+          <div className="min-w-0 break-words">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-teal-900">{quiz.quizTitle}</h1>
+            <p aria-live="polite" aria-atomic="true" className="text-sm text-slate-300">Question {index + 1} of {quiz.questions.length}{subject ? ' · ' + subject : ''}</p>
           </div>
-          <button type="button" className={secondary} onClick={onExit}>Exit practice</button>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <button type="button" className={secondary} onClick={onExit}>Exit practice</button>
+          </div>
         </header>
         <progress className="block h-2 w-full accent-teal-800" aria-label="Practice progress" value={index + Number(checked)} max={quiz.questions.length} />
         <section className="space-y-5 rounded-2xl border border-sand-300 bg-white p-4 shadow-sm sm:p-6">

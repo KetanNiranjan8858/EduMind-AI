@@ -54,6 +54,7 @@ const initialExamPrepStore = {
   exam_prep_library: [],
   exam_dashboard_content: [],
   custom_exam_dashboards: [],
+  exam_pyq_settings: [],
   exam_dashboard_visibility: [],
   question_reports: [],
   candidate_messages: [],
@@ -417,6 +418,25 @@ export async function getQuestionSubjectCodes(subjectIds) {
   return codes;
 }
 
+export async function withTransaction(work) {
+  if (storageMode !== 'mysql') throw new Error('Transactions require MySQL.');
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const result = await work(async (sql, params) => {
+      const [rows] = await connection.query(sql, params);
+      return rows;
+    });
+    await connection.commit();
+    return result;
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 export async function query(sql, params = []) {
   if (storageMode === 'mysql') {
     const [results] = await pool.query(sql, params);
@@ -424,6 +444,9 @@ export async function query(sql, params = []) {
   }
   if (storageMode !== 'json') throw new Error('Database has not been initialized.');
   const lowerSql = sql.trim().toLowerCase();
+  if (lowerSql === 'select * from exam_pyq_settings where exam_id = ?') {
+    return (readExamPrepStore().exam_pyq_settings || []).filter(row => row.exam_id === params[0]);
+  }
   if (lowerSql === 'select * from exam_prep_topics where exam_id = ?') {
     return readExamPrepStore().exam_prep_topics.filter(topic => topic.exam_id === params[0]);
   }
@@ -567,10 +590,10 @@ export async function query(sql, params = []) {
     return { affectedRows: 0 };
   }
   if (lowerSql.includes('update users set password_hash = ?, otp_code = null, otp_expires_at = null where id = ?')) {
-    const [password_hash, id] = params;
+    const [password_hash, id, email] = params;
     const landingStore = readLandingStore();
     const user = landingStore.users.find(u => u.id === id);
-    if (user) {
+    if (user && (!lowerSql.includes('and email = ?') || user.email.toLowerCase() === email)) {
       user.password_hash = password_hash;
       user.otp_code = null;
       user.otp_expires_at = null;
@@ -693,10 +716,11 @@ export async function query(sql, params = []) {
   }
   if (lowerSql.startsWith('insert into sources')) {
     const store = readLandingStore();
-    let record;
-    if (params.length >= 11) {
-      const [id, workspace_id, user_id, original_name, filename, file_path, file_size, mime_type, file_type, is_note, note_content] = params;
-      record = {
+    const rows = lowerSql.endsWith('values ?') ? params[0] : [params];
+    const records = rows.map(row => {
+      const [id, workspace_id, user_id, original_name, filename, file_path, file_size, mime_type, file_type, is_note, note_content] =
+        row.length === 10 ? [row[0], row[1], null, ...row.slice(2)] : row;
+      return {
         id,
         workspace_id: workspace_id || 'ws_default',
         user_id: user_id || null,
@@ -707,32 +731,15 @@ export async function query(sql, params = []) {
         mime_type,
         file_type,
         is_note: Boolean(is_note),
-        note_content: note_content || null,
+        note_content: note_content ?? null,
         gemini_file_uri: null,
         created_at: new Date().toISOString()
       };
-    } else {
-      const [id, workspace_id, original_name, filename, file_path, file_size, mime_type, file_type, is_note, note_content] = params;
-      record = {
-        id,
-        workspace_id: workspace_id || 'ws_default',
-        user_id: null,
-        original_name,
-        filename,
-        file_path,
-        file_size: Number(file_size) || 0,
-        mime_type,
-        file_type,
-        is_note: Boolean(is_note),
-        note_content: note_content || null,
-        gemini_file_uri: null,
-        created_at: new Date().toISOString()
-      };
-    }
+    });
     if (!store.sources) store.sources = [];
-    store.sources.unshift(record);
+    store.sources.unshift(...records);
     writeLandingStore(store);
-    return { affectedRows: 1, insertId: record.id };
+    return { affectedRows: records.length, insertId: records[0].id };
   }
   if (lowerSql.startsWith('delete from sources where id =')) {
     const store = readLandingStore();
@@ -882,21 +889,17 @@ export async function query(sql, params = []) {
       };
     }
 
-    if (isPrep) {
-      // Save strictly into Exam Prep Database
-      const examPrepStore = readExamPrepStore();
-      if (!examPrepStore.exam_attempts) examPrepStore.exam_attempts = [];
-      if (examPrepStore.exam_attempts.some(existing => existing.id === attempt.id)) return { affectedRows: 0, insertId: attempt.id };
-      examPrepStore.exam_attempts.unshift(attempt);
-      writeExamPrepStore(examPrepStore);
-    } else {
-      // Save strictly into Landing Studio Database
-      const landingStore = readLandingStore();
-      if (!landingStore.exam_attempts) landingStore.exam_attempts = [];
-      if (landingStore.exam_attempts.some(existing => existing.id === attempt.id)) return { affectedRows: 0, insertId: attempt.id };
-      landingStore.exam_attempts.unshift(attempt);
-      writeLandingStore(landingStore);
+    // Mirror the single MySQL primary key across both JSON stores. The caller
+    // then uses the original answers and timestamp for an idempotent retry.
+    const landing = readLandingStore();
+    const prep = readExamPrepStore();
+    if ([landing, prep].some(store => store.exam_attempts?.some(existing => existing.id === attempt.id))) {
+      throw Object.assign(new Error('Attempt already saved.'), { code: 'ER_DUP_ENTRY' });
     }
+    const store = isPrep ? prep : landing;
+    (store.exam_attempts ??= []).unshift(attempt);
+    if (isPrep) writeExamPrepStore(store);
+    else writeLandingStore(store);
 
     return { affectedRows: 1, insertId: attempt.id };
   }
@@ -1014,6 +1017,10 @@ export async function query(sql, params = []) {
     } else if (lowerSql.includes('where exam_id =')) {
       const examId = params[0];
       list = list.filter(q => q.exam_id === examId);
+      if (lowerSql.includes('and id in (?)')) {
+        const selected = new Set(params[1]);
+        list = list.filter(q => selected.has(q.id));
+      }
     }
     if (lowerSql.includes('and difficulty =')) {
       const diff = params[1] || params[0];
@@ -1237,6 +1244,16 @@ export async function query(sql, params = []) {
     store.exam_prep_tests.unshift(testRecord);
     writeExamPrepStore(store);
     return { affectedRows: 1, insertId: id };
+  }
+
+  if (lowerSql.startsWith('update exam_prep_tests set title =')) {
+    const [title, time_limit_minutes, questions_json, id, examId] = params;
+    const store = readExamPrepStore();
+    const test = store.exam_prep_tests.find(row => row.id === id && row.exam_id === examId);
+    if (!test) return { affectedRows: 0 };
+    Object.assign(test, { title, time_limit_minutes, questions_json });
+    writeExamPrepStore(store);
+    return { affectedRows: 1 };
   }
 
   if (lowerSql.startsWith('delete from exam_prep_tests where id =')) {

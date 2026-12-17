@@ -3,6 +3,7 @@ import { Camera, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Image, Penc
 import { addAdminTopic, bulkDeleteAdminQuestions, createAdminQuestion, deleteAdminQuestion, fetchAdminQuestions, fetchAdminTopics, saveQuestionImportance, updateAdminQuestion } from '../../utils/api';
 import { getExamTrack } from '../../data/examTracks';
 import QuestionModal from './QuestionModal';
+import AdminPyqPapers from './AdminPyqPapers';
 import BulkUploadModal from './BulkUploadModal';
 import QuestionImage from '../QuestionImage';
 import { useAdminPasswordConfirmation } from './AdminPasswordConfirmation';
@@ -11,7 +12,7 @@ const pageSize = 35;
 const field = 'min-h-9 min-w-0 rounded-lg border border-sand-300 bg-white px-2.5 text-sm text-slate-200 focus-visible:outline-teal-800';
 const action = 'inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-sand-300 bg-white px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50 disabled:opacity-45';
 const columns = 'grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 sm:grid-cols-[1.75rem_minmax(0,1fr)_6.5rem_6rem_auto] xl:grid-cols-[1.75rem_minmax(0,1fr)_9rem_6.5rem_6rem_auto]';
-const filters = { subjectId: '', topic: '', difficulty: '', questionType: '', negativeMarking: '' };
+const filters = { subjectId: '', topic: '', difficulty: '', questionType: '', negativeMarking: '', pyqYear: '', pyqSet: '' };
 
 function AddTopicForm({ examId, subject, onSaved }) {
   const confirm = useAdminPasswordConfirmation();
@@ -128,7 +129,8 @@ function QuestionCategories({ examId, subjects, activeSubject, activeTopic, tota
   );
 }
 
-export default function AdminQuestionManager({ examId = 'gate_cs' }) {
+export default function AdminQuestionManager({ examId = 'gate_cs', pyqsOnly = false }) {
+  const source = pyqsOnly ? 'pyq' : '';
   const confirmAdminChange = useAdminPasswordConfirmation();
   const [search, setSearch] = useState('');
   const [selection, setSelection] = useState(filters);
@@ -163,18 +165,18 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
   useEffect(() => {
     let active = true;
     setCategoryError('');
-    fetchAdminTopics(null, examId).then(result => {
+    fetchAdminTopics(null, examId, source).then(result => {
       if (active) setCategories(result);
     }).catch(err => { if (active) setCategoryError(err.message); });
     return () => { active = false; };
-  }, [examId, refresh]);
+  }, [examId, source, refresh]);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
     const timer = setTimeout(() => {
-      fetchAdminQuestions({ examId, ...selection, search: search.trim(), page, limit: pageSize }).then(result => {
+      fetchAdminQuestions({ examId, source, ...selection, search: search.trim(), page, limit: pageSize }).then(result => {
         if (!active) return;
         const rows = result.questions || [];
         const count = result.total || 0;
@@ -186,17 +188,18 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
         if (!active) return;
         setQuestions([]);
         setSelectedIds([]);
-        setError(err.message);
+        setTotal(0);
+        setError(err.message || 'Could not load the question bank.');
       }).finally(() => {
         if (active) setLoading(false);
       });
     }, search.trim() ? 220 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [examId, search, selection, page, refresh]);
+  }, [examId, source, search, selection, page, refresh]);
 
   function updateFilter(key, value) {
     setSelectedIds([]);
-    setSelection(previous => ({ ...previous, [key]: value }));
+    setSelection(previous => ({ ...previous, [key]: value, ...(key === 'pyqYear' ? { pyqSet: '' } : {}) }));
     setPage(1);
   }
 
@@ -222,17 +225,28 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
     setRefresh(value => value + 1);
   }
 
+  function selectPaper(paper, saved) {
+    reset();
+    setSelection({ ...filters, pyqYear: String(paper.year), pyqSet: paper.set });
+    if (saved) reload('Paper settings saved. Add or edit questions in this set below.');
+  }
+
   async function saveQuestion(payload, id, password) {
     if (id) {
       await updateAdminQuestion(id, payload, password);
+      if (pyqsOnly && (selection.pyqYear || selection.pyqSet)) {
+        setSelection(previous => ({ ...previous, pyqYear: String(payload.pyq?.year || ''), pyqSet: payload.pyq?.set || '' }));
+        setPage(1);
+      }
     } else {
       await createAdminQuestion(payload, password);
       setSelectedIds([]);
-      setSelection({ ...filters, subjectId: selection.subjectId ? payload.subjectId : '', topic: selection.topic ? payload.topic : '' });
+      if (pyqsOnly && payload.pyq) selectPaper(payload.pyq);
+      else setSelection({ ...filters, subjectId: selection.subjectId ? payload.subjectId : '', topic: selection.topic ? payload.topic : '' });
       setSearch('');
       setPage(1);
     }
-    reload(id ? 'Question updated.' : 'Question added.');
+    reload(pyqsOnly && payload.pyq === null ? 'Saved as a regular question in the Question Bank.' : id ? 'Question updated.' : 'Question added.');
   }
 
   async function removeQuestions(ids, bulk = false) {
@@ -257,6 +271,11 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
   }
 
   const groups = categories?.groups || [];
+  const papers = [...(categories?.pyqPapers || [])];
+  if (selection.pyqYear) papers.push({ year: Number(selection.pyqYear), set: selection.pyqSet });
+  const years = [...new Set(papers.map(item => item.year).filter(Boolean))].sort((a, b) => b - a);
+  const sets = [...new Set(papers.filter(item => !selection.pyqYear || String(item.year) === selection.pyqYear)
+    .map(item => item.set).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const categoryBySubject = new Map(groups.map(subject => [subject.id, subject]));
   const subjects = getExamTrack(examId).subjects.filter(subject => subject.id !== 'all').map(subject => {
     const category = categoryBySubject.get(subject.id);
@@ -286,15 +305,16 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
       <QuestionCategories examId={examId} subjects={browseSubjects} activeSubject={selection.subjectId} activeTopic={selection.topic} total={questionCount}
         loading={categories === null && !categoryError} error={categoryError} onRetry={() => reload()} onSelect={selectCategory} onTopicSaved={reload} />
       <div className="min-w-0 space-y-3">
-        <div className="space-y-3 rounded-2xl border border-sand-300 bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:z-10">
+        {pyqsOnly && <AdminPyqPapers examId={examId} revision={refresh} onSelect={selectPaper} onImported={reload} />}
+        <div className="space-y-3 rounded-2xl border border-sand-300 bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:z-10 [@media(max-height:700px)]:!static">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <h2 id="question-bank-title" className="text-xl font-bold tracking-tight text-teal-900">Question Bank</h2>
-              <span className="text-xs text-slate-300">{loading ? 'Loading…' : `${total} ${total === 1 ? 'question' : 'questions'}`}</span>
+              <h2 id="question-bank-title" className="text-xl font-bold tracking-tight text-teal-900">{pyqsOnly ? getExamTrack(examId).name + ' PYQs' : 'Question Bank'}</h2>
+              <span role="status" className="text-xs text-slate-300">{loading ? 'Loading…' : error && !questions.length ? 'Unavailable' : `${total} ${total === 1 ? 'question' : 'questions'}`}</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               <button type="button" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-teal-800 px-2.5 text-xs font-semibold text-white hover:bg-teal-900" onClick={() => setEditor({})}>
-                <Plus className="h-4 w-4" /> Type question
+                <Plus className="h-4 w-4" /> {pyqsOnly ? 'Add PYQ' : 'Type question'}
               </button>
               <button type="button" className={action} onClick={() => setEditor({ photo: true })}>
                 <Camera className="h-4 w-4" /> From image
@@ -313,6 +333,10 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
             </label>
           </div>
           <div className="flex flex-wrap gap-2">
+            {pyqsOnly && <>
+              {select('PYQ year', 'pyqYear', 'All years', years.map(year => [year, year]))}
+              {select('Paper or shift', 'pyqSet', examId === 'ssc_chsl' ? 'All shifts' : 'All papers', sets.map(set => [set, set]))}
+            </>}
             {select('Filter by difficulty', 'difficulty', 'All levels', ['Easy', 'Medium', 'Hard'].map(item => [item, item]))}
             {select('Filter by question type', 'questionType', 'All types', ['MCQ', 'MSQ', 'NAT'].map(item => [item, item]))}
             {select('Filter by negative marking', 'negativeMarking', 'Any penalty', [['has_penalty', 'Has penalty'], ['zero', 'No penalty']])}
@@ -330,11 +354,11 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
         </div>
         {notice && <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900">{notice}</p>}
         {error && <div role="alert" className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-sm text-rose-800">{error} <button type="button" className="font-semibold underline" onClick={() => reload()}>Refresh</button></div>}
-        <div className="overflow-hidden rounded-xl border border-sand-300 bg-white">
+        <div aria-busy={loading} className="overflow-hidden rounded-xl border border-sand-300 bg-white">
           <div className={columns + ' hidden bg-cream-50 px-3 py-2 text-xs font-semibold text-slate-300 sm:grid'}>
             <span /><span>Question</span><span className="hidden xl:block">Subject</span><span>Level / type</span><span>Marks / penalty</span><span className="min-w-24 text-right">Actions</span>
           </div>
-          {!questions.length && <p role="status" className="p-6 text-sm text-slate-300">{loading ? 'Loading questions…' : (hasFilters ? 'No questions match the filters.' : 'No questions in the bank yet.')}</p>}
+          {!error && !questions.length && <p role="status" className="p-6 text-sm text-slate-300">{loading ? 'Loading questions…' : (hasFilters ? 'No questions match the filters.' : 'No questions in the bank yet.')}</p>}
           {questions.map(question => (
             <div key={question.id} className="border-t border-sand-300 first:border-t-0">
               <div className={columns + ' px-3 py-2 ' + (selectedIds.includes(question.id) ? 'bg-teal-50' : 'hover:bg-[#fbfaf7]')}>
@@ -348,7 +372,10 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
                 </label>
                 <div className="min-w-0">
                   <button type="button" className="block w-full truncate text-left text-sm font-semibold text-slate-100 hover:text-teal-800 hover:underline" title={question.question} aria-expanded={preview === question.id} onClick={() => setPreview(previous => previous === question.id ? null : question.id)}>
-                    {question.question}
+                    {question.pyq && <span className="mr-1.5 text-xs font-bold text-teal-800">
+                      {['PYQ', question.pyq.year, question.pyq.set, question.pyq.number && 'Q' + question.pyq.number].filter(Boolean).join(' · ')}
+                    </span>}
+                    {question.pyq?.body ?? question.question}
                   </button>
                   {question.questionCode && <p className="truncate font-mono text-xs text-teal-800" title={question.questionCode}>{question.questionCode}</p>}
                   <p className="flex items-center gap-1.5 truncate text-xs text-slate-300">
@@ -358,6 +385,7 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
                   </p>
                   <label className="mt-1 inline-flex min-h-7 cursor-pointer items-center gap-1.5 text-xs font-semibold text-amber-900">
                     <input type="checkbox" className="h-4 w-4 accent-amber-700" checked={question.important === true}
+                      aria-label={`Important question ${question.questionCode || question.id}`}
                       disabled={loading || deleting || marking} onChange={event => markImportant(question, event.target.checked)} />
                     Important
                   </label>
@@ -366,8 +394,8 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
                 <span className="hidden text-xs text-slate-200 sm:block">{question.difficulty} · {question.questionType}</span>
                 <span className="hidden text-xs text-slate-200 sm:block">+{question.marks} / {question.negativeMarks ? '−' + question.negativeMarks : '0'}</span>
                 <div className="flex justify-end gap-1">
-                  <button type="button" className={action} aria-label="Edit question" onClick={() => setEditor({ question })}><Pencil className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Edit</span></button>
-                  <button type="button" className={action + ' text-rose-800'} aria-label="Delete question" disabled={loading || deleting} onClick={() => removeQuestions([question.id])}><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button type="button" className={action} aria-label={`Edit question ${question.questionCode || question.id}`} aria-haspopup="dialog" disabled={loading || deleting} onClick={() => setEditor({ question })}><Pencil className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Edit</span></button>
+                  <button type="button" className={action + ' text-rose-800'} aria-label={`Delete question ${question.questionCode || question.id}`} disabled={loading || deleting} onClick={() => removeQuestions([question.id])}><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               </div>
               {preview === question.id && (
@@ -390,8 +418,9 @@ export default function AdminQuestionManager({ examId = 'gate_cs' }) {
         </div>}
       </div>
       {editor && <QuestionModal isOpen defaultExamId={examId} defaultSubjectId={selection.subjectId} defaultTopic={selection.topic}
+        defaultPyq={pyqsOnly ? { year: selection.pyqYear, set: selection.pyqSet } : null}
         initialQuestion={editor.question} startWithPhoto={editor.photo} onClose={() => setEditor(null)} onSave={saveQuestion} />}
-      {bulkOpen && <BulkUploadModal isOpen examId={examId} onClose={() => setBulkOpen(false)} onUploadSuccess={count => { reset(); reload(count + (count === 1 ? ' question imported.' : ' questions imported.')); }} />}
+      {bulkOpen && <BulkUploadModal isOpen examId={examId} pyqsOnly={pyqsOnly} onClose={() => setBulkOpen(false)} onUploadSuccess={count => { reset(); reload(count + (count === 1 ? ' question imported.' : ' questions imported.')); }} />}
     </section>
   );
 }

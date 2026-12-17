@@ -311,6 +311,41 @@ export function generateExamPrepTest(data, password) {
   }, password);
 }
 
+export function fetchExamPrepPayments(signal) {
+  return examPrepRequest('/examprep/payments', { signal });
+}
+
+export function createExamPrepOrder(questionCount) {
+  return examPrepRequest('/examprep/payments/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ questionCount })
+  });
+}
+
+export function confirmExamPrepPayment(id, payment = {}) {
+  return examPrepRequest('/examprep/payments/' + encodeURIComponent(id) + '/confirm', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payment)
+  });
+}
+
+export const fetchPyqPapers = (examId, manage, signal) => examPrepRequest(
+  (manage ? '/admin' : '/examprep') + '/pyq-papers?examId=' + encodeURIComponent(examId), { signal, cache: 'no-store' });
+
+export const startPyqPaper = (data, signal) => examPrepRequest('/examprep/pyq-papers/start', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), signal
+});
+
+export const savePyqPaper = (data, password) => examPrepRequest('/admin/pyq-papers', {
+  method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+}, password);
+
+export const importGatePaper = (paper, password) => examPrepRequest('/admin/pyq-papers/import', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...paper, examId: 'gate_cs' })
+}, password);
+
 export async function fetchExamPrepTests(examId = 'gate_cs') {
   const res = await fetch(`${API_BASE}/examprep/tests?examId=${encodeURIComponent(examId)}`);
   if (!res.ok) throw new Error('Failed to fetch exam prep tests');
@@ -320,6 +355,10 @@ export async function fetchExamPrepTests(examId = 'gate_cs') {
 export function deleteExamPrepTest(id, password) {
   return examPrepRequest(`/examprep/tests/${encodeURIComponent(id)}`, { method: 'DELETE' }, password);
 }
+
+export const editPublishedTest = (id, data, password) => examPrepRequest('/admin/tests/' + encodeURIComponent(id), {
+  method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+}, password);
 
 // ================= ADMIN COMMAND CENTER =================
 export async function fetchAdminStudents(examId) {
@@ -343,26 +382,6 @@ export const reportExamPrepQuestion = (questionId, payload) => examPrepRequest('
 });
 export const fetchQuestionReports = filters => examPrepRequest('/admin/question-reports?' + new URLSearchParams(filters), { cache: 'no-store' });
 export const resolveQuestionReport = (id, password) => examPrepRequest('/admin/question-reports/' + encodeURIComponent(id) + '/resolve', { method: 'PATCH' }, password);
-
-export async function fetchAdminQuestions(params = {}) {
-  const qs = new URLSearchParams();
-  if (params.questionId) qs.append('questionId', params.questionId);
-  if (params.examId) qs.append('examId', params.examId);
-  if (params.subjectId) qs.append('subjectId', params.subjectId);
-  if (params.topic) qs.append('topic', params.topic);
-  if (params.difficulty) qs.append('difficulty', params.difficulty);
-  if (params.questionType) qs.append('questionType', params.questionType);
-  if (params.negativeMarking) qs.append('negativeMarking', params.negativeMarking);
-  if (params.search) qs.append('search', params.search);
-  if (params.page) qs.append('page', params.page);
-  if (params.limit) qs.append('limit', params.limit);
-  const qStr = qs.toString();
-  const url = qStr ? `${API_BASE}/admin/questions?${qStr}` : `${API_BASE}/admin/questions`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('Failed to fetch admin questions');
-  return await res.json();
-}
-
 export const fetchCandidateMessages = filters => examPrepRequest('/admin/candidate-messages?' + new URLSearchParams(filters), { cache: 'no-store' });
 export const resolveCandidateMessage = (examId, id, password, resolved = true) => examPrepRequest(
   '/admin/candidate-messages/' + encodeURIComponent(examId) + '/' + encodeURIComponent(id) + '/resolve',
@@ -373,6 +392,29 @@ export const saveQuestionImportance = (examId, id, important, password) => examP
   '/admin/questions/' + encodeURIComponent(id) + '/importance',
   { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ examId, important }) }, password
 );
+
+export async function fetchAdminQuestions(params = {}) {
+  const qs = new URLSearchParams();
+  if (params.questionId) qs.append('questionId', params.questionId);
+  if (params.examId) qs.append('examId', params.examId);
+  if (params.subjectId) qs.append('subjectId', params.subjectId);
+  if (params.topic) qs.append('topic', params.topic);
+  if (params.difficulty) qs.append('difficulty', params.difficulty);
+  if (params.questionType) qs.append('questionType', params.questionType);
+  if (params.negativeMarking) qs.append('negativeMarking', params.negativeMarking);
+  if (params.source) qs.append('source', params.source);
+  if (params.pyqYear) qs.append('pyqYear', params.pyqYear);
+  if (params.pyqSet) qs.append('pyqSet', params.pyqSet);
+  if (params.search) qs.append('search', params.search);
+  if (params.page) qs.append('page', params.page);
+  if (params.limit) qs.append('limit', params.limit);
+  const qStr = qs.toString();
+  const url = qStr ? `${API_BASE}/admin/questions?${qStr}` : `${API_BASE}/admin/questions`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Failed to fetch admin questions');
+  return await res.json();
+}
+
 export function createAdminQuestion(data, password) {
   return examPrepRequest('/admin/questions', {
     method: 'POST',
@@ -428,8 +470,9 @@ export function bulkDeleteAdminQuestions(examId, ids, password) {
   }, password);
 }
 
-export async function fetchAdminTopics(subjectId = null, examId = 'gate_cs') {
+export async function fetchAdminTopics(subjectId = null, examId = 'gate_cs', source = '') {
   const qs = new URLSearchParams();
+  if (source) qs.append('source', source);
   if (examId) qs.append('examId', examId);
   if (subjectId) qs.append('subjectId', subjectId);
   const url = `${API_BASE}/admin/topics?${qs.toString()}`;
@@ -502,9 +545,6 @@ export const saveExamDashboardStatus = (examId, status, password) => examPrepReq
   '/admin/dashboards/' + encodeURIComponent(examId) + '/visibility',
   { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) }, password
 );
-export const createExamDashboard = (data, password) => examPrepRequest('/admin/dashboards', {
-  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
-}, password);
 export const saveExamDashboard = (examId, data, password) => examPrepRequest('/admin/dashboards/' + encodeURIComponent(examId), {
   method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
 }, password);

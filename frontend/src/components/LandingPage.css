@@ -5,6 +5,8 @@
 @property --tilt-yaw { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
 
 .landing-page {
+  /* Bound the rotating ornament without changing the sticky hero's scroll container. */
+  overflow-x: clip;
   --ink: #0e211e;
   --deep: #0a211e;
   --mint: #c3f2ad;
@@ -460,6 +462,7 @@
 }
 
 @media (max-width: 900px) {
+  .landing-orbit-outer { inset-inline: 8%; }
   .landing-wrap { width: calc(100% - 48px); }
   .landing-console { width: 91%; padding: 12px; }
   .landing-float-feature { right: 0; }

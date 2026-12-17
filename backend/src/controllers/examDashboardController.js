@@ -19,7 +19,7 @@ export async function getExamDashboard(req, res, next) {
     const defaults = custom ? { heading: custom.name + ' Exam Prep', summary: custom.summary, announcement: '' } :
       req.params.examId === 'ssc_chsl' ? defaultSscDashboard : defaultGateDashboard;
     const { heading, summary, announcement } = saved || defaults;
-    return res.json({ success: true, dashboard: { heading, summary, announcement } });
+    return res.json({ success: true, configured: Boolean(saved), dashboard: { heading, summary, announcement } });
   } catch (error) { next(error); }
 }
 

@@ -1,4 +1,7 @@
 import { createExamDashboard, updateDashboardVisibility, updateExamDashboard } from '../controllers/examDashboardController.js';
+import { editPublishedTest } from '../controllers/examPrepController.js';
+import { listManagedPapers, savePaper } from '../controllers/pyqController.js';
+import { importArchivePaper } from '../services/gateArchive.js';
 import express from 'express';
 import {
   getAllStudents,
@@ -27,9 +30,20 @@ import { requireAdminPassword } from '../utils/session.js';
 import { getCandidateMessages, resolveCandidateMessage } from './supportRoutes.js';
 
 const router = express.Router();
+router.get('/pyq-papers', listManagedPapers);
+router.put('/pyq-papers', requireAdminPassword, savePaper);
+router.post('/pyq-papers/import', requireAdminPassword, async (req, res, next) => {
+  try {
+    if (req.body?.examId !== 'gate_cs') return res.status(400).json({ message: 'Choose the GATE CS / IT dashboard.' });
+    const result = await importArchivePaper(req.body.year, req.body.set);
+    if (!result) return res.status(400).json({ message: 'Choose a valid archived GATE paper.' });
+    res.json(result);
+  } catch (error) { next(error); }
+});
 router.post('/dashboards', requireAdminPassword, createExamDashboard);
 router.put('/dashboards/:examId', requireAdminPassword, updateExamDashboard);
 router.patch('/dashboards/:examId/visibility', requireAdminPassword, updateDashboardVisibility);
+router.patch('/tests/:id', requireAdminPassword, editPublishedTest);
 
 router.get('/question-reports', getQuestionReports);
 router.patch('/question-reports/:id/resolve', requireAdminPassword, resolveQuestionReport);

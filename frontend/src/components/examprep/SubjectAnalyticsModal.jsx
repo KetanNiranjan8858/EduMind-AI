@@ -8,6 +8,7 @@ import {
   TrendingUp
 } from 'lucide-react';
 import PrepPerformanceAnalysis from './PrepPerformanceAnalysis';
+import ModalDialog from '../ModalDialog';
 import { getSubjectIcon } from './subjectIcons';
 
 export default function SubjectAnalyticsModal({
@@ -26,10 +27,10 @@ export default function SubjectAnalyticsModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-dark-900 border border-slate-800 rounded-3xl w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+    <ModalDialog label={examName + ' subject performance'} onClose={onClose} className="max-w-5xl">
+      <div className="bg-dark-900 border border-slate-800 rounded-2xl max-h-[calc(100dvh_-_1.5rem)] flex flex-col shadow-2xl">
         {/* Modal Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-dark-850/80">
+        <div className="p-3 sm:p-5 border-b border-slate-800 flex items-center justify-between bg-dark-850/80">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-teal-800 rounded-xl text-white">
               <BarChart3 className="w-5 h-5" />
@@ -106,11 +107,11 @@ export default function SubjectAnalyticsModal({
             {/* Highlight 4: Global Accuracy */}
             <div className="p-3.5 rounded-2xl bg-dark-950 border border-slate-800 flex flex-col justify-between">
               <div className="text-[11px] text-slate-400 flex items-center justify-between mb-1">
-                <span>Overall Accuracy</span>
+                <span>Mock test accuracy</span>
                 <TrendingUp className="w-3.5 h-3.5 text-cyan-800" />
               </div>
               <div className="text-base font-extrabold text-cyan-800 font-mono">
-                {accuracy}%
+                {totalAttempted ? accuracy + '%' : '—'}
               </div>
               <div className="text-[10px] text-slate-500 mt-1 font-mono">
                 {totalCorrect} Correct / {totalAttempted} Attempted
@@ -127,7 +128,7 @@ export default function SubjectAnalyticsModal({
               <p className="mt-1 text-[11px] text-slate-400">Coverage counts each question once. Accuracy uses scored answers and pace uses timed mocks.</p>
             </div>
 
-            <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-dark-950">
+            <div tabIndex={0} role="region" aria-label="Scores and pace by subject" className="overflow-x-auto rounded-2xl border border-slate-800 bg-dark-950">
               <table className="w-full min-w-[44rem] text-left text-xs text-slate-300">
                 <thead className="bg-dark-900 border-b border-slate-800 text-[10px] font-bold text-slate-400 uppercase tracking-wider font-mono">
                   <tr>
@@ -260,9 +261,9 @@ export default function SubjectAnalyticsModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 border-t border-slate-800 bg-dark-850 flex items-center justify-between">
+        <div className="p-3 sm:p-4 border-t border-slate-800 bg-dark-850 flex items-center justify-between gap-2">
           <span className="text-xs text-slate-400">
-            Data updates automatically as you complete CBT mock tests.
+            Subject scores include practice and timed mocks.
           </span>
           <button
             type="button"
@@ -273,6 +274,6 @@ export default function SubjectAnalyticsModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

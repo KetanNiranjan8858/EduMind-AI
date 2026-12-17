@@ -23,41 +23,34 @@ export default function AdminStudentManager({ exam }) {
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState(null);
-  const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
-    loadStudents();
-  }, [exam.id]);
-
-  async function loadStudents() {
+    let current = true;
     setLoading(true);
     setError('');
-    try {
-      const res = await fetchAdminStudents(exam.id);
+    fetchAdminStudents(exam.id).then(res => {
+      if (!current) return;
       setStudents(res.students || []);
       setMetrics(res.metrics || {});
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
+    }).catch(err => {
+      if (current) setError(err.message || 'Could not load the candidate directory.');
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [exam.id, refresh]);
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return students.filter(student => !q || [student.name, student.email, student.candidateId, student.mobileNumber]
-      .some(value => value?.toLowerCase().includes(q)));
+      .some(value => String(value ?? '').toLowerCase().includes(q)));
   }, [students, searchQuery]);
-
-  function handleOpenStudent(id) {
-    setSelectedStudentId(id);
-    setIsDetailOpen(true);
-  }
 
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-dark-950 space-y-4 p-3 sm:p-6">
       <h2 className="text-lg font-bold">{exam.name} candidates</h2>
-      {error && <p role="alert" className="text-sm text-rose-400">{error} <button type="button" className="underline" onClick={loadStudents}>Retry</button></p>}
+      {error && <p role="alert" className="text-sm text-rose-800">{error} <button type="button" className="underline" onClick={() => setRefresh(value => value + 1)}>Retry</button></p>}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-y border-sand-300 py-4 sm:grid-cols-4">
         {[
           ['Total candidates', metrics.totalStudents, Users],
@@ -69,7 +62,7 @@ export default function AdminStudentManager({ exam }) {
             <dt className="flex items-center gap-2 text-xs font-semibold text-slate-300">
               <Icon size={16} className="shrink-0 text-teal-800" aria-hidden="true" /> {label}
             </dt>
-            <dd className="mt-1 text-2xl font-bold tabular-nums text-slate-100">{(value ?? 0).toLocaleString()}</dd>
+            <dd className="mt-1 text-2xl font-bold tabular-nums text-slate-100">{loading || error ? '—' : (value ?? 0).toLocaleString()}</dd>
           </div>
         ))}
       </dl>
@@ -91,28 +84,26 @@ export default function AdminStudentManager({ exam }) {
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="text-xs text-slate-400 hover:text-white"
+              className="text-xs text-slate-400 hover:text-slate-100"
             >
               Clear
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
-          <span>{filteredStudents.length} Students Listed</span>
-        </div>
+        {!loading && !error && <span role="status" className="text-xs text-slate-300">{filteredStudents.length} candidates</span>}
       </div>
 
       {/* Student Roster Table */}
-      <div className="border border-slate-800 rounded-2xl bg-dark-900 overflow-hidden shadow-sm">
+      {!error && <div className="border border-slate-800 rounded-2xl bg-dark-900 overflow-hidden shadow-sm">
         {loading ? (
-          <div className="py-20 flex flex-col items-center justify-center text-slate-400">
+          <div role="status" className="py-20 flex flex-col items-center justify-center text-slate-400">
             <Loader2 className="w-8 h-8 animate-spin text-brand-500 mb-2" />
             <span className="text-xs font-semibold">Loading student directory...</span>
           </div>
         ) : filteredStudents.length === 0 ? (
           <div className="py-16 text-center text-slate-500 text-xs">
-            No students match these filters.
+            {students.length ? 'No candidates match your search.' : 'No candidates have selected this exam yet.'}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -133,7 +124,7 @@ export default function AdminStudentManager({ exam }) {
                 {filteredStudents.map((student) => (
                   <tr
                     key={student.id}
-                    onClick={() => handleOpenStudent(student.id)}
+                    onClick={() => setSelectedStudentId(student.id)}
                     className="hover:bg-dark-850/70 transition-colors cursor-pointer group"
                   >
                     <td className="p-2 sm:p-3.5">
@@ -142,7 +133,7 @@ export default function AdminStudentManager({ exam }) {
                           {student.name?.charAt(0).toUpperCase()}
                         </div>
                         <div className="min-w-0">
-                          <div className="break-words font-bold text-slate-100">
+                          <div className="[overflow-wrap:anywhere] font-bold text-slate-100">
                             {student.name}
                           </div>
                           <div className="text-[11px] text-slate-300 font-sans [overflow-wrap:anywhere]">
@@ -193,7 +184,9 @@ export default function AdminStudentManager({ exam }) {
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleOpenStudent(student.id)}
+                          onClick={() => setSelectedStudentId(student.id)}
+                          aria-label={`View profile for ${student.name || student.candidateId}`}
+                          aria-haspopup="dialog"
                           className="px-2.5 py-1 bg-brand-500/10 hover:bg-brand-500/20 text-brand-300 border border-brand-500/30 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -207,15 +200,16 @@ export default function AdminStudentManager({ exam }) {
             </table>
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Drill-down Detail Modal */}
-      <StudentDetailModal
-        isOpen={isDetailOpen}
-        onClose={() => setIsDetailOpen(false)}
+      {selectedStudentId && <StudentDetailModal
+        key={selectedStudentId}
+        isOpen
+        onClose={() => setSelectedStudentId(null)}
         studentId={selectedStudentId}
         examId={exam.id}
-      />
+      />}
     </div>
   );
 }

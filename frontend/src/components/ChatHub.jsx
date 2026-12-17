@@ -20,6 +20,7 @@ import FormattedChatMessage from './FormattedChatMessage';
 export default function ChatHub({
   onRequireLogin,
   selectedSources = [],
+  sourcesLoading = false,
   allSources = [],
   workspaceId = 'ws_default',
   workspaceName = 'Workspace',
@@ -69,38 +70,46 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
   const [messages, setMessages] = useState([defaultWelcome]);
   const [inputQuery, setInputQuery] = useState('');
   const [loading, setLoading] = useState(false);
-  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(Boolean(userId));
+  const [historyError, setHistoryError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [clearing, setClearing] = useState(false);
+  const busy = loadingHistory || clearing || loading || sourcesLoading;
   const messagesEndRef = useRef(null);
 
   // Load chat history when workspace or user changes
   useEffect(() => {
     if (!userId) return;
+    let active = true;
     async function loadHistory() {
       try {
         setLoadingHistory(true);
+        setHistoryError('');
         const res = await fetchChatHistory(workspaceId);
+        if (!active) return;
         if (res.messages && res.messages.length > 0) {
           setMessages(res.messages);
         } else {
           setMessages([defaultWelcome]);
         }
-      } catch (err) {
-        setMessages([defaultWelcome]);
+      } catch {
+        if (active) setHistoryError('Couldn’t load your chat history.');
       } finally {
-        setLoadingHistory(false);
+        if (active) setLoadingHistory(false);
       }
     }
     loadHistory();
-  }, [workspaceId, userId]);
+    return () => { active = false; };
+  }, [workspaceId, userId, retry]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
   }, [messages, loading]);
 
   async function handleSend(queryToSend) {
     if (onRequireLogin && !onRequireLogin()) return;
     const text = (queryToSend || inputQuery).trim();
-    if (!text || loading) return;
+    if (!text || busy || historyError) return;
 
     const userMsg = {
       id: `user-${Date.now()}`,
@@ -142,7 +151,7 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
   }
 
   function handleKeyDown(e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSend();
     }
@@ -152,6 +161,7 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
     if (onRequireLogin && !onRequireLogin()) return;
     if (!window.confirm('Clear all conversation history in this workspace?')) return;
     try {
+      setClearing(true);
       await clearChatHistory(workspaceId);
       setMessages([
         {
@@ -160,8 +170,10 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
           text: `Workspace conversation cleared for **${workspaceName}**. How can I help you study next?`
         }
       ]);
-    } catch (err) {
-      alert('Could not clear chat history: ' + err.message);
+    } catch {
+      setHistoryError('Couldn’t confirm whether your chat was cleared. Reload it to check.');
+    } finally {
+      setClearing(false);
     }
   }
 
@@ -185,13 +197,14 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-sm font-bold text-[#251E41] whitespace-nowrap">Tutor chat</h2>
               {isEditingName ? (
-                <div className="flex items-center gap-1">
+                <div className="flex min-w-0 items-center gap-1">
                   <input
                     type="text"
+                    aria-label="Workspace name" maxLength={150}
                     value={editedName}
                     onChange={(e) => setEditedName(e.target.value)}
                     onKeyDown={handleNameKeyDown}
-                    className="px-2 py-0.5 text-xs bg-[#F7F3FF] text-[#251E41] rounded-md border border-[#5143A4] focus:outline-none"
+                    className="min-w-0 w-full px-2 py-0.5 text-xs bg-[#F7F3FF] text-[#251E41] rounded-md border border-[#5143A4] focus:outline-none"
                     autoFocus
                   />
                   <button
@@ -246,6 +259,7 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
 
           <button
             onClick={handleClearHistory}
+            disabled={busy || Boolean(historyError)}
             className="p-1.5 text-[#675F7C] hover:text-rose-500 hover:bg-[#F7F3FF] rounded-lg transition-colors text-xs flex items-center gap-1 cursor-pointer"
             title="Clear Chat History"
           >
@@ -255,7 +269,11 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
       </div>
 
       {/* Messages Feed — Clean White Reading Area */}
-      <div className={`flex-1 overflow-y-auto bg-white ${
+      {historyError && <div role="alert" className="app-notice">
+        <span>{historyError}</span>
+        <button type="button" onClick={() => setRetry(value => value + 1)}>Reload chat</button>
+      </div>}
+      <div role="log" aria-label="Conversation" aria-busy={loadingHistory} className={`flex-1 overflow-y-auto bg-white [overflow-wrap:anywhere] ${
         isCompact ? 'p-3.5 space-y-3.5' : isSpacious ? 'p-8 space-y-6' : 'p-6 space-y-5'
       }`}>
         {loadingHistory ? (
@@ -320,13 +338,13 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
       </div>
 
       {/* Quick Prompts matching screenshot */}
-      <div className="px-5 py-2.5 border-t border-[#E2DAF2] bg-[#F7F3FF]/40 flex items-center gap-2 overflow-x-auto scrollbar-none">
-        <span className="text-[11px] text-[#675F7C] shrink-0 font-semibold">Quick Prompts:</span>
+      <div role="group" aria-label="Quick prompts" className="p-2 border-t border-[#E2DAF2] bg-[#F7F3FF]/40 grid grid-cols-3 gap-1 sm:gap-2">
         {promptSuggestions.map(([label, prompt]) => (
           <button
             key={label}
             onClick={() => handleSend(prompt)}
-            className="text-[#251E41] hover:text-[#5143A4] bg-[#E7DFF8] hover:bg-[#D0C6E9] border border-[#D0C6E9] rounded-full shrink-0 transition-colors cursor-pointer text-[11px] px-3.5 py-1 font-medium shadow-2xs"
+            disabled={busy || Boolean(historyError)}
+            className="min-h-10 text-[#3D2E86] hover:bg-[#E7DFF8] rounded-lg disabled:opacity-60 transition-colors text-xs px-1 py-1 font-semibold"
           >
             {label}
           </button>
@@ -354,7 +372,7 @@ Add study materials in **Sources**, then ask for a summary, explanation, or form
           <button
             type="button"
             onClick={() => handleSend()}
-            disabled={loading || !inputQuery.trim()}
+            disabled={busy || Boolean(historyError) || !inputQuery.trim()}
             className="absolute right-2.5 p-2 bg-[#5143A4] hover:bg-[#3D2E86] text-white disabled:opacity-40 rounded-xl transition-all cursor-pointer shadow-2xs"
             title="Send query"
           >

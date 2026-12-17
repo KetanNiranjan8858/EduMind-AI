@@ -1,7 +1,4 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
-import SourcePanel from './components/SourcePanel';
-import ChatHub from './components/ChatHub';
-import AIStudio from './components/AIStudio';
 import NoteModal from './components/NoteModal';
 import SourcePreviewModal from './components/SourcePreviewModal';
 import WorkspaceModal from './components/WorkspaceModal';
@@ -12,13 +9,8 @@ import { AdminPasswordConfirmation } from './components/admin/AdminPasswordConfi
 import LandingPage from './components/LandingPage';
 import DashboardHeader from './components/DashboardHeader';
 import DashboardAccessGate from './components/DashboardAccessGate';
-import ExamPrepDashboard from './components/ExamPrepDashboard';
 import { examDashboardStatus, examPrepPath, examPrepRoute, examTracks, getExamTrack, isExamPrepTrack, loadExamTracks, profileExamTrack } from './data/examTracks';
-import ExamView from './components/ExamView';
-import QuickPracticeView from './components/examprep/QuickPracticeView';
 import StudyTaskAlerts from './components/examprep/StudyTaskAlerts';
-import AnalyticsView from './components/AnalyticsView';
-import StudentProfileDashboard from './components/StudentProfileDashboard';
 import AdminAccessGate from './components/admin/AdminAccessGate';
 import ResizeHandle from './components/ResizeHandle';
 import PanelNavigation from './components/PanelNavigation';
@@ -43,13 +35,40 @@ import {
   deleteExamAttempt
 } from './utils/api';
 import { calculateScore } from './utils/helpers';
+import { clearPendingDrafts, discardDraft, readDraft, saveDraft } from './utils/examDrafts';
 import useStudyTasks from './utils/useStudyTasks';
 import { currentQuestionStreak, practiceRunsToSync, recordDailyActivity } from './utils/dailyActivity';
 import { buildPrepPerformance, summarizePaper } from './utils/prepPerformance';
 import { clearRouteSnapshots, readRouteSnapshot, saveRouteSnapshot } from './utils/routeSnapshots';
 import { emptyStudyProgress, loadStudyProgress, previousWeeklyBest, recordStudyResult, studyQuestionKey, updateBookmark, weeklyScores } from './utils/studyProgress';
 
+const SourcePanel = lazy(() => import('./components/SourcePanel'));
+const ChatHub = lazy(() => import('./components/ChatHub'));
+const AIStudio = lazy(() => import('./components/AIStudio'));
+const ExamPrepDashboard = lazy(() => import('./components/ExamPrepDashboard'));
+const ExamView = lazy(() => import('./components/ExamView'));
+const QuickPracticeView = lazy(() => import('./components/examprep/QuickPracticeView'));
+const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
+const StudentProfileDashboard = lazy(() => import('./components/StudentProfileDashboard'));
 const AdminPortal = lazy(() => import('./components/admin/AdminPortal'));
+
+const titles = {
+  landing: 'Study and practice', studio: 'AI Studio', admin: 'Admin', profile: 'My profile',
+  exam: 'Timed exam', analytics: 'Results', 'quick-practice': 'Practice', 'not-found': 'Page not found'
+};
+
+function notifySessionChange() {
+  try { localStorage.setItem('edumind_session_changed', String(Date.now())); } catch {}
+}
+
+function readSavedData(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+}
+
+function mergeAttempts(current, incoming) {
+  const existingIds = new Set(current.map(item => item.id));
+  return [...current, ...incoming.filter(item => !existingIds.has(item.id))];
+}
 
 const emptyQuestions = [];
 const profilePath = '/profile';
@@ -89,16 +108,25 @@ function prepRouteContext() {
 
 export default function App() {
   const [viewMode, setViewMode] = useState(pageMode);
+  const [currentUser, setCurrentUser] = useState(null);
 
   const [routeLocation, setRouteLocation] = useState(readRouteLocation);
   const [prepExamId, setPrepExamId] = useState(() => prepRouteContext().examId || 'gate_cs');
   const [prepSection, setPrepSection] = useState(() => prepRouteContext().section || 'overview');
   const [catalogRevision, setCatalogRevision] = useState(0);
+  const [catalogError, setCatalogError] = useState(false);
+  const [catalogRetry, setCatalogRetry] = useState(0);
+
+  useEffect(() => {
+    const title = viewMode === 'examprep'
+      ? (prepSection === 'tools' ? 'Study Tools' : prepSection === 'pyq' ? 'PYQs' : prepSection.charAt(0).toUpperCase() + prepSection.slice(1)) + ' · ' + getExamTrack(prepExamId).name
+      : titles[viewMode];
+    document.title = (title || 'Study') + ' | EduMind AI';
+  }, [viewMode, prepExamId, prepSection, catalogRevision]);
   useEffect(() => {
     const controller = new AbortController();
-    loadExamTracks(controller.signal).catch(error => {
-      if (error.name !== 'AbortError') console.warn(error.message);
-    }).finally(() => {
+    setCatalogError(false);
+    loadExamTracks(controller.signal).then(() => {
       if (controller.signal.aborted) return;
       setCatalogRevision(value => value + 1);
       const examRoute = examPrepRoute(window.location.pathname.toLowerCase());
@@ -107,32 +135,46 @@ export default function App() {
         setPrepSection(examRoute.section);
         setViewMode('examprep');
       }
+    }).catch(() => {
+      if (!controller.signal.aborted) setCatalogError(true);
     });
     return () => controller.abort();
-  }, [viewMode]);
+  }, [viewMode, catalogRetry, currentUser?.role]);
 
   // User Authentication State
-  const [currentUser, setCurrentUser] = useState(null);
   const accountRef = useRef(null);
   accountRef.current = currentUser?.id || null;
   const [sessionReady, setSessionReady] = useState(false);
+  const [sessionError, setSessionError] = useState(false);
+  const [sessionRetry, setSessionRetry] = useState(0);
   useEffect(() => {
     let active = true;
-    localStorage.removeItem('edumind_user');
+    try { localStorage.removeItem('edumind_user'); } catch {}
+    setSessionError(false);
     authSession().then(user => {
       if (active && !accountRef.current) setCurrentUser(user);
-    }).catch(err => console.warn(err.message)).finally(() => {
+    }).catch(() => {
+      if (active && !accountRef.current) setSessionError(true);
+    }).finally(() => {
       if (active) setSessionReady(true);
     });
     return () => { active = false; };
-  }, []);
+  }, [sessionRetry]);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [loginPromptMessage, setLoginPromptMessage] = useState('');
   const supportLogin = useRef(false);
 
   // Workspace State
   const [workspaces, setWorkspaces] = useState([]);
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState('ws_default');
+  const [activeWorkspaceId, selectWorkspace] = useState('ws_default');
+  const workspaceRef = useRef('ws_default');
+  const [studioStarted, setStudioStarted] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState(false);
+  const [studioError, setStudioError] = useState(false);
+  const [studioRetry, setStudioRetry] = useState(0);
+  const [historyError, setHistoryError] = useState(false);
+  const [historyRetry, setHistoryRetry] = useState(0);
+  const [bankRetry, setBankRetry] = useState(0);
   const [loadedWorkspaceAccount, setLoadedWorkspaceAccount] = useState(null);
   const [isWorkspaceModalOpen, setIsWorkspaceModalOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
@@ -271,23 +313,25 @@ export default function App() {
 
   useEffect(() => {
     if (!sessionReady || !currentUser) return;
-    const readExam = () => {
-      try {
-        setActiveQuiz(JSON.parse(localStorage.getItem(quizStorageKey)));
-        setLatestResults(Object.fromEntries(examTracks.map(({ id }) => [id, JSON.parse(localStorage.getItem(resultKeyFor(id)))])));
-      } catch {
-        setActiveQuiz(null);
-        setLatestResults({});
-      }
-      setLoadedExamAccount(accountKey);
-    };
-    readExam();
+    setActiveQuiz(readDraft(quizStorageKey));
+    setLoadedExamAccount(accountKey);
     const handleChange = event => {
-      if (event.key === quizStorageKey || event.key === resultStorageKey || event.key === sscResultStorageKey || event.key?.startsWith(customResultPrefix)) readExam();
+      if (event.key === quizStorageKey) setActiveQuiz(readDraft(quizStorageKey));
+      const track = examTracks.find(({ id }) => resultKeyFor(id) === event.key);
+      if (track) setLatestResults(results => ({ ...results, [track.id]: readSavedData(event.key) }));
     };
     window.addEventListener('storage', handleChange);
     return () => window.removeEventListener('storage', handleChange);
-  }, [sessionReady, currentUser?.id, accountKey, quizStorageKey, resultStorageKey, sscResultStorageKey, customResultPrefix, resultKeyFor, catalogRevision]);
+  }, [sessionReady, accountKey, quizStorageKey, resultKeyFor]);
+
+  useEffect(() => {
+    if (!sessionReady || !currentUser) return;
+    setLatestResults(results => {
+      const missing = examTracks.filter(({ id }) => !Object.hasOwn(results, id));
+      if (!missing.length) return results;
+      return { ...results, ...Object.fromEntries(missing.map(({ id }) => [id, readSavedData(resultKeyFor(id))])) };
+    });
+  }, [sessionReady, accountKey, resultKeyFor, catalogRevision]);
 
   useEffect(() => {
     if (!sessionReady || !currentUser) return;
@@ -325,14 +369,14 @@ export default function App() {
       if (active) setQuestionBanks(banks => ({ ...banks, [prepExamId]: banks[prepExamId] || null }));
     });
     return () => { active = false; };
-  }, [currentUser?.id, sessionReady, loadPrepBank, prepExamId]);
+  }, [currentUser?.id, sessionReady, loadPrepBank, prepExamId, bankRetry]);
 
   const trackHistory = useMemo(
-    () => examPrepHistory.filter(attempt => getExamTrack(attempt.quiz?.track).id === prepExamId),
+    () => examPrepHistory.filter(attempt => (attempt.quiz?.track || 'gate_cs') === prepExamId),
     [examPrepHistory, prepExamId]
   );
   const dashboardProgress = useMemo(() => {
-    const matchesExam = run => getExamTrack(run.examId).id === prepExamId;
+    const matchesExam = run => (run.examId || 'gate_cs') === prepExamId;
     const runsById = new Map(studyProgress.topicRuns?.map(run => [run.id, run]));
     const matchesDaily = run => matchesExam(run.examId ? run : runsById.get(run.id) || run);
     return {
@@ -349,7 +393,7 @@ export default function App() {
   }, [studyProgress, prepExamId]);
   const trackPracticeActivity = useMemo(() => {
     const localRuns = new Map(studyProgress.topicRuns?.map(run => [run.id, run]));
-    return practiceActivity.filter(run => getExamTrack(run.examId || localRuns.get(run.id)?.examId).id === prepExamId);
+    return practiceActivity.filter(run => (run.examId || localRuns.get(run.id)?.examId || 'gate_cs') === prepExamId);
   }, [practiceActivity, studyProgress.topicRuns, prepExamId]);
   const prepPerformance = useMemo(() => buildPrepPerformance(trackHistory, {
     ...dashboardProgress,
@@ -400,7 +444,7 @@ export default function App() {
     const week = data.quiz.weeklyChallenge?.week;
     const examId = getExamTrack(data.quiz.track).id;
     const weekly = weeklyScores(previous, examId);
-    const sameExamAttempts = examPrepHistory.filter(attempt => getExamTrack(attempt.quiz?.track).id === examId);
+    const sameExamAttempts = examPrepHistory.filter(attempt => (attempt.quiz?.track || 'gate_cs') === examId);
     const earlierBest = week ? previousWeeklyBest(week, weekly, sameExamAttempts) : null;
     const thisWeekBest = week ? Math.max(weekly[week] ?? -1, ...sameExamAttempts
       .filter(attempt => attempt.quiz?.weeklyChallenge?.week === week)
@@ -449,17 +493,53 @@ export default function App() {
     setLoadedWorkspaceAccount(accountKey);
   }, [currentUser?.id, accountKey]);
 
+  // Keep the account's prep history independent of the selected Studio workspace.
   useEffect(() => {
-    if (!currentUser || loadedWorkspaceAccount !== accountKey) return;
+    if (!currentUser || !sessionReady) return;
     let active = true;
-    loadWorkspaces(() => active && accountRef.current === accountKey);
+    setHistoryError(false);
+    fetchExamHistory({ workspaceId: 'ws_gate_prep', category: 'examprep' }).then(({ history }) => {
+      if (!Array.isArray(history)) throw new Error('Invalid attempt history');
+      if (active) setExamPrepHistory(current => mergeAttempts(current, history));
+    }).catch(() => { if (active) setHistoryError(true); });
     return () => { active = false; };
-  }, [currentUser?.id, loadedWorkspaceAccount, accountKey]);
+  }, [accountKey, historyRetry, sessionReady]);
 
   useEffect(() => {
-    if (!currentUser || loadedWorkspaceAccount !== accountKey) return;
+    if (viewMode === 'studio' && currentUser) setStudioStarted(true);
+  }, [viewMode, accountKey]);
+
+  function setActiveWorkspaceId(id) {
+    if (id === workspaceRef.current) return;
+    workspaceRef.current = id;
+    selectWorkspace(id);
+    setSources([]);
+    setSelectedIds([]);
+    setPreviewSource(null);
+    setStudioExamHistory([]);
+    setRecentQuizzes([]);
+    setStudioError(false);
+    setLoadingSources(true);
+    setUploading(false);
+    setGeneratingQuiz(false);
+  }
+
+  function isCurrentWorkspace() {
+    return accountRef.current === accountKey && workspaceRef.current === activeWorkspaceId;
+  }
+
+  useEffect(() => {
+    if (!studioStarted || !currentUser || loadedWorkspaceAccount !== accountKey) return;
     let active = true;
-    loadWorkspaceData(activeWorkspaceId, () => active && accountRef.current === accountKey);
+    setWorkspaceError(false);
+    loadWorkspaces(() => active && accountRef.current === accountKey);
+    return () => { active = false; };
+  }, [currentUser?.id, loadedWorkspaceAccount, accountKey, studioStarted, studioRetry]);
+
+  useEffect(() => {
+    if (!studioStarted || !currentUser || loadedWorkspaceAccount !== accountKey) return;
+    let active = true;
+    loadWorkspaceData(activeWorkspaceId, () => active && isCurrentWorkspace());
 
     try {
       localStorage.setItem('edumind_active_workspace_id_' + accountKey, activeWorkspaceId);
@@ -469,7 +549,7 @@ export default function App() {
       setRecentQuizzes([]);
     }
     return () => { active = false; };
-  }, [activeWorkspaceId, currentUser?.id, accountKey, loadedWorkspaceAccount]);
+  }, [activeWorkspaceId, currentUser?.id, accountKey, loadedWorkspaceAccount, studioStarted, studioRetry]);
 
   function updateRecentQuizzes(next) {
     setRecentQuizzes(next);
@@ -485,57 +565,35 @@ export default function App() {
       if (!isActive()) return;
       if (res.workspaces && res.workspaces.length > 0) {
         setWorkspaces(res.workspaces);
-        if (!res.workspaces.some(w => w.id === activeWorkspaceId)) {
+        if (!res.workspaces.some(w => w.id === workspaceRef.current)) {
           setActiveWorkspaceId(res.workspaces[0].id);
         }
       } else {
         setWorkspaces([]);
       }
     } catch (err) {
-      console.warn('Could not load workspaces:', err.message);
+      if (isActive()) setWorkspaceError(true);
     }
   }
 
   async function loadWorkspaceData(wsId, isActive) {
-    try {
-      setLoadingSources(true);
-      const [srcRes, studioHistRes, prepHistRes] = await Promise.all([
-        fetchSources(wsId).catch(() => ({ sources: [] })),
-        fetchExamHistory({
-          workspaceId: wsId,
-          category: 'studio'
-        }).catch(() => ({ history: [] })),
-        fetchExamHistory({
-          workspaceId: 'ws_gate_prep',
-          category: 'examprep'
-        }).catch(() => ({ history: [] }))
-      ]);
-
-      if (!isActive()) return;
-      if (srcRes.sources) {
-        setSources(srcRes.sources);
-        setSelectedIds(srcRes.sources.map(s => s.id));
-      } else {
-        setSources([]);
-        setSelectedIds([]);
-      }
-
-      if (studioHistRes.history) {
-        setStudioExamHistory(studioHistRes.history);
-      } else {
-        setStudioExamHistory([]);
-      }
-
-      if (prepHistRes.history) {
-        setExamPrepHistory(prepHistRes.history);
-      } else {
-        setExamPrepHistory([]);
-      }
-    } catch (err) {
-      console.warn('Error loading workspace data:', err.message);
-    } finally {
-      if (isActive()) setLoadingSources(false);
+    setLoadingSources(true);
+    setStudioError(false);
+    const [files, attempts] = await Promise.allSettled([
+      fetchSources(wsId),
+      fetchExamHistory({ workspaceId: wsId, category: 'studio' })
+    ]);
+    if (!isActive()) return;
+    const list = files.value?.sources;
+    const history = attempts.value?.history;
+    if (Array.isArray(list)) {
+      setSources(list);
+      const ids = list.map(file => file.id);
+      setSelectedIds(current => sources.length ? current.filter(id => ids.includes(id)) : ids);
     }
+    if (Array.isArray(history)) setStudioExamHistory(current => mergeAttempts(current, history));
+    setStudioError(!Array.isArray(list) || !Array.isArray(history));
+    setLoadingSources(false);
   }
 
   function handleTogglePin(wsId, e) {
@@ -572,9 +630,10 @@ export default function App() {
     if (!window.confirm('Are you sure you want to delete this workspace and all its data?')) return;
     try {
       await deleteWorkspace(id);
+      if (accountRef.current !== accountKey) return;
       const remaining = workspaces.filter(w => w.id !== id);
       setWorkspaces(remaining);
-      if (activeWorkspaceId === id) {
+      if (workspaceRef.current === id) {
         if (remaining.length > 0) {
           setActiveWorkspaceId(remaining[0].id);
         } else {
@@ -601,20 +660,20 @@ export default function App() {
     try {
       setUploading(true);
       const res = await uploadFiles(fileList, activeWorkspaceId);
-      if (res.files && accountRef.current === currentUser.id) {
+      if (res.files && isCurrentWorkspace()) {
         setSources((prev) => [...res.files, ...prev]);
         setSelectedIds((prev) => [...res.files.map((f) => f.id), ...prev]);
       }
     } catch (err) {
       alert(`Upload failed: ${err.message}`);
     } finally {
-      setUploading(false);
+      if (isCurrentWorkspace()) setUploading(false);
     }
   }
 
   async function handleCreateNote({ title, content }) {
     const res = await createNote({ title, content, workspaceId: activeWorkspaceId });
-    if (res.note && accountRef.current === currentUser?.id) {
+    if (res.note && isCurrentWorkspace()) {
       setSources((prev) => [res.note, ...prev]);
       setSelectedIds((prev) => [res.note.id, ...prev]);
     }
@@ -624,6 +683,7 @@ export default function App() {
     if (!window.confirm(`Are you sure you want to delete "${source.original_name}"?`)) return;
     try {
       await deleteSource(source.id);
+      if (!isCurrentWorkspace()) return;
       setSources((prev) => prev.filter((s) => s.id !== source.id));
       setSelectedIds((prev) => prev.filter((id) => id !== source.id));
     } catch (err) {
@@ -661,13 +721,13 @@ export default function App() {
         workspaceId: activeWorkspaceId
       });
 
-      if (res.quiz && accountRef.current === currentUser.id) {
+      if (res.quiz && isCurrentWorkspace()) {
         updateRecentQuizzes([res.quiz, ...recentQuizzes]);
       }
     } catch (err) {
       alert(`Quiz generation failed: ${err.message}`);
     } finally {
-      setGeneratingQuiz(false);
+      if (isCurrentWorkspace()) setGeneratingQuiz(false);
     }
   }
 
@@ -690,11 +750,9 @@ export default function App() {
       ...quiz, sessionId, deadline: Date.now() + duration * 1000,
       sessionOrigin: detectedOrigin, sessionWorkspaceId: activeWorkspaceId
     };
-    try {
-      if (activeQuiz) removeDraft(activeQuiz);
-      localStorage.setItem(originStorageKey, detectedOrigin);
-      localStorage.setItem(quizStorageKey, JSON.stringify(session));
-    } catch {}
+    if (activeQuiz) removeDraft(activeQuiz);
+    if (!saveDraft(quizStorageKey, session)) session.temporary = true;
+    try { localStorage.setItem(originStorageKey, detectedOrigin); } catch {}
     const examId = detectedOrigin === 'examprep' ? getExamTrack(quiz.track).id : prepExamId;
     if (detectedOrigin === 'examprep') setPrepExamId(examId);
     setActiveQuiz(session);
@@ -702,7 +760,7 @@ export default function App() {
   }
 
   function removeDraft(quiz) {
-    localStorage.removeItem('edumind_cbt_session_' + accountKey + '_' + (quiz.sessionId || quiz.generatedAt || 'active'));
+    discardDraft('edumind_cbt_session_' + accountKey + '_' + (quiz.sessionId || quiz.generatedAt || 'active'));
   }
 
   function getExamOrigin(quiz) {
@@ -776,11 +834,8 @@ export default function App() {
     let data = { ...submissionData, quiz: { ...quiz, timedOut } };
     let snapshotId;
 
-    try {
-      removeDraft(quiz);
-      const stored = JSON.parse(localStorage.getItem(quizStorageKey));
-      if (stored?.sessionId === quiz.sessionId) localStorage.removeItem(quizStorageKey);
-    } catch {}
+    removeDraft(quiz);
+    if (readDraft(quizStorageKey)?.sessionId === quiz.sessionId) discardDraft(quizStorageKey);
     setActiveQuiz(previous => previous?.sessionId === quiz.sessionId ? null : previous);
     if (isExamPrep) {
       data = recordPrepResult(data, !currentUser);
@@ -826,6 +881,7 @@ export default function App() {
         userAnswers: submissionData.userAnswers,
         questionTimes: submissionData.questionTimes
       };
+      if (!isExamPrep && targetWorkspaceId !== workspaceRef.current) return;
       const updateHistory = isExamPrep ? setExamPrepHistory : setStudioExamHistory;
       updateHistory(history => [attempt, ...history.filter(item => item.id !== attempt.id)]);
     } catch (err) {
@@ -945,10 +1001,11 @@ export default function App() {
     if (accountRef.current && accountRef.current !== userData.id) resetPrivateState();
     accountRef.current = userData.id;
     setSessionReady(true);
+    setSessionError(false);
     setCurrentUser(userData);
     setIsLoginModalOpen(false);
     setLoginPromptMessage('');
-    localStorage.setItem('edumind_session_changed', String(Date.now()));
+    notifySessionChange();
     if (supportLogin.current) {
       supportLogin.current = false;
       if (viewMode === 'landing') return;
@@ -971,21 +1028,32 @@ export default function App() {
   }
 
   async function handleLogoutUser() {
-    await authLogout();
+    try {
+      await authLogout();
+    } catch {
+      window.alert('Could not sign out. Check your connection and try again.');
+      return;
+    }
     resetPrivateState();
     openLanding();
-    localStorage.setItem('edumind_session_changed', String(Date.now()));
+    notifySessionChange();
   }
 
   function resetPrivateState() {
     accountRef.current = null;
+    clearPendingDrafts();
     setCurrentUser(null);
     const privatePrefixes = ['edumind_recent_quizzes_' + accountKey + '_', 'edumind_cbt_session_' + accountKey + '_', customResultPrefix];
-    for (const key of Object.keys(localStorage)) {
-      if (key === quizStorageKey || key === originStorageKey || key === resultStorageKey || key === sscResultStorageKey || privatePrefixes.some(prefix => key.startsWith(prefix))) {
-        localStorage.removeItem(key);
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key === quizStorageKey || key === originStorageKey || key === resultStorageKey || key === sscResultStorageKey || privatePrefixes.some(prefix => key.startsWith(prefix))) {
+          localStorage.removeItem(key);
+        }
       }
-    }
+    } catch {}
+    setStudioStarted(false);
+    setQuestionBanks({});
+    setHistoryError(false);
     // Clear all in-memory user data immediately so that nothing persists in the UI
     setSources([]);
     setSelectedIds([]);
@@ -1018,11 +1086,16 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    let request = 0;
     function refreshSession(event) {
       if (event.type === 'storage' && event.key !== 'edumind_session_changed') return;
+      const version = ++request;
       authSession().then(user => {
-        if (!active || (user?.id === currentUser?.id && user?.role === currentUser?.role
-          && user?.targetExam === currentUser?.targetExam && user?.name === currentUser?.name)) return;
+        if (!active || request !== version || accountRef.current !== (currentUser?.id || null)) return;
+        setSessionError(false);
+        if (user?.id === currentUser?.id && user?.role === currentUser?.role
+          && user?.targetExam === currentUser?.targetExam && user?.name === currentUser?.name
+          && user?.email === currentUser?.email && user?.mobileNumber === currentUser?.mobileNumber) return;
         const accountChanged = user?.id !== currentUser?.id;
         if (currentUser?.id && accountChanged) resetPrivateState();
         accountRef.current = user?.id || null;
@@ -1039,19 +1112,15 @@ export default function App() {
       window.removeEventListener('storage', refreshSession);
       window.removeEventListener('focus', refreshSession);
     };
-  }, [currentUser?.id, currentUser?.role, currentUser?.name, currentUser?.targetExam, accountKey, quizStorageKey, originStorageKey]);
+  }, [currentUser?.id, currentUser?.role, currentUser?.name, currentUser?.targetExam, currentUser?.email, currentUser?.mobileNumber, accountKey, quizStorageKey, originStorageKey]);
 
   useEffect(() => {
     if (!currentUser || !sessionReady || loadedExamAccount !== accountKey || viewMode === 'exam' || !activeQuiz?.deadline || getExamOrigin(activeQuiz) !== 'examprep') return;
 
     function submitExpiredExam() {
       if (Date.now() < activeQuiz.deadline) return;
-      let saved = {};
-      try {
-        const stored = JSON.parse(localStorage.getItem(quizStorageKey));
-        if (stored?.sessionId !== activeQuiz.sessionId) return;
-        saved = JSON.parse(localStorage.getItem('edumind_cbt_session_' + accountKey + '_' + activeQuiz.sessionId)) || {};
-      } catch {}
+      if (readDraft(quizStorageKey)?.sessionId !== activeQuiz.sessionId) return;
+      const saved = readDraft('edumind_cbt_session_' + accountKey + '_' + activeQuiz.sessionId) || {};
       const duration = Math.max(1, Math.round((Number(activeQuiz.timeLimitMinutes) || activeQuiz.questions.length) * 60));
       handleExamSubmit({
         quiz: activeQuiz, userAnswers: saved.userAnswers || {}, questionTimes: saved.questionTimes || {},
@@ -1082,8 +1151,19 @@ export default function App() {
     </main>;
   }
 
+  if (sessionError && !currentUser && viewMode !== 'landing') {
+    return routeMessage('Couldn’t check your session', 'Check your connection and try again to restore your dashboard.',
+      'Try again', () => { setSessionReady(false); setSessionRetry(value => value + 1); });
+  }
+
+  const customPath = window.location.pathname.toLowerCase().startsWith('/examprep/exam_');
+  if (catalogError && ((viewMode === 'not-found' && customPath) || (viewMode === 'examprep' && !catalogRevision))) {
+    return routeMessage('Couldn’t load your exam', 'The exam list is temporarily unavailable.',
+      'Try again', () => setCatalogRetry(value => value + 1));
+  }
+
   if (viewMode === 'not-found') {
-    if (!catalogRevision && window.location.pathname.startsWith('/examprep/exam_')) {
+    if (!catalogRevision && customPath) {
       return <main className="grid min-h-dvh place-items-center bg-cream-100 text-teal-900" role="status">Loading exam dashboard…</main>;
     }
     return routeMessage('Page not found', 'This address doesn’t match an EduMind page.', 'Back to home', openLanding);
@@ -1230,6 +1310,9 @@ export default function App() {
           currentUser={currentUser}
           studyStreak={studyStreak}
           examHistory={trackHistory}
+          historyError={historyError}
+          onRetryHistory={() => setHistoryRetry(value => value + 1)}
+          onRetryQuestions={() => setBankRetry(value => value + 1)}
           practiceActivity={trackPracticeActivity}
           section={prepSection}
           librarySearch={routeLocation.search}
@@ -1244,7 +1327,9 @@ export default function App() {
           questionBankStatus={questionBanks[prepExamId] === undefined ? 'loading' : questionBanks[prepExamId] === null ? 'unavailable' : 'ready'}
           studyTasks={studyTasks}
           onToggleBookmark={toggleStudyBookmark}
-          onResumeExam={activeQuiz && getExamOrigin(activeQuiz) === 'examprep' && getExamTrack(activeQuiz.track).id === prepExamId ? resumeExam : undefined}
+          resumeTestId={activeQuiz?.id}
+          onResumeExam={loadedExamAccount === accountKey && activeQuiz && getExamOrigin(activeQuiz) === 'examprep' &&
+            (activeQuiz.track || 'gate_cs') === prepExamId ? resumeExam : undefined}
           onOpenLatestResult={mostRecentPrepResult ? () => showPrepResult(mostRecentPrepResult) : undefined}
           onReviewMistakes={getMistakes(mostRecentPrepResult).length ? () => reviewMistakes(mostRecentPrepResult) : undefined}
           onReturnToStudio={openStudio}
@@ -1277,7 +1362,7 @@ export default function App() {
         <AdminAccessGate
           currentUser={currentUser}
           onLogin={handleLoginUser}
-          onReturnToPrep={() => openExamPrep()}
+          onReturnToPrep={() => openExamPrep('overview', profileExamTrack(currentUser?.targetExam)?.id || prepExamId)}
         />
       );
     }
@@ -1286,7 +1371,7 @@ export default function App() {
         <AdminPasswordConfirmation key={accountKey} account={currentUser}>
           <AdminPortal
             currentUser={currentUser}
-            onReturnToPrep={() => openExamPrep()}
+            onReturnToPrep={() => openExamPrep('overview', profileExamTrack(currentUser?.targetExam)?.id || prepExamId)}
             onPreviewLibrary={examId => openExamPrep('library', examId)}
             onPreviewDashboard={examId => openExamPrep('overview', examId)}
             onLaunchExam={(quiz) => handleLaunchExam(quiz, 'examprep')}
@@ -1306,6 +1391,12 @@ export default function App() {
         switchPath={examPrepPath(studioExamId)} onSwitch={() => openExamPrep('overview', studioExamId)}
         onSignIn={() => { setLoginPromptMessage(''); setIsLoginModalOpen(true); }} />
 
+      {(workspaceError || studioError) && (
+        <div role="alert" className="app-notice">
+          <span>Some workspace data couldn’t load. Check your connection.</span>
+          <button type="button" onClick={() => setStudioRetry(value => value + 1)}>Try again</button>
+        </div>
+      )}
       <PanelNavigation
         label="Study Studio panels"
         prefix="studio"
@@ -1350,6 +1441,7 @@ export default function App() {
 
         {/* Draggable Resize Handle between Left Sidebar and Main Content */}
         <ResizeHandle
+          label="Sources panel width" controls="studio-sources" width={leftSidebarWidth} min={220}
           className="!hidden min-[1100px]:!flex"
           onResize={handleLeftSidebarResize}
           onReset={handleLeftSidebarReset}
@@ -1365,7 +1457,8 @@ export default function App() {
           }`}
         >
           <ChatHub
-            key={accountKey}
+            key={accountKey + ':' + activeWorkspaceId}
+            sourcesLoading={loadingSources || !studioStarted}
             onRequireLogin={requireLogin}
             selectedSources={selectedSourcesList}
             allSources={sources}
@@ -1380,6 +1473,7 @@ export default function App() {
 
         {/* Draggable Resize Handle between Main Content and Right AI Studio */}
         <ResizeHandle
+          label="Assessments panel width" controls="studio-assessments" width={rightSidebarWidth} min={260} right
           className="!hidden min-[1100px]:!flex"
           onResize={handleRightSidebarResize}
           onReset={handleRightSidebarReset}
@@ -1410,7 +1504,7 @@ export default function App() {
       </div>
 
       {/* Note Creation Modal */}
-      <NoteModal
+      <NoteModal key={activeWorkspaceId}
         isOpen={isNoteModalOpen}
         onClose={() => setIsNoteModalOpen(false)}
         onNoteCreated={handleCreateNote}

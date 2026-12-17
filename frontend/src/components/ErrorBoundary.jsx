@@ -3,25 +3,16 @@ import React from 'react';
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null, errorInfo: null };
+    this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(error) {
-    return { hasError: true, error };
+  static getDerivedStateFromError() {
+    return { hasError: true };
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error("EduMind Application Render Error:", error, errorInfo);
-    this.setState({ errorInfo });
+    if (import.meta.env.DEV) console.error("EduMind Application Render Error:", error, errorInfo);
   }
-
-  handleReset = () => {
-    try {
-      localStorage.clear();
-      sessionStorage.clear();
-    } catch {}
-    window.location.href = '/';
-  };
 
   render() {
     if (this.state.hasError) {
@@ -31,17 +22,12 @@ export default class ErrorBoundary extends React.Component {
             <div className="w-12 h-12 mx-auto rounded-xl bg-[#173F3D] text-white flex items-center justify-center text-xl font-bold">
               !
             </div>
-            <h2 className="text-lg font-bold text-[#1C1917]">
-              Something unexpected occurred
+            <h2 role="alert" className="text-lg font-bold text-[#1C1917]">
+              We couldn’t display this page
             </h2>
             <p className="text-xs text-[#78716C] leading-relaxed">
-              EduMind AI encountered a runtime state issue. You can reload the page or reset the local workspace cache to restore normal operation.
+              Try reloading the page. If the problem continues, return home and send us an enquiry.
             </p>
-            {this.state.error && (
-              <div className="p-3 bg-[#FAF7F2] border border-[#E6DFD3] rounded-xl text-left font-mono text-[11px] text-[#173F3D] overflow-x-auto max-h-32">
-                {this.state.error.toString()}
-              </div>
-            )}
             <div className="flex gap-2.5 pt-2">
               <button
                 type="button"
@@ -52,10 +38,10 @@ export default class ErrorBoundary extends React.Component {
               </button>
               <button
                 type="button"
-                onClick={this.handleReset}
+                onClick={() => window.location.replace('/')}
                 className="flex-1 py-2 px-3 bg-[#173F3D] hover:bg-[#102B2A] text-white font-semibold text-xs rounded-xl transition-colors shadow-sm"
               >
-                Reset & Clear Cache
+                Back to home
               </button>
             </div>
           </div>

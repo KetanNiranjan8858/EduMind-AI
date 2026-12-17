@@ -4,6 +4,62 @@
 
 :root { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+:root {
+  --focus-ink: light-dark(#166854, #a4e1c1);
+  --status-ink: light-dark(#75380e, #ffe0b5);
+  --status-surface: light-dark(#ffefdb, #412c1c);
+  --dialog-radius: 1rem;
+}
+:where(a, button, summary, [tabindex], input, select, textarea):focus-visible {
+  outline: 2px solid var(--focus-ink);
+  outline-offset: 3px;
+}
+html:has(.app-dialog[open]) { overflow: hidden; }
+.app-dialog {
+  margin: auto;
+  width: calc(100% - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border-radius: var(--dialog-radius);
+}
+.app-dialog::backdrop { background: rgb(8 21 26 / 66%); }
+.app-dialog :is(input, textarea, select, button):focus-visible {
+  outline: 2px solid var(--focus-ink);
+  outline-offset: 2px;
+}
+.app-dialog :is(button[type="submit"], input[type="text"], input[type="email"], input[type="password"], input[type="tel"], select):not(.sr-only) { min-height: 2.5rem; }
+.app-dialog [role="alert"] { color: light-dark(#a22635, #ffb7c1); }
+.app-dialog [role="status"] { color: var(--focus-ink); }
+.app-notice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .75rem;
+  padding: .5rem 1rem;
+  font-size: .875rem;
+  background-color: var(--status-surface);
+  color: var(--status-ink);
+}
+.app-notice button { flex: none; min-height: 2.25rem; text-decoration: underline; font-weight: 700; }
+@media (max-width: 639px) {
+  .app-dialog :is(input, select, textarea) { font-size: 1rem; }
+  .app-dialog :is(.p-6, .px-6) { padding-inline: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
 .theme-toggle {
   --theme-toggle-surface: light-dark(#fcfbf5, #203832);
   --theme-toggle-ink: light-dark(#164b3c, #c9edc7);

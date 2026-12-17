@@ -2,6 +2,10 @@ import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
 import { canAccessWorkspace, resourceNotFound } from '../utils/ownership.js';
 
+function validName(name) {
+  return typeof name === 'string' && name.trim().length > 0 && name.trim().length <= 150;
+}
+
 export async function getWorkspaces(req, res) {
   try {
     const userId = req.user.id;
@@ -15,8 +19,8 @@ export async function getWorkspaces(req, res) {
       workspaces: list.filter(workspace => workspace.user_id === userId || workspace.id === 'ws_default')
     });
   } catch (err) {
-    console.error('[Workspace API] Error getting workspaces:', err);
-    return res.status(500).json({ success: false, message: 'Failed to fetch workspaces', error: err.message });
+    console.error('[Workspace API] Error getting workspaces:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to fetch workspaces' });
   }
 }
 
@@ -25,8 +29,12 @@ export async function createWorkspace(req, res) {
     const { name, description = '', color = 'indigo', icon = 'book' } = req.body;
     const userId = req.user.id;
 
-    if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: 'Workspace name is required.' });
+    if (!validName(name)) {
+      return res.status(400).json({ success: false, message: 'Enter a workspace name of 1–150 characters.' });
+    }
+    if (typeof description !== 'string' || Buffer.byteLength(description.trim()) > 65535
+        || [color, icon].some(value => typeof value !== 'string' || value.length > 50)) {
+      return res.status(400).json({ success: false, message: 'Check the workspace description, color and icon.' });
     }
 
     const id = `ws_${Date.now()}_${uuidv4().slice(0, 8)}`;
@@ -52,18 +60,18 @@ export async function createWorkspace(req, res) {
       workspace: newWs
     });
   } catch (err) {
-    console.error('[Workspace API] Error creating workspace:', err);
-    return res.status(500).json({ success: false, message: 'Failed to create workspace', error: err.message });
+    console.error('[Workspace API] Error creating workspace:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to create workspace' });
   }
 }
 
 export async function updateWorkspace(req, res) {
   try {
     const { id } = req.params;
-    const { name, description, color } = req.body;
+    const { name } = req.body;
 
-    if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: 'Workspace name is required.' });
+    if (!validName(name)) {
+      return res.status(400).json({ success: false, message: 'Enter a workspace name of 1–150 characters.' });
     }
 
     if (!await canAccessWorkspace(id, req.user.id, { writeMetadata: true })) return resourceNotFound(res);
@@ -80,8 +88,8 @@ export async function updateWorkspace(req, res) {
       name: name.trim()
     });
   } catch (err) {
-    console.error('[Workspace API] Error updating workspace:', err);
-    return res.status(500).json({ success: false, message: 'Failed to update workspace', error: err.message });
+    console.error('[Workspace API] Error updating workspace:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to update workspace' });
   }
 }
 
@@ -98,7 +106,7 @@ export async function deleteWorkspace(req, res) {
       id
     });
   } catch (err) {
-    console.error('[Workspace API] Error deleting workspace:', err);
-    return res.status(500).json({ success: false, message: 'Failed to delete workspace', error: err.message });
+    console.error('[Workspace API] Error deleting workspace:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to delete workspace' });
   }
 }

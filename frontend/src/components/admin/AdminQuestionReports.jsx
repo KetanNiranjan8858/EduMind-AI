@@ -44,9 +44,10 @@ export default function AdminQuestionReports({ examId }) {
     setBusy(report.id);
     setError('');
     try {
-      const { questions } = await fetchAdminQuestions({ questionId: report.questionId, limit: 1 });
-      if (!questions.length) throw new Error('This question is no longer in the bank. You can still review the report.');
-      setEditor(questions[0]);
+      const { questions } = await fetchAdminQuestions({ examId, questionId: report.questionId, limit: 1 });
+      const question = questions.find(item => item.id === report.questionId && item.examId === examId);
+      if (!question) throw new Error('This question is no longer in this exam bank. You can still review the report.');
+      setEditor(question);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -72,7 +73,7 @@ export default function AdminQuestionReports({ examId }) {
   return (
     <section aria-labelledby="reported-questions-title" className="space-y-3 p-3 sm:p-5">
       <div className="space-y-3 rounded-xl border border-sand-300 bg-white p-3">
-        <header className="flex items-center justify-between gap-2">
+        <header className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="reported-questions-title" className="text-lg font-bold">Reported Questions</h2>
           <button type="button" className={button} onClick={() => setRefresh(value => value + 1)}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Refresh
@@ -132,7 +133,7 @@ export default function AdminQuestionReports({ examId }) {
                   </details>
                   {report.details && <p className="whitespace-pre-wrap break-words rounded-lg bg-cream-50 p-2 text-sm text-slate-200">{report.details}</p>}
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" className={button} disabled={Boolean(busy)} onClick={() => openQuestion(report)}>
+                    <button type="button" className={button} aria-haspopup="dialog" aria-label={`Edit question ${report.questionCode || report.questionId}`} disabled={Boolean(busy)} onClick={() => openQuestion(report)}>
                       <Pencil aria-hidden="true" className="h-3.5 w-3.5" /> Edit question
                     </button>
                     {report.status === 'open' && (
@@ -156,7 +157,7 @@ export default function AdminQuestionReports({ examId }) {
       )}
 
       {editor && <QuestionModal isOpen initialQuestion={editor} onClose={() => setEditor(null)}
-        onSave={async (payload, id, password) => { await updateAdminQuestion(id, payload, password); setNotice('Question updated.'); }} />}
+        onSave={async (payload, id, password) => { await updateAdminQuestion(id, payload, password); setNotice('Question updated.'); setRefresh(value => value + 1); }} />}
     </section>
   );
 }

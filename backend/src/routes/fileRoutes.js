@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { randomUUID } from 'node:crypto';
 import {
   uploadFiles,
   createNote,
@@ -25,19 +26,41 @@ const storage = multer.diskStorage({
     cb(null, uploadDir);
   },
   filename: (req, file, cb) => {
-    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
     const ext = path.extname(file.originalname);
-    const baseName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
-    cb(null, `${baseName}-${uniqueSuffix}${ext}`);
+    cb(null, randomUUID() + (/^\.[a-z0-9]{1,12}$/i.test(ext) ? ext : ''));
   }
 });
 
 const upload = multer({
   storage,
+  fileFilter(req, file, cb) {
+    if (file.originalname.length > 255 || file.mimetype.length > 100) {
+      return cb(new multer.MulterError('LIMIT_FIELD_VALUE'));
+    }
+    cb(null, true);
+  },
   limits: {
+    files: 15,
+    fields: 0,
     fileSize: 100 * 1024 * 1024 // 100 MB max for videos/PDFs
   }
-});
+}).array('files', 15);
+
+function receiveFiles(req, res, next) {
+  upload(req, res, err => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ success: false, message: 'Each file must be 100 MB or smaller.' });
+    }
+    if (err.code === 'LIMIT_FIELD_VALUE') {
+      return res.status(400).json({ success: false, message: 'The file name or type is too long. Rename the file and try again.' });
+    }
+    if (err instanceof multer.MulterError || /boundary not found|unexpected end of form|malformed part header/i.test(err.message)) {
+      return res.status(400).json({ success: false, message: 'Select up to 15 files and try again.' });
+    }
+    next(err);
+  });
+}
 
 // Routes
 async function checkUploadWorkspace(req, res, next) {
@@ -51,7 +74,7 @@ async function checkUploadWorkspace(req, res, next) {
   }
 }
 
-router.post('/upload', checkUploadWorkspace, upload.array('files', 15), uploadFiles);
+router.post('/upload', checkUploadWorkspace, receiveFiles, uploadFiles);
 router.post('/note', createNote);
 router.get('/', getAllSources);
 router.get('/:id/content', downloadSource);

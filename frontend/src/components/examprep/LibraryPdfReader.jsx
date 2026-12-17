@@ -20,6 +20,7 @@ function pageAt(position, pages) {
 
 const PdfPagePreview = memo(function PdfPagePreview({ page, title, preview, ratio, loading, onMeasure, onRetry }) {
   const [imageUrl, setImageUrl] = useState('');
+  const [failedUrl, setFailedUrl] = useState('');
   const image = preview?.image;
 
   useEffect(() => {
@@ -34,13 +35,14 @@ const PdfPagePreview = memo(function PdfPagePreview({ page, title, preview, rati
 
   return (
     <li className="relative bg-white shadow-sm" style={{ aspectRatio: ratio }} aria-label={'Page ' + page}>
-      {preview?.error ? (
+      {preview?.error || (imageUrl && failedUrl === imageUrl) ? (
         <div className="absolute inset-0 flex flex-wrap content-start items-center gap-2 overflow-auto p-4 text-sm">
-          <p role="alert">{preview.error}</p>
+          <p role="alert">{preview?.error || 'This page couldn’t be displayed.'}</p>
           <button type="button" className="prep-secondary" onClick={() => onRetry(page)}>Try again</button>
         </div>
       ) : image && imageUrl ? (
         <img src={imageUrl} alt={'Page ' + page + ' of ' + title} draggable={false}
+          onError={() => setFailedUrl(imageUrl)}
           onLoad={event => onMeasure(page, event.currentTarget)} onContextMenu={event => event.preventDefault()}
           className="absolute inset-0 block h-full w-full select-none object-contain" />
       ) : (
@@ -215,9 +217,9 @@ export default function LibraryPdfReader({ resource, onClose }) {
         ? 'h-dvh w-full max-h-none max-w-none border-0'
         : 'h-[92dvh] w-[calc(100%_-_1rem)] max-w-5xl rounded-2xl border border-sand-300 shadow-xl')}>
       <div ref={reader} className="flex h-full flex-col bg-white">
-        <div className="shrink-0 space-y-2 border-b border-sand-300 bg-cream-50 px-3 py-2 sm:px-4">
+        <div className="shrink-0 max-h-[50dvh] overflow-y-auto space-y-2 border-b border-sand-300 bg-cream-50 px-3 py-2 sm:px-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 id="library-reader-title" className="min-w-0 break-words text-base font-bold">{resource.title}</h2>
+            <h2 id="library-reader-title" title={resource.title} className="line-clamp-2 min-w-0 break-words text-base font-bold">{resource.title}</h2>
             <div className="flex shrink-0 items-center gap-2">
               <button type="button" className="prep-secondary"
                 aria-label={fullScreen ? 'Exit full screen' : 'Full screen'}
@@ -233,7 +235,7 @@ export default function LibraryPdfReader({ resource, onClose }) {
           <form className="flex flex-wrap items-center gap-2" onSubmit={goToPage}>
             <label className="inline-flex items-center gap-1.5 text-sm">
               Page
-              <input type="number" min="1" max={pageCount || 1} disabled={!pageCount} value={pageInput ?? current} onChange={event => setPageInput(event.target.value)}
+              <input type="number" required min="1" max={pageCount || 1} disabled={!pageCount} value={pageInput ?? current} onChange={event => setPageInput(event.target.value)}
                 className="w-[4.25rem] rounded-lg border border-sand-300 bg-white px-2 py-1" />
             </label>
             <span className="text-sm" aria-live="polite">of {pageCount || '…'}</span>

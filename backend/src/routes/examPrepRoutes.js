@@ -4,7 +4,7 @@ import {
   getExamPrepQuestions,
   getExamPrepSubjects,
   generateExamPrepTest,
-  createFullGatePaper,
+  startPyqPaper,
   getExamPrepTests,
   deleteExamPrepTest,
   getGenerationReadiness,
@@ -15,6 +15,7 @@ import { getQuestionImage, getLibraryResources, getLibraryPage } from '../contro
 import { listPracticeActivity, savePracticeActivity } from '../controllers/practiceActivityController.js';
 import { createQuestionReport } from '../controllers/questionReportController.js';
 import { requireUser } from '../utils/session.js';
+import { listPublishedPapers } from '../controllers/pyqController.js';
 
 const router = express.Router();
 const loadViewer = (req, res, next) => req.userId ? requireUser(req, res, next) : next();
@@ -32,7 +33,8 @@ router.post('/practice-activity', requireUser, savePracticeActivity);
 router.get('/generation-readiness', requireUser, getGenerationReadiness);
 router.get('/leaderboard', requireUser, listCoinLeaderboard);
 router.post('/generate', requireUser, generateExamPrepTest);
-router.post('/pyq-papers/start', requireUser, createFullGatePaper);
+router.get('/pyq-papers', requireUser, listPublishedPapers);
+router.post('/pyq-papers/start', requireUser, startPyqPaper);
 router.post('/tests/generate', requireUser, generateExamPrepTest);
 router.get('/tests', loadViewer, getExamPrepTests);
 router.delete('/tests/:id', requireUser, deleteExamPrepTest);

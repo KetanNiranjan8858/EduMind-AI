@@ -3,6 +3,7 @@ import { Bookmark, CheckCircle2, ClipboardList, Clock, Coins, ListChecks, Messag
 import { sendChatMessage, fetchCoinLeaderboard, fetchExamDashboard, fetchExamPrepSubjects, fetchExamPrepTests, deleteExamPrepTest } from '../utils/api';
 import { useAdminPasswordConfirmation } from './admin/AdminPasswordConfirmation';
 import DashboardHeader from './DashboardHeader';
+import PyqPapers from './examprep/PyqPapers';
 import {
   ExamPrepNavigation,
   ExamPrepSubjectSidebar,
@@ -16,7 +17,6 @@ import StudyTaskList from './examprep/StudyTaskList';
 import StudyOverview from './examprep/StudyOverview';
 import PrepPerformanceAnalysis from './examprep/PrepPerformanceAnalysis';
 import QuestionBankPractice from './examprep/QuestionBankPractice';
-import './examprep/ExamPrepLayout.css';
 import ResourceLibrary from './examprep/ResourceLibrary';
 import { formatTime, summarizeExamSubjects } from '../utils/helpers';
 import { isPerformanceQuestion, prepCoachingContext } from '../utils/prepPerformance';
@@ -41,6 +41,9 @@ export default function ExamPrepDashboard({
   currentUser,
   studyStreak,
   examHistory = [],
+  historyError,
+  onRetryHistory,
+  onRetryQuestions,
   practiceActivity,
   section = 'overview',
   librarySearch = '',
@@ -55,6 +58,7 @@ export default function ExamPrepDashboard({
   questionBankStatus,
   studyTasks,
   onToggleBookmark,
+  resumeTestId,
   onResumeExam,
   onOpenLatestResult,
   onReviewMistakes,
@@ -68,7 +72,10 @@ export default function ExamPrepDashboard({
   // Database-backed Questions, Subjects and Published Tests State
   const [dbSubjects, setDbSubjects] = useState(exam.subjects);
   const [publishedTests, setPublishedTests] = useState([]);
+  const [lastGeneratedId, setLastGeneratedId] = useState(null);
   const [loadingDb, setLoadingDb] = useState(true);
+  const [testLoadFailed, setTestLoadFailed] = useState(false);
+  const [testRefresh, setTestRefresh] = useState(0);
   const [overview, setOverview] = useState(null);
   const [rewards, setRewards] = useState(null);
   const [rewardError, setRewardError] = useState('');
@@ -94,6 +101,8 @@ export default function ExamPrepDashboard({
   function handleTestGenerated(newTest) {
     const test = { ...newTest, title: newTest.title || newTest.quizTitle };
     setPublishedTests((prev) => [test, ...prev.filter((item) => item.id !== test.id)]);
+    // Reset the list's search after a successful save so the new card is visible.
+    setLastGeneratedId(test.id);
   }
 
   // Handle test deletion
@@ -116,19 +125,31 @@ export default function ExamPrepDashboard({
   useEffect(() => {
     let active = true;
     setLoadingDb(true);
+    setTestLoadFailed(false);
+    fetchExamPrepTests(exam.id).then(result => {
+      if (!active) return;
+      if (Array.isArray(result.tests)) setPublishedTests(result.tests);
+      else setTestLoadFailed(true);
+    }).catch(() => {
+      if (active) setTestLoadFailed(true);
+    }).finally(() => {
+      if (active) setLoadingDb(false);
+    });
+    return () => { active = false; };
+  }, [exam.id, testRefresh]);
+
+  useEffect(() => {
+    let active = true;
     Promise.allSettled([
-      fetchExamPrepSubjects(exam.id), fetchExamPrepTests(exam.id),
-      fetchExamDashboard(exam.id)
-    ]).then(([subjects, tests, content]) => {
+      fetchExamPrepSubjects(exam.id), fetchExamDashboard(exam.id)
+    ]).then(([subjects, content]) => {
       if (!active) return;
       if (subjects.status === 'fulfilled' && subjects.value.subjects?.length) {
         setDbSubjects(exam.subjects.map(subject => ({
           ...subject, ...subjects.value.subjects.find(saved => saved.id === subject.id)
         })));
       }
-      if (content.status === 'fulfilled') setOverview(content.value?.dashboard || null);
-      if (tests.status === 'fulfilled') setPublishedTests(tests.value.tests || []);
-      setLoadingDb(false);
+      if (content.status === 'fulfilled') setOverview(content.value);
     });
     return () => { active = false; };
   }, [exam]);
@@ -341,6 +362,13 @@ export default function ExamPrepDashboard({
     onToggleSubject={handleToggleSubject} onSelectAll={() => setSelectedSubjectIds(['all'])}
     onClearAll={() => setSelectedSubjectIds([])} allSubjectIds={allSubjectIds} />;
 
+  const testLoadError = testLoadFailed && (
+    <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+      <p role="alert">Couldn’t load the full test list. Please try again.</p>
+      <button type="button" className="prep-secondary" onClick={() => setTestRefresh(value => value + 1)}>Retry</button>
+    </div>
+  );
+
   const studyToolContent = activeTool === 'tasks' ? <StudyTaskList {...studyTasks} />
     : activeTool === 'tutor' ? (
       <ExamPrepAiSidebar examName={exam.name} tutorPrompts={exam.tutorPrompts}
@@ -350,6 +378,8 @@ export default function ExamPrepDashboard({
         isAiThinking={isAiThinking} chatEndRef={chatEndRef}
         hasPerformanceData={prepPerformance.papers.length > 0 || prepPerformance.weakTopics.length > 0}
         focusSubject={focusSubject} bestSubject={bestSubject} accuracy={accuracy} totalAttempted={totalAttempted} />
+    ) : activeTool === 'challenge' && (loadingDb || testLoadError) ? (
+      <div className="prep-surface p-4">{loadingDb ? <p role="status">Loading challenge…</p> : testLoadError}</div>
     ) : (
       <div className="prep-surface">
         <StudyToolsSidebar key={activeTool} activeTool={activeTool} studyData={studyData}
@@ -373,8 +403,21 @@ export default function ExamPrepDashboard({
 
       <main key={section} id={'examprep-' + section} className="prep-main min-w-0 min-h-0 overflow-y-auto">
         <div className="prep-shell">
+          {historyError && (
+            <div role="alert" className="app-notice mb-3 rounded-xl">
+              <span>Couldn’t refresh your attempts. Scores and progress may be incomplete.</span>
+              <button type="button" onClick={() => onRetryHistory()}>Retry history</button>
+            </div>
+          )}
+          {questionBankStatus === 'unavailable' && (
+            <div role="alert" className="app-notice mb-3 rounded-xl">
+              <span>Couldn’t load the question bank for {exam.name}.</span>
+              <button type="button" onClick={() => onRetryQuestions()}>Retry questions</button>
+            </div>
+          )}
           {section === 'overview' && (
-            <StudyOverview exam={exam} announcement={overview?.announcement} questions={dbQuestions} bankStatus={questionBankStatus}
+            <StudyOverview exam={exam} announcement={overview?.dashboard?.announcement} banner={overview?.configured ? overview.dashboard : null}
+              questions={dbQuestions} bankStatus={questionBankStatus}
               analysis={prepPerformance} attempts={examHistory} activity={practiceActivity}
               progress={studyProgress} now={studyData.now} onNavigate={onSectionChange}
               onResumeExam={onResumeExam} onStartPractice={onStartPractice} onOpenLatestResult={onOpenLatestResult} />
@@ -397,8 +440,10 @@ export default function ExamPrepDashboard({
                   <summary className="cursor-pointer p-3 text-sm font-semibold text-teal-900">Filter by subject</summary>
                   <div className="px-2 pb-2">{subjectFilters}</div>
                 </details>
-                {questionMode === 'mock' ? <ExamPrepTestsView exam={exam}
-                  tests={publishedTests} attempts={examHistory} loading={loadingDb}
+                {questionMode === 'mock' ? <ExamPrepTestsView key={lastGeneratedId} exam={exam}
+                  resumeTestId={resumeTestId} onResumeExam={onResumeExam}
+                  tests={publishedTests} attempts={examHistory} loading={loadingDb} historyError={historyError}
+                  loadError={testLoadError} onSelectAll={() => setSelectedSubjectIds(['all'])}
                   selectedSubjectIds={selectedSubjectIds} isAllSelected={isAllSelected} dbSubjects={dbSubjects}
                   onLaunchExam={onLaunchExam} onReviewAttempt={onReviewAttempt} onOpenGenerateModal={() => setShowGenerateModal(true)}
                   onDeleteTest={handleDeleteTest} canDeleteTest={test => test.isPrivate || currentUser.role === 'admin'} />
@@ -408,6 +453,9 @@ export default function ExamPrepDashboard({
               </div>
             </div>
           )}
+
+          {section === 'pyq' && <PyqPapers key={exam.id} exam={exam} onLaunchExam={onLaunchExam}
+            attempts={examHistory} onReviewAttempt={onReviewAttempt} resumeTestId={resumeTestId} onResumeExam={onResumeExam} />}
 
           {section === 'library' && <ResourceLibrary key={exam.id + ':' + librarySearch} active examId={exam.id} examName={exam.name} />}
 
@@ -494,6 +542,7 @@ export default function ExamPrepDashboard({
         isAllSelected={isAllSelected}
         questionsPool={dbQuestions}
         recentPracticeRuns={studyProgress.topicRuns}
+        isAdmin={currentUser.role === 'admin'}
         subjects={dbSubjects}
         onTestGenerated={handleTestGenerated}
         onLaunchExam={onLaunchExam}

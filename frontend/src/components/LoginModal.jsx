@@ -1,3 +1,4 @@
+import ModalDialog from './ModalDialog';
 import React, { useState, useEffect, useRef } from 'react';
 import { normalizeAccountEmail } from '../../../backend/src/utils/accountEmail.js';
 import { candidateExamTracks, examDashboardStatus } from '../data/examTracks';
@@ -51,7 +52,11 @@ function loadGoogleIdentity() {
   return googleScript;
 }
 
-export default function LoginModal({
+export default function LoginModal(props) {
+  return props.isOpen ? <LoginDialog {...props} /> : null;
+}
+
+function LoginDialog({
   isOpen,
   onClose,
   currentUser,
@@ -75,13 +80,13 @@ export default function LoginModal({
   const [mobileNumber, setMobileNumber] = useState('');
   const [targetExam, setTargetExam] = useState('GATE CS / IT');
   const signupExams = candidateExamTracks();
-  const legacyExams = ['TCS NQT Prep', 'University Semester'].filter(name => !signupExams.some(exam => exam.name === name));
+  const legacyExams = ['TCS NQT Prep', 'University Semester', 'Campus Placement'].filter(name => !signupExams.some(exam => exam.name === name));
   const selectedSignupExam = signupExams.some(exam => exam.name === targetExam) || legacyExams.includes(targetExam)
     ? targetExam : signupExams[0]?.name || legacyExams[0];
 
   // Password visibility
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [googleReady, setGoogleReady] = useState(false);
 
   // Validation & alerts
   const [emailError, setEmailError] = useState('');
@@ -102,6 +107,10 @@ export default function LoginModal({
 
   // Reset errors when switching tabs or views
   useEffect(() => {
+    setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setShowNewPassword(false);
     setErrorMessage('');
     setSuccessMessage('');
     setEmailError('');
@@ -121,6 +130,7 @@ export default function LoginModal({
   useEffect(() => {
     if (!isOpen || isForgotPassword || currentUser) return;
     let active = true;
+    setGoogleReady(false);
     authGoogleConfig().then(async clientId => {
       if (!clientId || !active) return;
       await loadGoogleIdentity();
@@ -137,6 +147,7 @@ export default function LoginModal({
         size: 'large',
         text: authTab === 'signup' ? 'signup_with' : 'continue_with'
       });
+      setGoogleReady(true);
     }).catch(() => {
       if (active) setErrorMessage('Google sign-in could not load. You can sign in with a password.');
     });
@@ -324,7 +335,7 @@ export default function LoginModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
+    <ModalDialog label="Account access" className="max-w-md" onClose={loading ? undefined : onClose}>
       <div className="bg-dark-900 border border-slate-700/80 rounded-2xl w-full max-w-md max-h-[calc(100dvh-2rem)] shadow-2xl overflow-y-auto overscroll-contain flex flex-col">
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-dark-850">
@@ -358,6 +369,7 @@ export default function LoginModal({
             </div>
           </div>
           <button
+            aria-label="Close account access" disabled={loading}
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
           >
@@ -443,7 +455,7 @@ export default function LoginModal({
           <div className="p-6 space-y-4">
             {/* Global Error Banner */}
             {errorMessage && (
-              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+              <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{errorMessage}</span>
               </div>
@@ -451,7 +463,7 @@ export default function LoginModal({
 
             {/* Global Success Banner */}
             {successMessage && (
-              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+              <div role="status" className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{successMessage}</span>
               </div>
@@ -465,12 +477,13 @@ export default function LoginModal({
                 </p>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label htmlFor="reset-email" className="block text-xs font-medium text-slate-300 mb-1.5">
                     Registered email address <span className="text-rose-400">*</span>
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                     <input
+                      id="reset-email" autoComplete="email"
                       type="email"
                       value={forgotEmail || email}
                       onChange={(e) => {
@@ -480,7 +493,7 @@ export default function LoginModal({
                       placeholder="you@example.com"
                       required
                       className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs transition-colors"
-                      autoFocus
+                      data-initial-focus autoFocus
                     />
                   </div>
                 </div>
@@ -511,31 +524,32 @@ export default function LoginModal({
             {forgotStep === 2 && (
               <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
                 <div className="p-3 bg-dark-950 border border-slate-800 rounded-xl space-y-1">
-                  <div className="flex items-center justify-between text-xs text-slate-300">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-slate-300">
                     <span>Check your inbox:</span>
-                    <strong className="text-white font-mono">{forgotEmail}</strong>
+                    <strong className="text-slate-100 font-mono">{forgotEmail}</strong>
                   </div>
                 </div>
 
                 {/* OTP Input */}
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5 flex items-center justify-between">
-                    <span>6-Digit Verification OTP <span className="text-rose-400">*</span></span>
+                  <div className="block text-xs font-medium text-slate-300 mb-1.5 flex items-center justify-between">
+                    <label htmlFor="otp">6-Digit Verification OTP <span className="text-rose-400">*</span></label>
                     {resendCooldown > 0 ? (
                       <span className="text-[11px] text-slate-500 font-mono">Resend in {resendCooldown}s</span>
                     ) : (
                       <button
                         type="button"
-                        onClick={handleSendOtp}
+                        onClick={handleSendOtp} disabled={loading}
                         className="text-[11px] text-brand-400 hover:underline"
                       >
                         Resend OTP
                       </button>
                     )}
-                  </label>
+                  </div>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                     <input
+                      id="otp" autoComplete="one-time-code" inputMode="numeric"
                       type="text"
                       maxLength={6}
                       value={otp}
@@ -543,19 +557,20 @@ export default function LoginModal({
                       placeholder="e.g. 749201"
                       required
                       className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-sm font-mono tracking-widest transition-colors"
-                      autoFocus
+                      data-initial-focus autoFocus
                     />
                   </div>
                 </div>
 
                 {/* New Password */}
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label htmlFor="new-password" className="block text-xs font-medium text-slate-300 mb-1.5">
                     New Password (min 6 chars) <span className="text-rose-400">*</span>
                   </label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                     <input
+                      id="new-password" autoComplete="new-password"
                       type={showNewPassword ? 'text' : 'password'}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
@@ -566,6 +581,7 @@ export default function LoginModal({
                     />
                     <button
                       type="button"
+                      aria-label={showNewPassword ? 'Hide password' : 'Show password'}
                       onClick={() => setShowNewPassword(!showNewPassword)}
                       className="absolute right-3.5 top-2.5 text-slate-500 hover:text-slate-300 transition-colors"
                     >
@@ -576,12 +592,13 @@ export default function LoginModal({
 
                 {/* Confirm New Password */}
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label htmlFor="confirm-new-password" className="block text-xs font-medium text-slate-300 mb-1.5">
                     Confirm New Password <span className="text-rose-400">*</span>
                   </label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                     <input
+                      id="confirm-new-password" autoComplete="new-password"
                       type={showNewPassword ? 'text' : 'password'}
                       value={confirmNewPassword}
                       onChange={(e) => setConfirmNewPassword(e.target.value)}
@@ -647,6 +664,7 @@ export default function LoginModal({
               <button
                 type="button"
                 onClick={() => setAuthTab('signin')}
+                disabled={loading} aria-pressed={authTab === 'signin'}
                 className={`py-2 text-center rounded-xl transition-all cursor-pointer ${
                   authTab === 'signin'
                     ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20'
@@ -658,6 +676,7 @@ export default function LoginModal({
               <button
                 type="button"
                 onClick={() => setAuthTab('signup')}
+                disabled={loading} aria-pressed={authTab === 'signup'}
                 className={`py-2 text-center rounded-xl transition-all cursor-pointer ${
                   authTab === 'signup'
                     ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20'
@@ -679,7 +698,7 @@ export default function LoginModal({
 
               {/* Error Banner */}
               {errorMessage && (
-                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2 animate-in fade-in">
+                <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2 animate-in fade-in">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{errorMessage}</span>
                 </div>
@@ -687,7 +706,7 @@ export default function LoginModal({
 
               {/* Success Banner */}
               {successMessage && (
-                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-in fade-in">
+                <div role="status" className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-in fade-in">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{successMessage}</span>
                 </div>
@@ -698,12 +717,13 @@ export default function LoginModal({
                 <form onSubmit={handleSignInSubmit} className="space-y-4">
                   {/* Email Field */}
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1.5 flex items-center justify-between">
+                    <label htmlFor="signin-email" className="block text-xs font-medium text-slate-300 mb-1.5 flex items-center justify-between">
                       <span>Email address <span className="text-rose-400">*</span></span>
                     </label>
                     <div className="relative">
                       <Mail className={`w-4 h-4 absolute left-3.5 top-3 transition-colors ${emailError ? 'text-rose-400' : 'text-slate-500'}`} />
                       <input
+                        id="signin-email" autoComplete="username"
                         type="email"
                         value={email}
                         onChange={handleEmailChange}
@@ -712,7 +732,7 @@ export default function LoginModal({
                         className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-dark-950 border text-slate-100 placeholder:text-slate-600 focus:outline-none text-xs transition-colors ${
                           emailError ? 'border-rose-500 focus:border-rose-400' : 'border-slate-800 focus:border-brand-500'
                         }`}
-                        autoFocus
+                        data-initial-focus autoFocus
                       />
                     </div>
                     {emailError && (
@@ -726,7 +746,7 @@ export default function LoginModal({
                   {/* Password Field */}
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-xs font-medium text-slate-300">
+                      <label htmlFor="signin-password" className="text-xs font-medium text-slate-300">
                         Password <span className="text-rose-400">*</span>
                       </label>
                       <button
@@ -743,6 +763,7 @@ export default function LoginModal({
                     <div className="relative">
                       <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                       <input
+                        id="signin-password" autoComplete="current-password"
                         type={showPassword ? 'text' : 'password'}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
@@ -752,6 +773,7 @@ export default function LoginModal({
                       />
                       <button
                         type="button"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
                         onClick={() => setShowPassword(!showPassword)}
                         className="absolute right-3.5 top-2.5 text-slate-500 hover:text-slate-300 transition-colors"
                       >
@@ -771,12 +793,12 @@ export default function LoginModal({
                   </button>
 
                   {/* Divider */}
-                  <div className="relative my-3 flex items-center justify-center">
+                  {googleReady && <div className="relative my-3 flex items-center justify-center">
                     <div className="border-t border-slate-800 w-full" />
                     <span className="bg-dark-900 px-3 text-[10px] text-slate-500 uppercase font-bold tracking-wider">
                       OR
                     </span>
-                  </div>
+                  </div>}
 
                   <div ref={googleButton} className="flex justify-center" />
                 </form>
@@ -787,31 +809,33 @@ export default function LoginModal({
                 <form onSubmit={handleSignUpSubmit} className="space-y-3.5">
                   {/* Full Name */}
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                    <label htmlFor="signup-name" className="block text-xs font-medium text-slate-300 mb-1">
                       Full Name <span className="text-rose-400">*</span>
                     </label>
                     <div className="relative">
                       <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                       <input
+                        id="signup-name" autoComplete="name"
                         type="text"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="e.g. Ketan Verma"
                         required
                         className="w-full pl-10 pr-3.5 py-2 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs transition-colors"
-                        autoFocus
+                        data-initial-focus autoFocus
                       />
                     </div>
                   </div>
 
                   {/* Email Address */}
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1 flex items-center justify-between">
+                    <label htmlFor="signup-email" className="block text-xs font-medium text-slate-300 mb-1 flex items-center justify-between">
                       <span>Email address <span className="text-rose-400">*</span></span>
                     </label>
                     <div className="relative">
                       <Mail className={`w-4 h-4 absolute left-3.5 top-3 transition-colors ${emailError ? 'text-rose-400' : 'text-slate-500'}`} />
                       <input
+                        id="signup-email" autoComplete="email"
                         type="email"
                         value={email}
                         onChange={handleEmailChange}
@@ -833,12 +857,13 @@ export default function LoginModal({
                   {/* Password & Confirm Password side by side */}
                   <div className="grid gap-2.5 min-[420px]:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label htmlFor="signup-password" className="block text-xs font-medium text-slate-300 mb-1">
                         Password <span className="text-rose-400">*</span>
                       </label>
                       <div className="relative">
                         <Lock className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" />
                         <input
+                          id="signup-password" autoComplete="new-password"
                           type={showPassword ? 'text' : 'password'}
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
@@ -849,6 +874,7 @@ export default function LoginModal({
                         />
                         <button
                           type="button"
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
                           onClick={() => setShowPassword(!showPassword)}
                           className="absolute right-2 top-2.5 text-slate-500 hover:text-slate-300"
                         >
@@ -858,13 +884,14 @@ export default function LoginModal({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label htmlFor="confirm-password" className="block text-xs font-medium text-slate-300 mb-1">
                         Confirm <span className="text-rose-400">*</span>
                       </label>
                       <div className="relative">
                         <Lock className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" />
                         <input
-                          type={showConfirmPassword ? 'text' : 'password'}
+                          id="confirm-password" autoComplete="new-password"
+                          type={showPassword ? 'text' : 'password'}
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
                           placeholder="repeat"
@@ -882,20 +909,21 @@ export default function LoginModal({
 
                   <div className="grid gap-2.5 min-[420px]:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label htmlFor="signup-phone" className="block text-xs font-medium text-slate-300 mb-1">
                         Mobile number (10 digits)
                       </label>
                       <div className="relative">
                         <Phone className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" aria-hidden="true" />
                         <input
+                          id="signup-phone"
                           type="tel"
-                          aria-label="Mobile number"
+                          maxLength={10}
                           autoComplete="tel-national"
                           inputMode="numeric"
                           pattern="[0-9]{10}"
                           required
                           value={mobileNumber}
-                          onChange={(e) => setMobileNumber(e.target.value)}
+                          onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, ''))}
                           placeholder="Mobile number"
                           className="w-full pl-8 pr-3 py-2 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs font-mono transition-colors"
                         />
@@ -903,19 +931,19 @@ export default function LoginModal({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label htmlFor="signup-exam" className="block text-xs font-medium text-slate-300 mb-1">
                         Target Exam
                       </label>
                       <div className="relative">
                         <Award className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" />
                         <select
+                          id="signup-exam"
                           value={selectedSignupExam}
                           onChange={(e) => setTargetExam(e.target.value)}
                           className="w-full pl-8 pr-2 py-2 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 focus:outline-none focus:border-brand-500 text-xs transition-colors"
                         >
                           {signupExams.map(exam => <option key={exam.id} value={exam.name}>{exam.name}{examDashboardStatus(exam.id) === 'coming-soon' ? ' (coming soon)' : ''}</option>)}
-                          {legacyExams.map(name => <option key={name} value={name}>{name === 'TCS NQT Prep' ? 'TCS NQT' : 'Semester Finals'}</option>)}
-                          <option value="Campus Placement">Placements</option>
+                          {legacyExams.map(name => <option key={name} value={name}>{name === 'TCS NQT Prep' ? 'TCS NQT' : name === 'Campus Placement' ? 'Placements' : 'Semester Finals'}</option>)}
                         </select>
                       </div>
                     </div>
@@ -939,12 +967,12 @@ export default function LoginModal({
                   </button>
 
                   {/* Divider */}
-                  <div className="relative my-2 flex items-center justify-center">
+                  {googleReady && <div className="relative my-2 flex items-center justify-center">
                     <div className="border-t border-slate-800 w-full" />
                     <span className="bg-dark-900 px-3 text-[10px] text-slate-500 uppercase font-bold tracking-wider">
                       OR
                     </span>
-                  </div>
+                  </div>}
 
                   <div ref={googleButton} className="flex justify-center" />
                 </form>
@@ -953,6 +981,6 @@ export default function LoginModal({
           </div>
         )}
       </div>
-    </div>
+    </ModalDialog>
   );
 }
