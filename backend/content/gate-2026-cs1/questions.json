@@ -1,0 +1,1203 @@
+{
+  "examId": "gate_cs",
+  "questions": [
+    {
+      "sourceNumber": 1,
+      "sourcePage": 1,
+      "sourceTopic": "Vocabulary",
+      "subjectId": "aptitude",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q01\n\nThe antonym of the word protagonist is ________.",
+      "correctAnswer": "B",
+      "options": {
+        "A": "agnostic",
+        "B": "antagonist",
+        "C": "arsonist",
+        "D": "anarchist"
+      }
+    },
+    {
+      "sourceNumber": 2,
+      "sourcePage": 2,
+      "sourceTopic": "Visual reasoning",
+      "subjectId": "aptitude",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q02\n\nVisual reasoning. Read the original question in the image below.",
+      "correctAnswer": "C",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q02.png"
+    },
+    {
+      "sourceNumber": 3,
+      "sourcePage": 3,
+      "sourceTopic": "Counting",
+      "subjectId": "aptitude",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q03\n\nConsider a knock-out women’s badminton singles tournament where there are no\nties. The loser in each game is eliminated from the tournament. Every player\nplays until she is defeated or remains the last undefeated player. The last\nundefeated player is declared the winner of the tournament. If there are 64 players\nin the beginning of the tournament, how many games should be played in total to\ndeclare the winner of the tournament?",
+      "correctAnswer": "C",
+      "options": {
+        "A": "127",
+        "B": "64",
+        "C": "63",
+        "D": "32"
+      }
+    },
+    {
+      "sourceNumber": 4,
+      "sourcePage": 4,
+      "sourceTopic": "Arithmetic",
+      "subjectId": "aptitude",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q04\n\nA student needs to enroll for a minimum of 60 credits. A student cannot enroll for\nmore than 70 credits. The credits are divided amongst project and three distinct\nsets of courses namely, core courses, specialization courses, and elective courses.\nIt is compulsory for a student to enroll for exactly 15 credits of core courses and\nexactly 20 credits of project. In addition, a student has to enroll for a minimum of\n10 credits of specialization courses. The maximum credits of elective courses that\na student can enroll for is ______",
+      "correctAnswer": "D",
+      "options": {
+        "A": "10",
+        "B": "15",
+        "C": "20",
+        "D": "25"
+      }
+    },
+    {
+      "sourceNumber": 5,
+      "sourcePage": 4,
+      "sourceTopic": "Deductive reasoning",
+      "subjectId": "aptitude",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q05\n\n‘When the teacher is in the room, all students stand silently.’\nIf the above statement is true, which one of the following statements is not\nnecessarily true?",
+      "correctAnswer": "C",
+      "options": {
+        "A": "If any student is not standing silently, then the teacher is not in the room.",
+        "B": "When the teacher is in the room, all students are silent.",
+        "C": "If all students are standing, then the teacher is in the room.",
+        "D": "When the teacher is in the room, all students are standing."
+      }
+    },
+    {
+      "sourceNumber": 6,
+      "sourcePage": 5,
+      "sourceTopic": "Reading comprehension",
+      "subjectId": "aptitude",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q06\n\nCombinatorics deals with problems involving counting. For example, “How many\ndistinct arrangements of N distinct objects in M spaces on a circle are possible?”\nis a typical problem in combinatorics. This kind of counting is sometimes used in\nthe modeling of several physical phenomena. Often, in such models, the different\ncombinatorial possibilities are assigned probability values. Assigning probabilities\nenables the computation of the average values of physical quantities.\nConsider the following statements:\nP: Combinatorics is always invoked in the modeling of physical phenomena.\nQ: Modeling some physical phenomena involves assigning probabilities to\ncombinatorial possibilities in order to compute average values of physical\nquantities.\nBased on the passage above, what can be inferred about statements P and Q?",
+      "correctAnswer": "B",
+      "options": {
+        "A": "P is False and Q is False",
+        "B": "P is False and Q is True",
+        "C": "P is True and Q is False",
+        "D": "P is True and Q is True"
+      }
+    },
+    {
+      "sourceNumber": 7,
+      "sourcePage": 6,
+      "sourceTopic": "Spatial visualization",
+      "subjectId": "aptitude",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q07\n\nSpatial visualization. Read the original question in the image below.",
+      "correctAnswer": "D",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q07.png"
+    },
+    {
+      "sourceNumber": 8,
+      "sourcePage": 7,
+      "sourceTopic": "Piecewise functions",
+      "subjectId": "aptitude",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q08\n\nPiecewise functions. Read the original question in the image below.",
+      "correctAnswer": "A",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q08.png"
+    },
+    {
+      "sourceNumber": 9,
+      "sourcePage": 8,
+      "sourceTopic": "Analytical reasoning",
+      "subjectId": "aptitude",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q09\n\nIn the 2020 summer Olympics’ Javelin throw finals, Neeraj Chopra exhibited a\nspectacular performance to win the gold medal. The silver medal was won by\nJakub Vadlejch and the bronze medal was won by Vitezlav Vesely. There were\nsix rounds of throws with each athlete having one throw per round. The best of\nall the throws of each athlete is considered for the medal. Following were the\nobservations about the throws:\ni. The first and second rounds were dominated by Neeraj Chopra with a gold\nmedal performance in his second throw, while the other two athletes did\nnot have any medal winning throws in these rounds.\nii. The throws in the last round by both Jakub Vadlejch and Vitezlav Vesely\nwere fouls and were not considered for scoring.\niii. After four rounds, Vitezlav Vesely was in the second position and could\nnot improve upon his best throw in the succeeding rounds.\niv. In the fourth round, the throw by Jakub Vadlejch was the best in that\nround.\nIn which round did Vitezlav Vesely have his best throw?",
+      "correctAnswer": "A",
+      "options": {
+        "A": "Third",
+        "B": "Fourth",
+        "C": "Fifth",
+        "D": "Sixth"
+      }
+    },
+    {
+      "sourceNumber": 10,
+      "sourcePage": 9,
+      "sourceTopic": "Probability",
+      "subjectId": "aptitude",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q10\n\nProbability. Read the original question in the image below.",
+      "correctAnswer": "C",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q10.png"
+    },
+    {
+      "sourceNumber": 11,
+      "sourcePage": 10,
+      "sourceTopic": "Probability",
+      "subjectId": "math",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q11\n\nAn urn contains one red ball and one blue ball. At each step, a ball is picked\nuniformly at random from the urn, and this ball together with another ball of the\nsame color is put back in the urn. The probability that there are equal number of red\nand blue balls after two steps is",
+      "correctAnswer": "B",
+      "options": {
+        "A": "1/4",
+        "B": "1/3",
+        "C": "1/2",
+        "D": "2/3"
+      }
+    },
+    {
+      "sourceNumber": 12,
+      "sourcePage": 10,
+      "sourceTopic": "Combinatorics",
+      "subjectId": "math",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q12\n\nConsider 4×4 matrices with their elements from {0,1}. The number of such\nmatrices with even number of 1s in every row and every column is",
+      "correctAnswer": "A",
+      "options": {
+        "A": "512",
+        "B": "1025",
+        "C": "1023",
+        "D": "255"
+      }
+    },
+    {
+      "sourceNumber": 13,
+      "sourcePage": 11,
+      "sourceTopic": "Linear algebra",
+      "subjectId": "math",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q13\n\nFor n > 1, the maximum multiplicity of any eigenvalue of an n×n matrix with\nelements from R is",
+      "correctAnswer": "A",
+      "options": {
+        "A": "n",
+        "B": "n−1",
+        "C": "1",
+        "D": "n+1"
+      }
+    },
+    {
+      "sourceNumber": 14,
+      "sourcePage": 11,
+      "sourceTopic": "Addressing modes",
+      "subjectId": "coa",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q14\n\nAddressing modes. Read the original question in the image below.",
+      "correctAnswer": "B",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q14.png"
+    },
+    {
+      "sourceNumber": 15,
+      "sourcePage": 12,
+      "sourceTopic": "Instruction set architecture",
+      "subjectId": "coa",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q15\n\nConsider a processor P whose instruction set architecture is the load-store\narchitecture. The instruction format is such that the first operand of any instruction\nis the destination operand.\nWhich one of the following sequences of instructions corresponds to the high-level\nlanguage statement Z = X + Y ?\nNote: X, Y, and Z are memory operands. R0, R1, and R2 are registers.",
+      "correctAnswer": "D",
+      "options": {
+        "A": "ADD Z, X, Y",
+        "B": "LOAD R0, X\nADD Z, R0, Y",
+        "C": "ADD R0, X, Y\nSTORE Z, R0",
+        "D": "LOAD R0, X\nLOAD R1, Y\nADD R2, R0, R1\nSTORE Z, R2"
+      }
+    },
+    {
+      "sourceNumber": 16,
+      "sourcePage": 13,
+      "sourceTopic": "Pipelining",
+      "subjectId": "coa",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q16\n\nWhich one of the following dependencies among the register operands of different\ninstructions can cause a data hazard in a pipelined processor?",
+      "correctAnswer": "B",
+      "options": {
+        "A": "Read-after-read",
+        "B": "Read-after-write",
+        "C": "Write-after-read",
+        "D": "Write-after-write"
+      }
+    },
+    {
+      "sourceNumber": 17,
+      "sourcePage": 14,
+      "sourceTopic": "Recurrences",
+      "subjectId": "algo",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q17\n\nRecurrences. Read the original question in the image below.",
+      "correctAnswer": "A",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q17.png"
+    },
+    {
+      "sourceNumber": 18,
+      "sourcePage": 15,
+      "sourceTopic": "TCP",
+      "subjectId": "cn",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 1,
+      "negativeMarks": 0.33,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q18\n\nWith respect to a TCP connection between a client and a server, which one of the\nfollowing statements is true?",
+      "correctAnswer": "D",
+      "options": {
+        "A": "The client and server use a two-way handshake mechanism before the start of data\ntransmission",
+        "B": "The server cannot initiate closing of the connection before the client initiates\nclosing of the connection",
+        "C": "The TCP connection is half-duplex",
+        "D": "The client and server can initiate closing of the connection at the same time"
+      }
+    },
+    {
+      "sourceNumber": 19,
+      "sourcePage": 15,
+      "sourceTopic": "HTTP",
+      "subjectId": "cn",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q19\n\nHTTP. Read the original question in the image below.",
+      "correctAnswer": "A,C,D",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q19.png"
+    },
+    {
+      "sourceNumber": 20,
+      "sourcePage": 16,
+      "sourceTopic": "Linear algebra",
+      "subjectId": "math",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q20\n\nLet n > 1. Consider an n×n matrix M with its elements from R. Let the vector\n(0,1,0,0,...,0) ∈ Rⁿ be in the null space of M.\nWhich of the following options is/are always correct?",
+      "correctAnswer": "B,D",
+      "options": {
+        "A": "Determinant of M is 1",
+        "B": "Determinant of M is 0",
+        "C": "Rank of M is 1",
+        "D": "There are at least two non-zero vectors in the null space of M"
+      }
+    },
+    {
+      "sourceNumber": 21,
+      "sourcePage": 16,
+      "sourceTopic": "Boolean algebra",
+      "subjectId": "dl",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q21\n\nBoolean algebra. Read the original question in the image below.",
+      "correctAnswer": "A,C",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q21.png"
+    },
+    {
+      "sourceNumber": 22,
+      "sourcePage": 17,
+      "sourceTopic": "Number representation",
+      "subjectId": "dl",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q22\n\nConsider the 8-bit signed integers X,Y and Z represented using the sign-magnitude\nform. The binary representations of X and Y are as follows:\nX: 10110100 Y: 01001100\nWhich of the following operations to compute Z result(s) in an arithmetic\noverflow?",
+      "correctAnswer": "B,C",
+      "options": {
+        "A": "Z = X+Y",
+        "B": "Z = X−Y",
+        "C": "Z = −X+Y",
+        "D": "Z = −X−Y"
+      }
+    },
+    {
+      "sourceNumber": 23,
+      "sourcePage": 18,
+      "sourceTopic": "Binary heaps",
+      "subjectId": "ds",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q23\n\nBinary heaps. Read the original question in the image below.",
+      "correctAnswer": "B,C",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q23.png"
+    },
+    {
+      "sourceNumber": 24,
+      "sourcePage": 19,
+      "sourceTopic": "Hashing",
+      "subjectId": "ds",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q24\n\nConsider a hash table P[0,1,...,10] that is initially empty. The hash table is\nmaintained using open addressing with linear probing. The hash function used is\nh(x) = (x+7) mod 11.\nConsider the following sequence of insertions performed on P:\n1,13,22,15,11,24\nWhich of the following positions in the hash table is/are empty after these insertions\nare performed?",
+      "correctAnswer": "C",
+      "options": {
+        "A": "0",
+        "B": "10",
+        "C": "2",
+        "D": "1"
+      }
+    },
+    {
+      "sourceNumber": 25,
+      "sourcePage": 20,
+      "sourceTopic": "Context-free grammars",
+      "subjectId": "toc",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q25\n\nConsider the following grammar where S is the start symbol, and a and b are\nterminal symbols.\nS → aSbS ∣ bS ∣ ε\nWhich of the following statements is/are true?",
+      "correctAnswer": "A,B,C",
+      "options": {
+        "A": "The grammar is ambiguous",
+        "B": "The string abb has two distinct derivations in this grammar",
+        "C": "The string abab has only one rightmost derivation",
+        "D": "The language generated by the grammar is undecidable"
+      }
+    },
+    {
+      "sourceNumber": 26,
+      "sourcePage": 20,
+      "sourceTopic": "Finite automata",
+      "subjectId": "toc",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q26\n\nLet M be a nondeterministic finite automaton (NFA) with 6 states over a finite\nalphabet.\nWhich of the following options CANNOT be the number of states in the minimal\ndeterministic finite automaton (DFA) that is equivalent to M ?",
+      "correctAnswer": "B,D",
+      "options": {
+        "A": "32",
+        "B": "65",
+        "C": "1",
+        "D": "128"
+      }
+    },
+    {
+      "sourceNumber": 27,
+      "sourcePage": 21,
+      "sourceTopic": "Lexical and semantic analysis",
+      "subjectId": "cd",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q27\n\nConsider the following C statements:\nchar *str1 = \"Hello; /* Statement S1 */\nchar *str2 = \"Hello;\"; /* Statement S2 */\nint *str3 = \"Hello\"; /* Statement S3 */\nWhich of the following options is/are correct?",
+      "correctAnswer": "C",
+      "options": {
+        "A": "S1 and S2 have syntactic errors",
+        "B": "S2 has a lexical error and S3 has a syntactic error",
+        "C": "S1 has a lexical error and S3 has a semantic error",
+        "D": "S1 has a syntactic error and S3 has a semantic error"
+      }
+    },
+    {
+      "sourceNumber": 28,
+      "sourcePage": 21,
+      "sourceTopic": "LL parsing",
+      "subjectId": "cd",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q28\n\nWhich of the following statements is/are true?",
+      "correctAnswer": "C",
+      "options": {
+        "A": "LL(1) parser uses backtracking",
+        "B": "For a grammar to be LL(1), it must be left-recursive",
+        "C": "For a grammar to be LL(1), it must be left-factored",
+        "D": "The LL(1) parsers are more powerful than the SLR parsers"
+      }
+    },
+    {
+      "sourceNumber": 29,
+      "sourcePage": 22,
+      "sourceTopic": "Deadlocks",
+      "subjectId": "os",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q29\n\nWith respect to deadlocks in an operating system, which of the following\nstatements is/are FALSE?",
+      "correctAnswer": "A,C",
+      "options": {
+        "A": "Banker’s algorithm is used to prevent deadlocks",
+        "B": "Deadlock formation can be prevented by ensuring that the hold and wait\ncondition is not allowed",
+        "C": "An assignment edge in a resource allocation graph is marked from a process to a\nresource",
+        "D": "A safe state guarantees that all processes can finish without formation of a\ndeadlock"
+      }
+    },
+    {
+      "sourceNumber": 30,
+      "sourcePage": 22,
+      "sourceTopic": "Functional dependencies",
+      "subjectId": "dbms",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q30\n\nFunctional dependencies. Read the original question in the image below.",
+      "correctAnswer": "C,D",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q30.png"
+    },
+    {
+      "sourceNumber": 31,
+      "sourcePage": 23,
+      "sourceTopic": "Normalization",
+      "subjectId": "dbms",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q31\n\nIn the context of relational database normalization, which of the following statements is/are true?",
+      "correctAnswer": "A,B,C",
+      "options": {
+        "A": "It is always possible to obtain a dependency-preserving 3NF decomposition of a relation",
+        "B": "It is always possible to obtain a dependency-preserving 1NF decomposition of a relation",
+        "C": "It is not always possible to obtain a dependency-preserving BCNF decomposition of a relation",
+        "D": "It is not always possible to obtain a dependency-preserving 2NF decomposition of a relation"
+      }
+    },
+    {
+      "sourceNumber": 32,
+      "sourcePage": 23,
+      "sourceTopic": "Continuity",
+      "subjectId": "math",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q32\n\nContinuity. Read the original question in the image below.",
+      "correctAnswer": "[3,3]",
+      "options": {},
+      "imageFile": "images/gate-2026-cs1-q32.png"
+    },
+    {
+      "sourceNumber": 33,
+      "sourcePage": 23,
+      "sourceTopic": "Binary trees",
+      "subjectId": "ds",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q33\n\nThe height of a binary tree is the number of edges in the longest path from the root\nto a leaf in the tree. The maximum possible height of a full binary tree with\n23 nodes is _________. (answer in integer)",
+      "correctAnswer": "[11,11]",
+      "options": {}
+    },
+    {
+      "sourceNumber": 34,
+      "sourcePage": 24,
+      "sourceTopic": "C scope",
+      "subjectId": "ds",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q34\n\nC scope. Read the original question in the image below.",
+      "correctAnswer": "[9,9]",
+      "options": {},
+      "imageFile": "images/gate-2026-cs1-q34.png"
+    },
+    {
+      "sourceNumber": 35,
+      "sourcePage": 24,
+      "sourceTopic": "Deadlocks",
+      "subjectId": "os",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 1,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q35\n\nConsider a system consisting of k instances of a resource R, being shared by\n5 processes. Assume that each process requires a maximum of two instances of\nresource R and a process can request or release only one instance at a time. Further,\na process can request the second instance of the resource only after acquiring the\nfirst instance.\nThe minimum value of k for the system to be deadlock-free is ________. (answer\nin integer)",
+      "correctAnswer": "[6,6]",
+      "options": {}
+    },
+    {
+      "sourceNumber": 36,
+      "sourcePage": 25,
+      "sourceTopic": "Floating-point representation",
+      "subjectId": "dl",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q36\n\nConsider the real valued variables X, Y and Z represented using the IEEE 754 single-\nprecision floating-point format. The binary representations of X and Y in hexadecimal\nnotation are as follows:\nX: 35C00000 Y: 34A00000\nLet Z = X+Y.\nWhich one of the following is the binary representation of Z, in hexadecimal\nnotation?",
+      "correctAnswer": "C",
+      "options": {
+        "A": "35C80000",
+        "B": "35CC0000",
+        "C": "35E80000",
+        "D": "35EC0000"
+      }
+    },
+    {
+      "sourceNumber": 37,
+      "sourcePage": 26,
+      "sourceTopic": "Sequential circuits",
+      "subjectId": "dl",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q37\n\nSequential circuits. Read the original question in the image below.",
+      "correctAnswer": "B",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q37.png"
+    },
+    {
+      "sourceNumber": 38,
+      "sourcePage": 27,
+      "sourceTopic": "Cache addressing",
+      "subjectId": "coa",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q38\n\nCache addressing. Read the original question in the image below.",
+      "correctAnswer": "A",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q38.png"
+    },
+    {
+      "sourceNumber": 39,
+      "sourcePage": 28,
+      "sourceTopic": "Linked lists",
+      "subjectId": "ds",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q39\n\nLinked lists. Read the original question in the image below.",
+      "correctAnswer": "B",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q39.png"
+    },
+    {
+      "sourceNumber": 40,
+      "sourcePage": 29,
+      "sourceTopic": "Binary search trees",
+      "subjectId": "ds",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q40\n\nLet P be the set of all integers from 1 to 15. Consider any order of insertion of the\nelements of P into a binary search tree that creates a complete binary tree.\nWhich one of the following elements can NEVER be the third element that is\ninserted?",
+      "correctAnswer": "D",
+      "options": {
+        "A": "4",
+        "B": "2",
+        "C": "10",
+        "D": "5"
+      }
+    },
+    {
+      "sourceNumber": 41,
+      "sourcePage": 30,
+      "sourceTopic": "Shortest paths",
+      "subjectId": "algo",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q41\n\nShortest paths. Read the original question in the image below.",
+      "correctAnswer": "A",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q41.png"
+    },
+    {
+      "sourceNumber": 42,
+      "sourcePage": 31,
+      "sourceTopic": "Data-flow analysis",
+      "subjectId": "cd",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q42\n\nData-flow analysis. Read the original question in the image below.",
+      "correctAnswer": "D",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q42.png"
+    },
+    {
+      "sourceNumber": 43,
+      "sourcePage": 32,
+      "sourceTopic": "Relational algebra and calculus",
+      "subjectId": "dbms",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q43\n\nRelational algebra and calculus. Read the original question in the image below.",
+      "correctAnswer": "B",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q43.png"
+    },
+    {
+      "sourceNumber": 44,
+      "sourcePage": 33,
+      "sourceTopic": "TCP congestion",
+      "subjectId": "cn",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q44\n\nA TCP sender successfully establishes a connection with a TCP receiver and starts\nthe transmission of segments. The TCP congestion control mechanism’s slow-start\nthreshold is set to 10000 segments. Assume that the round-trip time is fixed at\n1 millisecond. Assume that the sender always has data to send, the segments are\nnumbered from 1, and no segment is lost. Let t denote the time (in milliseconds) at\nwhich the transmission of segment number 2000 starts.\nWhich one of the following options is correct?",
+      "correctAnswer": "B",
+      "options": {
+        "A": "9 ≤ t < 10",
+        "B": "10 ≤ t < 11",
+        "C": "11 ≤ t < 12",
+        "D": "12 ≤ t < 13"
+      }
+    },
+    {
+      "sourceNumber": 45,
+      "sourcePage": 34,
+      "sourceTopic": "Sliding window",
+      "subjectId": "cn",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MCQ",
+      "marks": 2,
+      "negativeMarks": 0.67,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q45\n\nConsider the implementation of sliding window protocol over a lossless link, with a\nwindow size of W frames, where each frame is of size 1000 bits (including header).\nThe bandwidth of the link is 100 kbps (1k = 10³) and the one-way propagation delay\nis 100 milliseconds. Assume that processing times at the sender and receiver are zero\nand the transmission time of acknowledgements is also zero. Which one of the\nfollowing options gives the minimum size of W (in number of frames) required to\nachieve 100% link utilization?",
+      "correctAnswer": "B",
+      "options": {
+        "A": "10",
+        "B": "21",
+        "C": "20",
+        "D": "11"
+      }
+    },
+    {
+      "sourceNumber": 46,
+      "sourcePage": 35,
+      "sourceTopic": "Differentiation",
+      "subjectId": "math",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q46\n\nDifferentiation. Read the original question in the image below.",
+      "correctAnswer": "A,C,D",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q46.png"
+    },
+    {
+      "sourceNumber": 47,
+      "sourcePage": 35,
+      "sourceTopic": "Graph theory",
+      "subjectId": "math",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q47\n\nLet G(V,E) be a simple, undirected graph. A vertex cover of G is a subset\nV′ ⊆ V such that for every (u,v) ∈ E, u ∈ V′ or v ∈ V′. Let the size of the smallest\nvertex cover in G be k. Let S be any vertex cover of size k.\nFor a vertex v ∈ V, which of the following constraints will always ensure that\nv ∈ S ?",
+      "correctAnswer": "A",
+      "options": {
+        "A": "The degree of v is at least k+1",
+        "B": "The vertex v is on a path of length k +1",
+        "C": "The vertex v is on a cycle of length k+1",
+        "D": "The vertex v is a part of a clique of size k"
+      }
+    },
+    {
+      "sourceNumber": 48,
+      "sourcePage": 36,
+      "sourceTopic": "Boolean minimization",
+      "subjectId": "dl",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q48\n\nBoolean minimization. Read the original question in the image below.",
+      "correctAnswer": "B,D",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q48.png"
+    },
+    {
+      "sourceNumber": 49,
+      "sourcePage": 37,
+      "sourceTopic": "Minimum spanning trees",
+      "subjectId": "algo",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q49\n\nLet G(V,E) be a simple, undirected, edge-weighted graph with unique edge weights.\nWhich of the following statements about the minimum spanning trees (MST)\nof G is/are true?",
+      "correctAnswer": "A,D",
+      "options": {
+        "A": "In every cycle C of G, the edge with the largest weight in C is not in any MST",
+        "B": "In every cycle C of G, the edge with the smallest weight in C is in every MST",
+        "C": "For every vertex v ∈ V, the edge with the largest weight incident on v is not in any\nMST",
+        "D": "For every vertex v ∈ V, the edge with the smallest weight incident on v is in every\nMST"
+      }
+    },
+    {
+      "sourceNumber": 50,
+      "sourcePage": 38,
+      "sourceTopic": "DFS",
+      "subjectId": "algo",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q50\n\nDFS. Read the original question in the image below.",
+      "correctAnswer": "B,D",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q50.png"
+    },
+    {
+      "sourceNumber": 51,
+      "sourcePage": 39,
+      "sourceTopic": "Language closure",
+      "subjectId": "toc",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q51\n\nLanguage closure. Read the original question in the image below.",
+      "correctAnswer": "C",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q51.png"
+    },
+    {
+      "sourceNumber": 52,
+      "sourcePage": 40,
+      "sourceTopic": "Context-free grammars",
+      "subjectId": "toc",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q52\n\nContext-free grammars. Read the original question in the image below.",
+      "correctAnswer": "B,D",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q52.png"
+    },
+    {
+      "sourceNumber": 53,
+      "sourcePage": 41,
+      "sourceTopic": "Syntax-directed definitions",
+      "subjectId": "cd",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q53\n\nSyntax-directed definitions. Read the original question in the image below.",
+      "correctAnswer": "A,B,D",
+      "options": {
+        "A": "Option A (see image)",
+        "B": "Option B (see image)",
+        "C": "Option C (see image)",
+        "D": "Option D (see image)"
+      },
+      "imageFile": "images/gate-2026-cs1-q53.png"
+    },
+    {
+      "sourceNumber": 54,
+      "sourcePage": 42,
+      "sourceTopic": "Cache and TLB",
+      "subjectId": "coa",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q54\n\nConsider a system that has a cache memory unit and a memory management unit\n(MMU). The address input to the cache memory is a physical address. The MMU\nhas a translation lookaside buffer (TLB). Assume that when a page is evicted from\nthe main memory, the corresponding blocks in the cache are marked as invalid.\nFor a given memory reference, which of the following sequences of events can\nNEVER happen?",
+      "correctAnswer": "B,C",
+      "options": {
+        "A": "TLB miss, Page table hit, Cache hit",
+        "B": "TLB hit, Page table miss, Cache hit",
+        "C": "TLB miss, Page table miss, Cache hit",
+        "D": "TLB miss, Page table miss, Cache miss"
+      }
+    },
+    {
+      "sourceNumber": 55,
+      "sourcePage": 43,
+      "sourceTopic": "Graph theory",
+      "subjectId": "math",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q55\n\nAn undirected, unweighted, simple graph G(V,E) is said to be 2-colorable if there\nexists a function c:V → {0,1} such that for every (u,v) ∈ E, c(u) ≠ c(v).\nWhich of the following statements about 2-colorable graphs is/are true?",
+      "correctAnswer": "B,C",
+      "options": {
+        "A": "If G is 2-colorable, then G may contain cycles of odd length",
+        "B": "If G is 2-colorable, then G may contain cycles of even length",
+        "C": "An optimal algorithm for testing whether G is 2-colorable runs in time Θ(|V|+|E|),\nif G is represented as an adjacency list",
+        "D": "An optimal algorithm for testing whether G is 2-colorable runs in time Θ(|E|log|V|),\nif G is represented as an adjacency list"
+      }
+    },
+    {
+      "sourceNumber": 56,
+      "sourcePage": 43,
+      "sourceTopic": "CIDR",
+      "subjectId": "cn",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "MSQ",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q56\n\nAn ISP having an address block 202.16.0.0/15 assigns a block of 6000 IP addresses\nto a client, using the classless internet domain routing (CIDR) super-netting\napproach. Which of the following address blocks can be assigned by the ISP?",
+      "correctAnswer": "A,B,C",
+      "options": {
+        "A": "202.16.0.0/19",
+        "B": "202.17.64.0/19",
+        "C": "202.16.32.0/19",
+        "D": "202.17.24.0/19"
+      }
+    },
+    {
+      "sourceNumber": 57,
+      "sourcePage": 44,
+      "sourceTopic": "Matchings",
+      "subjectId": "math",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q57\n\nLet G be an undirected graph, which is a path on 8 vertices. The number of matchings\nin G is ______. (answer in integer)",
+      "correctAnswer": "[34,34]",
+      "options": {}
+    },
+    {
+      "sourceNumber": 58,
+      "sourcePage": 44,
+      "sourceTopic": "Expectation",
+      "subjectId": "math",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q58\n\nExpectation. Read the original question in the image below.",
+      "correctAnswer": "[4.24,4.26]",
+      "options": {},
+      "imageFile": "images/gate-2026-cs1-q58.png"
+    },
+    {
+      "sourceNumber": 59,
+      "sourcePage": 44,
+      "sourceTopic": "Disk I/O timing",
+      "subjectId": "os",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q59\n\nConsider a hard disk with a rotational speed of 15000 rpm. The time to move the\nread/write head from a track to its adjacent track is 1 millisecond. Initially, the head\nis on track 0. The number of sectors per track is 400. The sector size is 1024 bytes.\nIt is necessary to transfer data from 10 randomly located sectors in each of the\nfollowing tracks in the order: 5, 12 and 7.\nThe total time for the data transfer (in milliseconds) from the hard disk is _________.\n(rounded off to one decimal place)",
+      "correctAnswer": "[77.3,77.3]",
+      "options": {}
+    },
+    {
+      "sourceNumber": 60,
+      "sourcePage": 44,
+      "sourceTopic": "Structural hazards",
+      "subjectId": "coa",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q60\n\nStructural hazards. Read the original question in the image below.",
+      "correctAnswer": "[95,95]",
+      "options": {},
+      "imageFile": "images/gate-2026-cs1-q60.png"
+    },
+    {
+      "sourceNumber": 61,
+      "sourcePage": 45,
+      "sourceTopic": "Recursion",
+      "subjectId": "ds",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q61\n\nRecursion. Read the original question in the image below.",
+      "correctAnswer": "[65536,65536]",
+      "options": {},
+      "imageFile": "images/gate-2026-cs1-q61.png"
+    },
+    {
+      "sourceNumber": 62,
+      "sourcePage": 45,
+      "sourceTopic": "Tree traversals",
+      "subjectId": "ds",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q62\n\nThe following sequence corresponds to the preorder traversal of a binary search\ntree T:\n50, 25, 13, 40, 30, 47, 75, 60, 70, 80, 77\nThe position of the element 60 in the postorder traversal of T is ______. (answer in\ninteger)\nNote: The position begins with 1.",
+      "correctAnswer": "[7,7]",
+      "options": {}
+    },
+    {
+      "sourceNumber": 63,
+      "sourcePage": 46,
+      "sourceTopic": "Process creation",
+      "subjectId": "os",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q63\n\nProcess creation. Read the original question in the image below.",
+      "correctAnswer": "[4,4]",
+      "options": {},
+      "imageFile": "images/gate-2026-cs1-q63.png"
+    },
+    {
+      "sourceNumber": 64,
+      "sourcePage": 46,
+      "sourceTopic": "CPU scheduling",
+      "subjectId": "os",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q64\n\nConsider a CPU that has to execute two types of processes. The first type,\nActuators (A), requires a CPU burst of 6 seconds. The second type, Controllers (C),\nrequires a CPU burst of 8 seconds. A new process of type A arrives at time t = 10,\n20, 30, 40, and 50 (in seconds). Similarly, a new process of type C arrives at time t =\n11, 22, 33, 44, and 55 (in seconds). The CPU scheduling policy is First Come First\nServe (FCFS). The first process of type A starts running at t = 10 seconds. The\naverage waiting time (in seconds) for the 10 processes is ___________. (rounded off\nto one decimal place)",
+      "correctAnswer": "[9.5,9.5]",
+      "options": {}
+    },
+    {
+      "sourceNumber": 65,
+      "sourcePage": 46,
+      "sourceTopic": "Keys",
+      "subjectId": "dbms",
+      "topic": "GATE 2026 CS1 PYQ",
+      "difficulty": "Medium",
+      "questionType": "NAT",
+      "marks": 2,
+      "negativeMarks": 0,
+      "questionText": "(PYQ) GATE 2026 CS1 · Q65\n\nConsider a relational database schema with a relation R(A,B,C,D). If {A,B} and\n{A,C} are the only two candidate keys of the relation R, then the number of superkeys\nof relation R is ______. (answer in integer)",
+      "correctAnswer": "[6,6]",
+      "options": {}
+    }
+  ]
+}
