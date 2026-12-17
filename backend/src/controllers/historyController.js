@@ -52,8 +52,8 @@ export async function getExamHistory(req, res) {
       history: parsed
     });
   } catch (err) {
-    console.error('[History API] Error getting exam history:', err);
-    return res.status(500).json({ success: false, message: 'Failed to fetch exam history', error: err.message });
+    console.error('[History API] Error getting exam history:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to fetch exam history' });
   }
 }
 
@@ -69,8 +69,15 @@ export async function saveExamAttempt(req, res) {
     } = req.body;
     const { id: userId, candidateId, email: userEmail, name: userName } = req.user;
 
-    if (!submittedQuiz || !Array.isArray(submittedQuiz.questions)) {
+    if (!Array.isArray(submittedQuiz?.questions)
+      || submittedQuiz.questions.some(question => !question || typeof question !== 'object' || Array.isArray(question))) {
       return res.status(400).json({ success: false, message: 'Quiz questions are required to save an attempt.' });
+    }
+    if ([[submittedQuiz.id, 64], [submittedQuiz.quizTitle, 255], [submittedQuiz.difficulty, 50]]
+      .some(([value, limit]) => value != null && (typeof value !== 'string' || value.length > limit))
+      || !Number.isInteger(timeTakenSeconds) || timeTakenSeconds < 0 || timeTakenSeconds > 2147483647
+      || !userAnswers || typeof userAnswers !== 'object' || !questionTimes || typeof questionTimes !== 'object') {
+      return res.status(400).json({ success: false, message: 'Check the quiz details, answers and time taken.' });
     }
 
     let quiz = { ...submittedQuiz };
@@ -141,12 +148,12 @@ export async function saveExamAttempt(req, res) {
     } catch (error) {
       if (!sessionId || error.code !== 'ER_DUP_ENTRY') throw error;
       const [previous] = await db.query('SELECT * FROM exam_attempts WHERE id = ?', [id]);
-      if (previous?.user_id === userId && previous.quiz_id === quiz.id) {
+      if (previous?.user_id === userId && previous.quiz_id === (quiz.id || id) && previous.workspace_id === effectiveWorkspaceId) {
         const stored = previous.user_answers_json;
         answersForProgress = typeof stored === 'string' ? JSON.parse(stored) : stored;
         answeredAt = new Date(previous.submitted_at);
       } else {
-        verifiedExamId = undefined;
+        return res.status(409).json({ success: false, message: 'This attempt is already linked to a different quiz.' });
       }
     }
 
@@ -169,8 +176,8 @@ export async function saveExamAttempt(req, res) {
       category: effectiveCategory
     });
   } catch (err) {
-    console.error('[History API] Error saving exam attempt:', err);
-    return res.status(500).json({ success: false, message: 'Failed to save exam attempt', error: err.message });
+    console.error('[History API] Error saving exam attempt:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to save exam attempt' });
   }
 }
 
@@ -185,7 +192,7 @@ export async function deleteExamAttempt(req, res) {
       message: 'Exam attempt deleted successfully'
     });
   } catch (err) {
-    console.error('[History API] Error deleting exam attempt:', err);
-    return res.status(500).json({ success: false, message: 'Failed to delete exam attempt', error: err.message });
+    console.error('[History API] Error deleting exam attempt:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to delete exam attempt' });
   }
 }

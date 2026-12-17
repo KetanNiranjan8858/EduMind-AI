@@ -1,5 +1,15 @@
 -- EduMind AI MySQL schema. Select the database configured by DB_NAME before running this file.
 
+CREATE TABLE IF NOT EXISTS exam_pyq_settings (
+  exam_id VARCHAR(64) NOT NULL,
+  paper_year INT NOT NULL,
+  paper_set VARCHAR(50) COLLATE utf8mb4_bin NOT NULL,
+  question_count INT NOT NULL,
+  time_limit_minutes INT NOT NULL,
+  published TINYINT NOT NULL,
+  PRIMARY KEY (exam_id, paper_year, paper_set)
+) DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS workspaces (
   id VARCHAR(64) PRIMARY KEY,
   user_id VARCHAR(64) DEFAULT NULL,
@@ -214,6 +224,24 @@ CREATE TABLE IF NOT EXISTS exam_prep_tests (
   questions_json LONGTEXT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_test_exam (exam_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS exam_prep_purchases (
+  id VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(64) NOT NULL,
+  razorpay_order_id VARCHAR(64) NOT NULL UNIQUE,
+  razorpay_payment_id VARCHAR(64) DEFAULT NULL UNIQUE,
+  payment_mode VARCHAR(4) NOT NULL,
+  amount_paise INT UNSIGNED NOT NULL,
+  total_questions INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  paid_at TIMESTAMP NULL DEFAULT NULL,
+  INDEX idx_prep_purchases_user (user_id, payment_mode, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS exam_prep_question_balances (
+  user_id VARCHAR(64) PRIMARY KEY,
+  remaining_questions INT UNSIGNED NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS custom_exam_dashboards (

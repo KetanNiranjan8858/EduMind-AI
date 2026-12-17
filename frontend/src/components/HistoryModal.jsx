@@ -1,3 +1,4 @@
+import ModalDialog from './ModalDialog';
 import React from 'react';
 import {
   X,
@@ -31,7 +32,7 @@ export default function HistoryModal({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
+    <ModalDialog label="Assessment history" className="max-w-3xl" onClose={onClose}>
       <div className="bg-dark-900 border border-slate-700/80 rounded-2xl w-full max-w-3xl max-h-[85vh] shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-dark-850">
@@ -63,6 +64,7 @@ export default function HistoryModal({
           </div>
 
           <button
+            aria-label="Close assessment history"
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
           >
@@ -171,6 +173,6 @@ export default function HistoryModal({
           )}
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

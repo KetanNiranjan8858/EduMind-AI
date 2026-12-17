@@ -356,6 +356,8 @@ export default function AnalyticsView({
 
                   {/* Options List */}
                   {isExamPrep && <ReportQuestionButton question={question} />}
+                  {isExpanded && item.specialKey && item.type !== 'NAT' &&
+                    <p className="text-sm font-semibold">Official key · {item.correctAnswer}</p>}
                   {isExpanded && item.type === 'NAT' && (
                     <dl className="grid grid-cols-2 gap-2 rounded-xl border border-sand-300 bg-white p-3 text-xs">
                       <div><dt className="text-slate-300">Your answer</dt><dd className="font-semibold">{item.userAnswer ?? 'Skipped'}</dd></div>

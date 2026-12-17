@@ -131,7 +131,7 @@ async function showStudentProfile(req, res, userId, owner = false) {
       attempts: parsedAttempts
     });
   } catch (err) {
-    console.error('[Admin API] Error getting student performance:', err);
-    return res.status(500).json({ success: false, message: 'Failed to retrieve performance', error: err.message });
+    console.error('[Admin API] Error getting student performance:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to retrieve performance' });
   }
 }

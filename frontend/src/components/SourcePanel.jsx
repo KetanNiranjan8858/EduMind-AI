@@ -103,7 +103,7 @@ export default function SourcePanel({
   function handleDrop(e) {
     e.preventDefault();
     setDragOver(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+    if (!uploading && !loading && e.dataTransfer.files?.length > 0) {
       onUploadFiles(e.dataTransfer.files);
     }
   }
@@ -169,6 +169,7 @@ export default function SourcePanel({
                 <input
                   type="text"
                   value={activeWsName}
+                  aria-label="Workspace name" maxLength={150}
                   onChange={(e) => setActiveWsName(e.target.value)}
                   onKeyDown={handleActiveWsKeyDown}
                   className="w-full px-2 py-1 bg-white rounded-lg text-xs text-[#251E41] focus:outline-none"
@@ -346,6 +347,7 @@ export default function SourcePanel({
           <button
             type="button"
             onClick={onOpenNoteModal}
+            disabled={loading}
             aria-label="Create note"
             className="p-1.5 text-[#251E41] hover:text-[#5143A4] bg-white hover:bg-[#F7F3FF] rounded-lg border border-[#E2DAF2] transition-colors shadow-2xs cursor-pointer"
             title="Create direct text note"
@@ -355,7 +357,7 @@ export default function SourcePanel({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
+            disabled={uploading || loading}
             className="px-3 py-1.5 text-xs font-bold text-white bg-[#5143A4] hover:bg-[#3D2E86] disabled:opacity-50 rounded-lg flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
             title="Upload PDFs, images, text, videos"
           >

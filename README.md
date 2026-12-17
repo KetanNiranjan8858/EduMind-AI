@@ -20,8 +20,8 @@
 ## 🚀 Key Modules & Workflows
 
 ### 1. The Central Workspace & Source Management (Left Panel)
-* **Multi-Modal Uploads:** Upload PDFs, markdown/text notes, images, and videos via custom Multer integration into `server/uploads/`.
-* **Note Creation Modal:** Compose lecture notes and formulas directly; saved physically as `.txt` files for Gemini analysis.
+* Uploaded documents and media use `UPLOAD_DIR`, which defaults to `backend/uploads/` when started through npm.
+* Studio saves note text in the database so that the tutor can still use it if the local note file is missing.
 * **Custom Context Menu:** Right-click on any source to preview, toggle selection for the AI Studio, or delete from disk and database.
 
 ### 2. The Conversational Chat Hub (Center Panel)
@@ -34,12 +34,12 @@
 * **Recent Outputs:** Generated quizzes appear as interactive cards with instant CBT launch buttons.
 
 ### 4. Professional Exam Environment (CBT Tab)
-* **Isolated Environment:** Spawns a dedicated browser tab via `localStorage` handoff (`edumind_active_exam`).
+* A timed mock opens at `/exam`. Leaving the exam keeps the countdown running. Use **Resume mock** from Overview or Practice to continue.
 * **Split-Screen Exam Interface:**
   * **Left:** Question text, formulas, interactive radio buttons (A, B, C, D), *Clear Response*, *Mark for Review & Next*, *Save & Next*.
   * **Right:** Color-coded question palette grid (🟢 Answered, 🔴 Not Answered, 🔵 Marked for Review, ⚪ Not Visited).
 * **Dual-Timer System:**
-  * **Total Paper Countdown:** Starts at 60s per question with auto-submit when hitting 00:00.
+  * The countdown uses the paper's time limit, with one minute per question as the fallback.
   * **Per-Question Time Tracker:** Silently records exact active seconds spent on each question.
 
 ### 5. Analytics & Review Dashboard
@@ -49,11 +49,11 @@
 
 ---
 
-## 🛠️ Key Engineering Triumphs
+## Exam recovery and scoring
 
-1. **Cross-Tab State Management:** `localStorage` handoff cleanly bridges data between the dashboard and the CBT exam tab without cluttering the database.
-2. **Crash Prevention (`getSafeOptions`):** Intercepts and normalizes all variations of LLM option formatting (arrays, objects, strings) to prevent any UI crashes or "White Screens of Death."
-3. **Strict Scoring Logic:** Bulletproof calculation preventing NaN and impossible accuracy percentages (e.g. 175%) on unattempted questions or edge cases.
+1. Exam drafts use browser storage scoped to the signed-in account. If the browser blocks storage or runs out of space, keep the tab open. Unsaved changes in memory disappear on refresh.
+2. Practice uses a test's ID to match previous scores. Older records without an ID need a unique matching title.
+3. Accuracy uses answered questions. The score also reflects marks and penalties for the paper.
 
 ---
 
@@ -99,11 +99,23 @@ npm run backend    # Runs on http://localhost:5000
 npm run frontend   # Runs on http://localhost:3000
 ```
 
-Open `http://localhost:3000` in your browser. You can immediately click **"Try Demo CBT Exam"** in the top navigation bar to test the full CBT engine and analytics!
+Open `http://localhost:3000`, sign in and choose **Exam Prep → Practice → Generate test**. Choose a subject with questions in the local question bank.
+
+### 4. Run the checks
+
+From the repository root, run each command separately.
+
+```bash
+npm --prefix frontend test
+npm --prefix backend test
+npm run build:frontend
+```
+
+The MySQL integration test creates temporary databases. Set `EDUMIND_TEST_MYSQL_PORT` only for a disposable MySQL instance on the loopback interface. Without the variable, that test is skipped. See [the audit report](AUDIT.md) for coverage and remaining release checks.
 
 ## Account setup
 
-- Sign in to use personal workspaces, sources, AI chat, and saved exam history. Guests can browse the question bank and published practice tests.
+- The dashboards require sign-in. The public API currently exposes the question bank and published practice tests, including answers. Review that access policy before enabling paid content.
 - Admin access is granted to specific account IDs. Use the setup steps below to authorize your account.
 - Set `GOOGLE_CLIENT_ID` to a Google OAuth web client ID and allow the frontend's origin in Google Cloud. Existing password accounts keep using password sign-in.
 - To send password reset codes locally, configure `EMAIL_USER` and `EMAIL_PASS` with a Gmail address and its app password, or use the Brevo settings below.
@@ -151,6 +163,24 @@ curl.exe --fail-with-body "https://edu-mind-ai-pearl.vercel.app/api/auth/google/
 
 Both health responses should report `"storage":"mysql"`. The Google endpoint returns a client ID if configured. Use a test Gmail account to register, sign out and sign back in. Test Google sign-in with a different Gmail account. Reload `/examprep`, then `/examprep/ssc-chsl/library`, and confirm that you stay signed in. In AI Studio, upload a sample PDF, open its preview, ask a question and generate a quiz. In Admin, attach a test image to a question and upload a PDF in Library. On the Render service's **Deploys** page, select **Manual Deploy → Restart service**, then confirm the same session can still view the files and the question's image. [Render deploy and restart controls](https://render.com/docs/deploys)
 
+### Enable Razorpay question packages
+
+Each student gets 20 starting credits shared across GATE and SSC CHSL. Generating a custom Exam Prep mock uses one credit per question included. Saved mocks can be attempted again from Practice for free. Packages are 30 questions for ₹10, 60 for ₹20, 150 for ₹50 and 300 for ₹100.
+
+1. Use a separate MySQL database and deployment when testing. In Razorpay Test Mode, generate API keys and enable automatic payment capture. [Razorpay Standard Checkout setup](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/)
+2. In Render, add the values below under **EduMind-AI → Environment**. Enter the keys and webhook secret directly in Render.
+3. In Razorpay, go to **Account & Settings → Webhooks → Add New Webhook**. Set the URL to the Render service origin followed by `/api/examprep/payments/webhook`. Use the same webhook secret as Render and subscribe to `payment.captured`. [Razorpay payment webhooks](https://razorpay.com/docs/webhooks/payments/)
+4. Deploy both apps. In **Exam Prep → Practice → Generate Question Test**, confirm the 20 starting credits, generate a mock, retake it, and buy a package using test payment details. Confirm the balance increases only once. After testing, repeat the Razorpay setup in Live Mode with live credentials and the production Render webhook URL.
+
+| Render variable | Value |
+| --- | --- |
+| `EXAM_PREP_PAYMENTS_ENABLED` | `true` to turn on question balances and packages |
+| `RAZORPAY_KEY_ID` | Key ID from the matching Test or Live dashboard |
+| `RAZORPAY_KEY_SECRET` | Secret for that Key ID |
+| `RAZORPAY_WEBHOOK_SECRET` | Your webhook's signing secret |
+
+If a student closes Checkout during payment, they can check or reopen that order under **Question packages → Pending payments**. Razorpay can also confirm a captured payment through the webhook.
+
 ### Preserve local JSON records and uploads
 
 Stop the local backend before taking the backup if anyone may still be making changes. Run these commands from the project root in PowerShell. The backup stays outside the repository. The SQL export contains private account and study data, including password hashes.
@@ -195,3 +225,13 @@ ssh $renderSsh 'find /var/data/uploads -type f | wc -l'
 6. In **Admin → Library**, use **Add resource** to publish typed notes, a notes PDF, or a PYQ book PDF. Use **Edit** to update resource details or replace an attachment. Students can read notes and download PDFs from the [Study Library](http://localhost:3000/examprep/library).
 
 The import dialog includes a sample JSON array. MCQ uses an answer such as `"B"`, MSQ uses comma-separated choices such as `"A,C"`, and NAT uses a numerical answer string such as `"12.5"`. Include `questionType` explicitly for mixed-format imports.
+
+### Previous-year papers
+
+Open **Admin → GATE CS / IT → PYQs → Import GATE 2016–2024** and confirm with your admin password. The importer checks the current database before adding each paper. It skips any set with existing questions, including partial sets. If interrupted, run the import again. Deployments need the question manifests and images under `backend/content/gate-*`. Importing locally only changes the selected local database.
+
+The 2016–2023 images and keys come from the [IIT Guwahati archive](https://gate2026.iitg.ac.in/download.html) and [IISc archive](https://gate2024.iisc.ac.in/download/). These papers use the original printed questions as images. Subject and difficulty tags are estimates. The two 2024 sets reuse the existing project packages. Each GATE paper defaults to 65 questions and 180 minutes.
+
+Use **Edit set** to change the year, set name, duration, expected count or visibility. To prepare a paper privately, hide the set before filling it. The student PYQs page shows published sets once each number from 1 through the expected count appears exactly once. The questions are shared with Practice. Edits apply to new attempts and existing saved attempts retain their original questions.
+
+For official answer keys, use `MTA` to award marks to everyone or separate accepted answers with ` OR `, for example `C OR D`, `A,C,D OR C,D` or `3.7 to 3.8 OR 4.0 to 4.1`.

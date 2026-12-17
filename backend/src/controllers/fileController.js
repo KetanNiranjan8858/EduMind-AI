@@ -1,4 +1,4 @@
-import fs from 'fs';
+import fs from 'node:fs/promises';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
@@ -14,56 +14,55 @@ function determineFileType(mimeType, originalName) {
   return 'file';
 }
 
-/**
- * Handle multi-modal file uploads per workspace
- */
+async function removeFile(fullPath) {
+  if (!fullPath) return;
+  try {
+    await fs.unlink(fullPath);
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.warn('[EduMind API] File cleanup failed:', err.code || err.name);
+  }
+}
+
+async function saveSources(records) {
+  const rows = records.map(file => [
+    file.id, file.workspace_id, file.user_id, file.original_name, file.filename, file.file_path,
+    file.file_size, file.mime_type, file.file_type, file.is_note, file.note_content ?? null
+  ]);
+  try {
+    // A single insert keeps a failed upload from saving only part of the selection.
+    await db.query(
+      'INSERT INTO sources (id, workspace_id, user_id, original_name, filename, file_path, file_size, mime_type, file_type, is_note, note_content) VALUES ?',
+      [rows]
+    );
+  } catch (err) {
+    // A dropped MySQL connection can leave the commit outcome unknown. Keep those files.
+    if (db.getStorageMode() === 'json' || err.sqlState) {
+      await Promise.all(records.map(file => removeFile(sourceFilePath(file))));
+    }
+    throw err;
+  }
+}
+
 export async function uploadFiles(req, res) {
   try {
-    if (!req.files || req.files.length === 0) {
+    if (!req.files?.length) {
       return res.status(400).json({ success: false, message: 'No files were uploaded.' });
     }
 
-    const workspaceId = req.uploadWorkspaceId;
-    const userId = req.user.id;
-    const savedRecords = [];
-
-    for (const file of req.files) {
-      const id = uuidv4();
-      const fileType = determineFileType(file.mimetype, file.originalname);
-      const relativePath = path.relative(process.cwd(), file.path).replace(/\\/g, '/');
-
-      await db.query(
-        `INSERT INTO sources (id, workspace_id, user_id, original_name, filename, file_path, file_size, mime_type, file_type, is_note, note_content)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          id,
-          workspaceId,
-          userId,
-          file.originalname,
-          file.filename,
-          relativePath,
-          file.size,
-          file.mimetype,
-          fileType,
-          false,
-          null
-        ]
-      );
-
-      savedRecords.push({
-        id,
-        workspace_id: workspaceId,
-        user_id: userId,
-        original_name: file.originalname,
-        filename: file.filename,
-        file_path: relativePath,
-        file_size: file.size,
-        mime_type: file.mimetype,
-        file_type: fileType,
-        is_note: false,
-        created_at: new Date().toISOString()
-      });
-    }
+    const savedRecords = req.files.map(file => ({
+      id: uuidv4(),
+      workspace_id: req.uploadWorkspaceId,
+      user_id: req.user.id,
+      original_name: file.originalname,
+      filename: file.filename,
+      file_path: path.relative(process.cwd(), file.path).replace(/\\/g, '/'),
+      file_size: file.size,
+      mime_type: file.mimetype,
+      file_type: determineFileType(file.mimetype, file.originalname),
+      is_note: false,
+      created_at: new Date().toISOString()
+    }));
+    await saveSources(savedRecords);
 
     return res.status(201).json({
       success: true,
@@ -71,8 +70,8 @@ export async function uploadFiles(req, res) {
       files: savedRecords
     });
   } catch (err) {
-    console.error('[EduMind API] Upload error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to upload files', error: err.message });
+    console.error('[EduMind API] Upload error:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to upload files' });
   }
 }
 
@@ -85,42 +84,21 @@ export async function createNote(req, res) {
     const userId = req.user.id;
     if (!await canAccessWorkspace(workspaceId, userId)) return resourceNotFound(res);
 
-    if (!title || !title.trim()) {
-      return res.status(400).json({ success: false, message: 'Note title is required.' });
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 251) {
+      return res.status(400).json({ success: false, message: 'Enter a note title of 1–251 characters.' });
+    }
+    const noteContent = content ?? '';
+    if (typeof noteContent !== 'string') {
+      return res.status(400).json({ success: false, message: 'Note content must be text.' });
     }
 
-    const noteContent = content || '';
     const id = uuidv4();
-    const safeTitle = title.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
-    const filename = `note_${Date.now()}_${id}_${safeTitle}.txt`;
+    const filename = `note_${id}.txt`;
     const uploadDir = process.env.UPLOAD_DIR || 'uploads';
-
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-
     const filePath = path.join(uploadDir, filename);
-    fs.writeFileSync(filePath, noteContent, 'utf8');
-    const stats = fs.statSync(filePath);
+    await fs.mkdir(uploadDir, { recursive: true });
+    await fs.writeFile(filePath, noteContent, { encoding: 'utf8', flag: 'wx' });
     const relativePath = path.relative(process.cwd(), filePath).replace(/\\/g, '/');
-
-    await db.query(
-      `INSERT INTO sources (id, workspace_id, user_id, original_name, filename, file_path, file_size, mime_type, file_type, is_note, note_content)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        workspaceId,
-        userId,
-        `${title.trim()}.txt`,
-        filename,
-        relativePath,
-        stats.size,
-        'text/plain',
-        'note',
-        true,
-        noteContent
-      ]
-    );
 
     const record = {
       id,
@@ -129,13 +107,14 @@ export async function createNote(req, res) {
       original_name: `${title.trim()}.txt`,
       filename,
       file_path: relativePath,
-      file_size: stats.size,
+      file_size: Buffer.byteLength(noteContent),
       mime_type: 'text/plain',
       file_type: 'note',
       is_note: true,
       note_content: noteContent,
       created_at: new Date().toISOString()
     };
+    await saveSources([record]);
 
     return res.status(201).json({
       success: true,
@@ -143,8 +122,8 @@ export async function createNote(req, res) {
       note: record
     });
   } catch (err) {
-    console.error('[EduMind API] Create note error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to create note', error: err.message });
+    console.error('[EduMind API] Create note error:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to create note' });
   }
 }
 
@@ -166,8 +145,8 @@ export async function getAllSources(req, res) {
       sources: results
     });
   } catch (err) {
-    console.error('[EduMind API] Get sources error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to retrieve sources', error: err.message });
+    console.error('[EduMind API] Get sources error:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to retrieve sources' });
   }
 }
 
@@ -185,18 +164,9 @@ export async function deleteSource(req, res) {
 
     const record = records[0];
 
-    // Delete physical file from disk if it exists
-    const fullPath = sourceFilePath(record);
-    if (fullPath && fs.existsSync(fullPath)) {
-      try {
-        fs.unlinkSync(fullPath);
-      } catch (unlinkErr) {
-        console.warn(`[EduMind API] Could not delete disk file ${fullPath}:`, unlinkErr.message);
-      }
-    }
-
-    // Delete from DB
-    await db.query('DELETE FROM sources WHERE id = ?', [id]);
+    const result = await db.query('DELETE FROM sources WHERE id = ?', [id]);
+    if (!result.affectedRows) return resourceNotFound(res);
+    await removeFile(sourceFilePath(record));
 
     return res.json({
       success: true,
@@ -204,8 +174,8 @@ export async function deleteSource(req, res) {
       id
     });
   } catch (err) {
-    console.error('[EduMind API] Delete source error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to delete source', error: err.message });
+    console.error('[EduMind API] Delete source error:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to delete source' });
   }
 }
 
@@ -215,16 +185,20 @@ export async function downloadSource(req, res, next) {
     if (source?.user_id !== req.user.id || !await canAccessWorkspace(source.workspace_id, req.user.id)) {
       return resourceNotFound(res);
     }
-    const fullPath = sourceFilePath(source);
-    if (!fullPath) return resourceNotFound(res);
-    const filename = path.basename(fullPath);
-    const preview = /\.(pdf|png|jpe?g|gif|webp|mp4|mov|avi|mkv|txt|md)$/i.test(filename);
-    if (!preview) res.attachment(filename);
     res.set({
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "sandbox; default-src 'none'",
       'Cache-Control': 'private, no-store'
     });
+    // Notes live in the database even when the upload disk has been replaced.
+    if (source.is_note && typeof source.note_content === 'string') {
+      return res.type('text/plain').send(source.note_content);
+    }
+    const fullPath = sourceFilePath(source);
+    if (!fullPath) return resourceNotFound(res);
+    const filename = path.basename(fullPath);
+    const preview = /\.(pdf|png|jpe?g|gif|webp|mp4|mov|avi|mkv|txt|md)$/i.test(filename);
+    if (!preview) res.attachment(filename);
     res.sendFile(fullPath, err => {
       if (!err) return;
       if (err.status === 404 && !res.headersSent) return resourceNotFound(res);

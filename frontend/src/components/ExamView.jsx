@@ -1,6 +1,8 @@
 import { isExamPrepTrack } from '../data/examTracks';
 import QuestionAnswerInput from './QuestionAnswerInput';
 import QuestionImage from './QuestionImage';
+import ModalDialog from './ModalDialog';
+import ThemeToggle from './ThemeToggle';
 import ReportQuestionButton from './examprep/ReportQuestionButton';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -17,6 +19,7 @@ import {
 } from 'lucide-react';
 import { getQuestionRules, hasResponse, formatTime, cleanQuestionStatement } from '../utils/helpers';
 import { studyQuestionKey } from '../utils/studyProgress';
+import { readDraft, saveDraft } from '../utils/examDrafts';
 
 export default function ExamView(props) {
   const { quiz, onExit } = props;
@@ -27,7 +30,7 @@ export default function ExamView(props) {
           <AlertCircle className="w-12 h-12 text-[#173F3D] mx-auto mb-4" />
           <h2 className="text-lg font-bold text-[#1C1917] mb-2">No Active Exam Data</h2>
           <p className="text-xs text-[#78716C] mb-6 leading-relaxed">
-            The exam session could not be located in local storage. Please return to the AI Studio and launch a generated paper.
+            This exam has no available questions. Return to your dashboard to choose another paper.
           </p>
           <button
             onClick={onExit}
@@ -49,10 +52,8 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
 
   const examStorageKey = "edumind_cbt_session_" + accountKey + "_" + (quiz.sessionId || quiz.generatedAt || 'active');
   const saved = useRef(null);
-  if (saved.current === null) {
-    try { saved.current = JSON.parse(localStorage.getItem(examStorageKey)) || {}; }
-    catch { saved.current = {}; }
-  }
+  if (saved.current === null) saved.current = readDraft(examStorageKey) || {};
+  const [temporary, setTemporary] = useState(Boolean(quiz.temporary));
   const duration = Math.max(1, Math.round((Number(quiz.timeLimitMinutes) || totalQuestions) * 60));
   const [deadline] = useState(() => quiz.deadline || saved.current.deadline || Date.now() + duration * 1000);
   const [remaining, setRemaining] = useState(() => Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
@@ -67,6 +68,7 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
   const activeQuestion = questions[currentIndex];
   const activeQuestionId = activeQuestion.id ?? currentIndex + 1;
   const rules = getQuestionRules(activeQuestion);
+  const lastQuestion = currentIndex === totalQuestions - 1;
 
   useEffect(() => {
     function updateCountdown() {
@@ -87,20 +89,8 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
   // Save session state to localStorage on update
   useEffect(() => {
     if (submitted.current) return;
-    try {
-      localStorage.setItem(
-        examStorageKey,
-        JSON.stringify({
-          userAnswers,
-          questionStatus,
-          questionTimes,
-          currentIndex,
-          deadline
-        })
-      );
-    } catch (e) {
-      // quota or local storage restriction
-    }
+    const persisted = saveDraft(examStorageKey, { userAnswers, questionStatus, questionTimes, currentIndex, deadline });
+    if (!persisted) setTemporary(true);
   }, [userAnswers, questionStatus, questionTimes, currentIndex, examStorageKey, deadline]);
 
   // Per-question active time counter (tracks time spent on current question)
@@ -145,9 +135,8 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
       [activeQuestionId]: hasAnswer ? 'answered' : 'not_answered'
     }));
 
-    if (currentIndex < totalQuestions - 1) {
-      goToQuestion(currentIndex + 1);
-    }
+    if (lastQuestion) setShowSubmitModal(true);
+    else goToQuestion(currentIndex + 1);
   }
 
   function handleMarkForReviewAndNext() {
@@ -166,7 +155,7 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
 
     // If moving to a question that hasn't been visited, mark it as not_answered
     const targetQ = questions[index];
-    const targetId = targetQ.id !== undefined ? targetQ.id : index + 1;
+    const targetId = targetQ.id ?? index + 1;
 
     setQuestionStatus((prev) => {
       if (prev[targetId] === 'not_visited' || !prev[targetId]) {
@@ -185,7 +174,6 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
   function handleFinalSubmit() {
     if (submitted.current) return;
     submitted.current = true;
-    try { localStorage.removeItem(examStorageKey); } catch {}
     const timeLeft = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     onSubmitExam({
       quiz, userAnswers, questionTimes,
@@ -205,7 +193,7 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
   };
 
   questions.forEach((q, idx) => {
-    const qId = q.id !== undefined ? q.id : idx + 1;
+    const qId = q.id ?? idx + 1;
     const st = questionStatus[qId] || 'not_visited';
     if (statusCounts[st] !== undefined) {
       statusCounts[st]++;
@@ -215,25 +203,26 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
   });
 
   return (
-    <div className="min-h-screen bg-dark-950 text-slate-100 flex h-dvh flex-col overflow-hidden">
+    <div className="bg-dark-950 text-slate-100 flex h-dvh flex-col overflow-hidden">
       <header className="shrink-0 border-b border-sand-300 bg-white px-3 py-2.5 sm:px-5">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 md:flex-nowrap">
           <div className="flex min-w-0 flex-auto items-center gap-2 sm:gap-3 md:flex-1">
             <div className="hidden shrink-0 rounded-lg bg-teal-800 p-2 text-white sm:block">
               <Award className="h-5 w-5" />
             </div>
-            <h1 className="text-sm font-bold leading-snug text-slate-100">
+            <h1 title={quiz.quizTitle} className="mr-auto min-w-0 line-clamp-2 break-words text-sm font-bold leading-snug text-slate-100">
               {quiz.quizTitle || 'CBT Examination Portal'}
             </h1>
             <span className="shrink-0 rounded-full border border-sand-300 bg-cream-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
               {quiz.difficulty || 'Medium'}
             </span>
+            <ThemeToggle />
           </div>
 
-          <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto md:shrink-0">
-            <div className="flex min-h-9 items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-teal-900">
+          <div className="grid w-full grid-cols-2 items-center gap-1.5 min-[480px]:flex min-[480px]:justify-between md:w-auto md:shrink-0">
+            <div className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-2 text-teal-900">
               <Clock className="h-4 w-4 shrink-0" />
-              <span className="text-xs font-medium">Time left</span>
+              <span className="sr-only text-xs font-medium sm:not-sr-only">Time left</span>
               <span className="font-mono text-sm font-bold tabular-nums">{formatTime(remaining)}</span>
             </div>
             <button type="button" onClick={onExit} title="The countdown continues while you are away"
@@ -252,7 +241,7 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
             <button
               type="button"
               onClick={() => setShowSubmitModal(true)}
-              className="flex min-h-9 items-center gap-1.5 rounded-lg bg-teal-800 px-2.5 text-xs font-semibold text-white hover:bg-teal-900"
+              className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-teal-800 px-2.5 text-xs font-semibold text-white hover:bg-teal-900"
             >
               <Send className="hidden h-4 w-4 sm:block" />
               <span>Submit exam</span>
@@ -260,11 +249,12 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
           </div>
         </div>
       </header>
+      {temporary && <p className="app-notice" role="status">Browser storage is unavailable. Keep this tab open and avoid refreshing until you submit.</p>}
 
       <div className="relative flex min-h-0 flex-1">
         <main className={`${showQuestionPalette ? 'hidden' : 'flex'} min-w-0 flex-1 flex-col md:flex md:border-r md:border-sand-300`}>
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-sand-300 bg-cream-50 px-4 py-2.5 text-xs sm:px-6">
-            <span className="text-sm font-bold text-slate-100">Question {currentIndex + 1} of {totalQuestions}</span>
+            <h2 aria-live="polite" aria-atomic="true" className="text-sm font-bold text-slate-100">Question {currentIndex + 1} of {totalQuestions}</h2>
             <span className="text-slate-300">
               {rules.type} · Marks <strong className="text-emerald-800">+{rules.marks}</strong>
               <span className="mx-1.5" aria-hidden="true">·</span>
@@ -272,7 +262,8 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
             </span>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div key={activeQuestionId} role="region" aria-label="Question and answer options" tabIndex={0}
+            className="min-h-0 flex-1 overflow-y-auto">
             <div className="max-w-3xl space-y-5 p-4 sm:p-7">
               {activeQuestion.important && <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800"><Star size={15} aria-hidden="true" /> Important question</p>}
               {activeQuestion.questionCode && <p className="break-all font-mono text-xs text-slate-300">Question ID {activeQuestion.questionCode}</p>}
@@ -290,7 +281,7 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
           </div>
 
           {/* Bottom Controls Bar */}
-          <footer className="grid shrink-0 grid-cols-2 gap-2 border-t border-sand-300 bg-white p-2.5 sm:p-4 lg:flex lg:items-center lg:justify-between">
+          <footer className="grid shrink-0 grid-cols-2 gap-2 border-t border-sand-300 bg-white p-2.5 sm:max-md:grid-cols-4 lg:flex lg:items-center lg:justify-between">
             <div className="contents lg:flex lg:items-center lg:gap-2">
               <button
                 type="button"
@@ -308,7 +299,7 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
                 className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
               >
                 <Bookmark className="h-3.5 w-3.5 shrink-0" />
-                <span>Mark for Review & Next</span>
+                <span>{lastQuestion ? 'Mark for review' : 'Mark & next'}</span>
               </button>
             </div>
 
@@ -328,7 +319,7 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
                 onClick={handleSaveAndNext}
                 className="flex min-h-10 items-center justify-center gap-1 rounded-lg bg-teal-800 px-3 text-xs font-semibold text-white hover:bg-teal-900"
               >
-                <span>Save & Next</span>
+                <span>{lastQuestion ? 'Save & review' : 'Save & next'}</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
@@ -380,7 +371,7 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
             </div>
             <div className="grid grid-cols-5 gap-2.5">
               {questions.map((q, idx) => {
-                const qId = q.id !== undefined ? q.id : idx + 1;
+                const qId = q.id ?? idx + 1;
                 const status = questionStatus[qId] || 'not_visited';
                 const isCurrent = idx === currentIndex;
 
@@ -418,8 +409,8 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
 
       {/* Submit Confirmation Modal */}
       {showSubmitModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-dark-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-5">
+        <ModalDialog label="Submit examination" onClose={() => setShowSubmitModal(false)} className="max-w-md">
+          <div className="bg-dark-900 border border-slate-700 rounded-2xl w-full shadow-2xl p-4 sm:p-6 space-y-4">
             <div className="flex items-center gap-3">
               <div className="p-2.5 bg-brand-500/10 text-brand-400 rounded-xl border border-brand-500/20">
                 <Shield className="w-6 h-6" />
@@ -431,7 +422,7 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
             </div>
 
             {/* Summary Grid */}
-            <div className="grid grid-cols-2 gap-3 p-4 bg-dark-950 rounded-xl border border-slate-800 text-xs">
+            <div className="grid gap-1 rounded-xl bg-dark-950 p-2 text-sm min-[430px]:grid-cols-2">
               <div className="flex items-center justify-between p-2 rounded bg-dark-900">
                 <span className="text-slate-400">Total Questions:</span>
                 <strong className="text-slate-100 font-mono">{totalQuestions}</strong>
@@ -451,27 +442,28 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
             </div>
 
             <div className="text-xs text-amber-900 bg-amber-500/10 p-3 rounded-xl border border-amber-500/20">
-              ⚠️ Once submitted, you cannot resume or alter your responses. You will be taken immediately to the Analytics & Review Dashboard.
+              Answers marked for review still count. You can’t change any answers after submission.
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
+                data-initial-focus
                 onClick={() => setShowSubmitModal(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 rounded-xl transition-colors"
+                className="px-3 py-2 text-sm font-semibold text-teal-800 hover:bg-cream-50 rounded-xl"
               >
                 Resume Test
               </button>
               <button
                 type="button"
                 onClick={handleFinalSubmit}
-                className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-emerald-600/25 transition-all"
+                className="px-4 py-2.5 bg-teal-800 hover:bg-teal-900 text-white text-sm font-semibold rounded-xl"
               >
-                Yes, Submit Paper
+                Submit paper
               </button>
             </div>
           </div>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

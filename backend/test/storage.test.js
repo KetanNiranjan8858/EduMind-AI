@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import mysql from 'mysql2/promise';
 import { hashPassword } from '../src/utils/security.js';
+import { capturedForPurchase, questionPackages, questionPricePaise } from '../src/utils/examPrepPayments.js';
+import db from '../src/config/db.js';
+import { getExamPrepTests } from '../src/controllers/examPrepController.js';
 
 const mysqlPort = Number(process.env.EDUMIND_TEST_MYSQL_PORT);
 const userId = 'fixture-admin';
@@ -79,6 +83,28 @@ async function exercisePersistence(t, mode) {
     }]
   }));
   await writeFile(prepFile, JSON.stringify({ exam_prep_questions: [legacyQuestion] }));
+  const providerFixture = pathToFileURL(path.join(dataDir, 'razorpay-fixture.mjs'));
+  if (mode === 'mysql') {
+    await writeFile(providerFixture, `
+      const originalFetch = globalThis.fetch;
+      const order = { id: 'order_Fixture1', amount: 1000, currency: 'INR' };
+      const payment = { id: 'pay_Fixture1', order_id: order.id, amount: order.amount,
+        currency: 'INR', status: 'captured', amount_refunded: 0 };
+      globalThis.fetch = async (url, init) => {
+        if (url === 'https://api.razorpay.com/v1/orders') {
+          const input = JSON.parse(init.body);
+          if (input.amount !== order.amount || input.currency !== order.currency || input.partial_payment !== false) {
+            return new Response(null, { status: 400 });
+          }
+          return Response.json(order);
+        }
+        if (url === 'https://api.razorpay.com/v1/payments/pay_Fixture1') return Response.json(payment);
+        if (url === 'https://api.razorpay.com/v1/orders/order_Fixture1/payments') return Response.json({ items: [payment] });
+        if (String(url).startsWith('https://api.razorpay.com/')) throw new Error('Unexpected provider request');
+        return originalFetch(url, init);
+      };
+    `);
+  }
   const originalPrepContent = await readFile(prepFile, 'utf8');
   const mysqlFixture = mode === 'mysql' ? await prepareMySQL(mysqlPort, passwordHash) : null;
   if (mysqlFixture) t.after(() => mysqlFixture.db.end());
@@ -119,13 +145,15 @@ async function exercisePersistence(t, mode) {
   async function start({ database = mysqlFixture?.name || 'unused', signIn = true } = {}) {
     cookie = null;
     startupOutput = '';
-    processHandle = spawn(process.execPath, ['src/app.js'], {
+    processHandle = spawn(process.execPath, [...(mysqlFixture ? ['--import', providerFixture.href] : []), 'src/app.js'], {
       cwd: new URL('../', import.meta.url),
       env: {
         ...process.env, NODE_ENV: 'test', PORT: String(port), DB_MODE: mode, DB_HOST: '127.0.0.1',
         DB_NAME: database, DB_USER: 'root', DB_PASSWORD: '',
         DB_PORT: mysqlFixture ? String(mysqlPort) : '1', EDUMIND_DATA_DIR: dataDir,
-        UPLOAD_DIR: path.join(dataDir, 'uploads'), ADMIN_USER_IDS: userId, GEMINI_API_KEY: ''
+        UPLOAD_DIR: path.join(dataDir, 'uploads'), ADMIN_USER_IDS: userId, GEMINI_API_KEY: '',
+        EXAM_PREP_PAYMENTS_ENABLED: String(Boolean(mysqlFixture)), RAZORPAY_KEY_ID: 'rzp_test_Fixture1',
+        RAZORPAY_KEY_SECRET: 'test-signing-fixture', RAZORPAY_WEBHOOK_SECRET: 'webhook-signing-fixture'
       },
       stdio: ['ignore', 'pipe', 'pipe']
     });
@@ -143,6 +171,14 @@ async function exercisePersistence(t, mode) {
   }
 
   await start();
+  const workspace = (await request('/api/workspaces', { method: 'POST', payload: { name: 'Fixture studio' }, expected: 201 })).workspace;
+  const workspaceQuery = '?workspaceId=' + workspace.id;
+  const documents = new FormData();
+  for (const name of ['one', 'two']) {
+    documents.append('files', new Blob([name], { type: 'text/plain' }), name + '.txt');
+  }
+  await request('/api/files/upload' + workspaceQuery, { method: 'POST', form: documents, expected: 201 });
+  await request('/api/files/note', { method: 'POST', payload: { workspaceId: workspace.id, title: 'Intro', content: 'Summary' }, expected: 201 });
   const topicDraft = { examId: 'gate_cs', subjectId: 'os', name: 'Reusable scheduling topic' };
   const addTopic = payload => request('/api/admin/topics', { method: 'POST', payload, expected: 201 });
   assert.equal((await addTopic(topicDraft)).created, true);
@@ -173,6 +209,8 @@ async function exercisePersistence(t, mode) {
   });
   assert.equal(easyMock.difficulty, 'Easy');
   assert.ok(easyMock.questions.every(question => question.difficulty === 'Easy'));
+  const savedMocks = await request('/api/examprep/tests' + sscQuery);
+  assert.deepEqual(savedMocks.tests.slice(0, 2).map(test => test.id), [easyMock.id, sscMock.quiz.id]);
   await request('/api/examprep/generate', {
     method: 'POST', payload: { examId: 'ssc_chsl', difficulty: 'Hard', questionCount: 2 }, expected: 404
   });
@@ -183,6 +221,73 @@ async function exercisePersistence(t, mode) {
   });
   const { quiz: publishedSsc } = await request('/api/examprep/generate', { method: 'POST', payload: weeklySsc });
   assert.ok(publishedSsc.weeklyChallenge?.week);
+  const editWeekly = { examId: 'ssc_chsl', title: 'Corrected weekly paper', timeLimitMinutes: 12, refreshQuestions: true };
+  const editUrl = '/api/admin/tests/' + publishedSsc.id;
+  await request(editUrl, { method: 'PATCH', payload: { ...editWeekly, examId: 'gate_cs' }, expected: 404 });
+  await request(editUrl, { method: 'PATCH', payload: { ...editWeekly, timeLimitMinutes: 31 }, expected: 400 });
+  await request('/api/admin/tests/' + easyMock.id, { method: 'PATCH', payload: editWeekly, expected: 404 });
+  await request(editUrl, { method: 'PATCH', payload: editWeekly });
+  const updatedWeekly = (await request('/api/examprep/tests' + sscQuery)).tests.find(item => item.id === publishedSsc.id);
+  assert.equal(updatedWeekly.title, editWeekly.title);
+  assert.equal(updatedWeekly.timeLimitMinutes, 12);
+  assert.equal(updatedWeekly.questions[0].dbQuestionId, sscQuestions[0].id);
+  assert.deepEqual(updatedWeekly.weeklyChallenge, publishedSsc.weeklyChallenge);
+  if (mysqlFixture) {
+    const adminCookie = cookie;
+    cookie = null;
+    await request('/api/auth/login', { method: 'POST', payload: { email: studentEmail, password } });
+    const studentCookie = cookie;
+    const payments = '/api/examprep/payments';
+    assert.equal((await request(payments)).remainingQuestions, 20);
+    const generate = (questionCount, generationId = randomUUID()) => request('/api/examprep/generate', {
+      method: 'POST', payload: { examId: 'ssc_chsl', questionCount, generationId, repeatMode: 'full' }
+    });
+    const generationId = randomUUID();
+    const first = await generate(8, generationId);
+    assert.equal(first.remainingQuestions, 12);
+    assert.equal((await generate(8, generationId)).quiz.id, first.quiz.id);
+    assert.equal((await request(payments)).remainingQuestions, 12);
+    assert.equal((await generate(8)).remainingQuestions, 4);
+    assert.deepEqual((await generate(8)).insufficientQuestions, { remainingQuestions: 4, neededQuestions: 8 });
+    const finalFreeMocks = await Promise.all([generate(4), generate(4)]);
+    assert.equal(finalFreeMocks.filter(result => result.quiz).length, 1);
+    assert.deepEqual(finalFreeMocks.find(result => result.insufficientQuestions).insufficientQuestions,
+      { remainingQuestions: 0, neededQuestions: 4 });
+    await request('/api/history', { method: 'POST', expected: 201, payload: {
+      quiz: { ...first.quiz, sessionId: 'credit-test-retake-one' }, category: 'examprep', userAnswers: { 1: 'A' }
+    } });
+    await request('/api/history', { method: 'POST', expected: 201, payload: {
+      quiz: { ...first.quiz, sessionId: 'credit-test-retake-two' }, category: 'examprep', userAnswers: { 1: 'A' }
+    } });
+    assert.equal((await request(payments)).remainingQuestions, 0);
+    const orderRequest = { method: 'POST', payload: { questionCount: 30 } };
+    const { checkout } = await request(payments + '/orders', { ...orderRequest, expected: 201 });
+    assert.equal(checkout.amount, 1000);
+    assert.equal((await request(payments + '/orders', orderRequest)).checkout.id, checkout.id);
+    const confirm = payments + '/' + checkout.id + '/confirm';
+    const payment = { razorpay_order_id: checkout.orderId, razorpay_payment_id: 'pay_Fixture1' };
+    const confirmRequest = { method: 'POST', payload: { ...payment,
+      razorpay_signature: createHmac('sha256', 'test-signing-fixture').update(checkout.orderId + '|pay_Fixture1').digest('hex') } };
+    cookie = adminCookie;
+    await request(confirm, { ...confirmRequest, expected: 404 });
+    cookie = studentCookie;
+    await request(confirm, { ...confirmRequest, payload: { ...payment, razorpay_signature: '0'.repeat(64) }, expected: 400 });
+    assert.equal((await request(payments)).remainingQuestions, 0);
+    const webhookBody = JSON.stringify({ event: 'payment.captured', payload: {
+      payment: { entity: { id: 'pay_Fixture1', order_id: checkout.orderId } }
+    } });
+    const webhook = () => fetch(base + payments + '/webhook', { method: 'POST', body: webhookBody, headers: {
+      'Content-Type': 'application/json',
+      'X-Razorpay-Signature': createHmac('sha256', 'webhook-signing-fixture').update(webhookBody).digest('hex')
+    } });
+    const [confirmation, delivery] = await Promise.all([request(confirm, confirmRequest), webhook()]);
+    assert.equal(delivery.status, 200);
+    assert.equal(confirmation.remainingQuestions, 30);
+    assert.equal((await webhook()).status, 200);
+    assert.equal((await request(payments)).remainingQuestions, 30);
+    assert.equal((await generate(8)).remainingQuestions, 22);
+    cookie = adminCookie;
+  }
   assert.ok((await request('/api/examprep/tests' + sscQuery)).tests.some(test => test.id === publishedSsc.id));
   assert.ok(!(await request('/api/examprep/tests')).tests.some(test => test.id === publishedSsc.id));
 
@@ -257,6 +362,9 @@ async function exercisePersistence(t, mode) {
   const prep = await request('/api/history', { method: 'POST', payload: prepPayload, expected: 201 });
   const repeated = await request('/api/history', { method: 'POST', payload: prepPayload, expected: 201 });
   assert.equal(repeated.attemptId, prep.attemptId);
+  await request('/api/history', {
+    method: 'POST', payload: { ...prepPayload, quiz: { ...prepPayload.quiz, id: 'other-mock' } }, expected: 409
+  });
 
   await request('/api/examprep/practice-activity', {
     method: 'POST', payload: { id: 'practice-persistence', attempted: 2, completedAt: Date.now() }, expected: 201
@@ -302,8 +410,17 @@ async function exercisePersistence(t, mode) {
     assert.equal(logout.status, 204);
     await request('/api/auth/session', { expected: 401 });
     await request('/api/auth/login', { method: 'POST', payload: { email, password } });
+    const restoredAdminCookie = cookie;
+    cookie = null;
+    await request('/api/auth/login', { method: 'POST', payload: { email: studentEmail, password } });
+    assert.equal((await request('/api/examprep/payments')).remainingQuestions, 22);
+    assert.equal((await request('/api/examprep/tests' + sscQuery)).tests.filter(saved => saved.isPrivate).length, 4);
+    cookie = restoredAdminCookie;
   }
   const { groups: savedTopics } = await request('/api/admin/topics?examId=gate_cs&subjectId=os');
+  const { sources } = await request('/api/files' + workspaceQuery);
+  assert.deepEqual(sources.map(source => source.original_name).sort(), ['Intro.txt', 'one.txt', 'two.txt']);
+  assert.equal(sources.find(source => source.is_note).note_content, 'Summary');
   assert.deepEqual(savedTopics[0].topics.find(topic => topic.name === topicDraft.name), { name: topicDraft.name, count: 0 });
   const sscTopics = await request('/api/admin/topics?examId=ssc_chsl');
   assert.ok(!Object.values(sscTopics.topics).flat().includes(topicDraft.name));
@@ -344,6 +461,8 @@ async function exercisePersistence(t, mode) {
   assert.equal(report.question, 'Select two answers');
   assert.equal((await request('/api/admin/question-reports?subjectId=cn')).total, 0);
   assert.deepEqual((await request('/api/admin/questions?questionId=' + questionId)).questions.map(question => question.id), [questionId]);
+  assert.equal((await request('/api/admin/questions?examId=gate_cs&questionId=' + questionId)).total, 1);
+  assert.equal((await request('/api/admin/questions?examId=ssc_chsl&questionId=' + questionId)).total, 0);
   await request('/api/admin/question-reports/' + report.id + '/resolve', { method: 'PATCH' });
   assert.equal((await request(reportQuery)).total, 0);
   const resolved = await request('/api/admin/question-reports?status=resolved');
@@ -479,6 +598,72 @@ async function exercisePersistence(t, mode) {
   assert.equal(graded[0].incorrect_count, 2);
   assert.equal(graded[0].accuracy_percentage, 50);
   assert.equal(graded[0].overall_percentage, 52);
+  for (const [examId, subjectId, set] of [['gate_cs', 'aptitude', 'CS1'], ['ssc_chsl', 'ssc_quant', '15 July, Shift 1']]) {
+    const pyq = { year: 2025, set, number: 7 };
+    const draft = { examId, subjectId, questionText: 'What is 4 + 5?', questionType: 'NAT', correctAnswer: '9', pyq };
+    const { questionId: id } = await request('/api/admin/questions', { method: 'POST', payload: draft, expected: 201 });
+    await request('/api/admin/questions', { method: 'POST', payload: draft, expected: 409 });
+    const url = '/api/admin/questions?source=pyq&examId=' + examId + '&pyqSet=' + encodeURIComponent(set);
+    const before = await request(url + '&pyqYear=2025');
+    assert.equal(before.total, 1);
+    assert.deepEqual(before.questions[0].pyq, { ...pyq, body: draft.questionText });
+    const topics = await request('/api/admin/topics?source=pyq&examId=' + examId);
+    assert.deepEqual(topics.pyqPapers, [{ year: 2025, set }]);
+    const update = (payload, expected = 200) => request('/api/admin/questions/' + id, { method: 'PUT', payload, expected });
+    await update({ ...draft, examId: examId === 'gate_cs' ? 'ssc_chsl' : 'gate_cs' }, 404);
+    await update({ ...draft, pyq: { ...pyq, year: 'bad' } }, 400);
+    await update({ ...draft, topic: before.questions[0].topic, pyq: { ...pyq, year: 2026 }, questionText: 'Edited question' });
+    assert.equal((await request(url + '&pyqYear=2025')).total, 0);
+    const [edited] = (await request(url + '&pyqYear=2026')).questions;
+    assert.equal(edited.pyq.body, 'Edited question');
+    assert.ok(edited.topic.includes('2026'));
+    const publicRow = (await request('/api/examprep/questions?examId=' + examId)).questions.find(row => row.id === id);
+    assert.equal(publicRow.pyqYear, 2026);
+    assert.match(publicRow.question, /^\(PYQ\)/);
+    const catalog = async () => (await request('/api/examprep/pyq-papers?examId=' + examId)).papers;
+    const saveSet = (payload, expected = 200) => request('/api/admin/pyq-papers', { method: 'PUT', payload, expected });
+    const start = (payload, expected = 200) => request('/api/examprep/pyq-papers/start', { method: 'POST', payload, expected });
+    assert.equal((await catalog()).length, 0);
+    const paper = { examId, year: 2024, set: 'Set B', questionCount: 1, timeLimitMinutes: 12, published: true };
+    await saveSet({ ...paper, original: { year: 2026, set } });
+    await saveSet(paper, 409);
+    await start(paper, 404);
+    const managed = (await request('/api/admin/pyq-papers?examId=' + examId)).papers;
+    assert.deepEqual(managed[0].missing, [1]);
+    const numbered = { ...draft, pyq: { year: paper.year, set: paper.set, number: 1 } };
+    await update(numbered);
+    const [entry] = await catalog();
+    assert.equal(entry.set, 'Set B');
+    assert.equal(entry.questions, undefined);
+    const { quiz } = await start(paper);
+    assert.equal(quiz.questions[0].dbQuestionId, id);
+    assert.equal(quiz.timeLimitMinutes, 12);
+    assert.equal(quiz.questions[0].pyqPaper.year, 2024);
+    assert.ok(!(await request('/api/examprep/tests?examId=' + examId)).tests.some(row => row.id === quiz.id));
+    await update({ ...numbered, questionText: 'What is 3 + 6?' });
+    assert.notEqual((await start(paper)).quiz.id, quiz.id);
+    await saveSet({ ...paper, original: paper, published: false });
+    assert.equal((await catalog()).length, 0);
+    await start(paper, 404);
+    await update({ ...draft, topic: edited.topic, pyq: null });
+    assert.equal((await request('/api/admin/questions?source=pyq&examId=' + examId)).total, 0);
+  }
+  const uploadPaper = payload => request('/api/admin/pyq-papers/import', { method: 'POST', payload });
+  const archivePaper = { examId: 'gate_cs', year: 2023, set: 'CS' };
+  const partial = { year: 2016, set: 'CS2', number: 8 };
+  await request('/api/admin/questions', { method: 'POST', expected: 201, payload: {
+    examId: 'gate_cs', subjectId: 'aptitude', questionText: 'Keep this draft', questionType: 'NAT', correctAnswer: '1', pyq: partial
+  } });
+  assert.equal((await uploadPaper({ ...partial, examId: 'gate_cs' })).added, 0);
+  assert.equal((await uploadPaper(archivePaper)).added, 65);
+  assert.equal((await uploadPaper(archivePaper)).added, 0);
+  const catalog = await request('/api/admin/pyq-papers?examId=gate_cs');
+  assert.equal(catalog.archive.length, 13);
+  assert.equal(catalog.papers.find(p => p.year === 2016).availableCount, 1);
+  const started = await request('/api/examprep/pyq-papers/start', { method: 'POST', payload: archivePaper });
+  assert.equal(started.quiz.questions.length, 65);
+  assert.equal(started.quiz.timeLimitMinutes, 180);
+  assert.ok(started.quiz.questions.every(q => q.imageUrl.endsWith('.webp')));
   if (mysqlFixture) {
     await stop();
     await start({ database: 'edumind_test_' + randomUUID().replaceAll('-', ''), signIn: false });
@@ -489,7 +674,33 @@ async function exercisePersistence(t, mode) {
   }
 }
 
+test('saved mocks sort newest first even when the database returns unordered rows with equal seconds', async t => {
+  const created_at = new Date('2026-01-01T00:00:00Z');
+  const stamp = created_at.getTime();
+  const earlier = { id: `test_${stamp + 100}_abc`, created_at, questions_json: '[]' };
+  const later = { id: 'test_paid', created_at, questions_json: JSON.stringify({
+    ownerId: 'student', questions: [], generation: { generatedAt: stamp + 900 }
+  }) };
+  const oldest = { ...earlier, id: 'legacy', created_at: new Date(stamp - 1000) };
+  t.mock.method(db, 'query', async () => [earlier, oldest, later]);
+  t.mock.method(db, 'getQuestionSubjectCodes', async () => ({}));
+  const response = await getExamPrepTests({ query: {}, userId: 'student' }, { json: data => data });
+  assert.deepEqual(response.tests.map(test => test.id), [later.id, earlier.id, oldest.id]);
+});
+
 test('JSON question and attempt writes survive an API restart', async t => exercisePersistence(t, 'json'));
+test('packages use whole rupees and credit only the matching captured payment', () => {
+  assert.equal(questionPricePaise(20), 700);
+  assert.deepEqual(questionPackages.map(pack => pack.amount), [1000, 2000, 5000, 10000]);
+  const purchase = { amount_paise: 1000, razorpay_order_id: 'order_Fixture1' };
+  const payment = { id: 'pay_Fixture1', order_id: purchase.razorpay_order_id, currency: 'INR',
+    amount: purchase.amount_paise, status: 'captured', amount_refunded: 0 };
+  assert.equal(capturedForPurchase(payment, purchase), true);
+  for (const change of [{ amount: 100 }, { currency: 'USD' }, { order_id: 'order_Other' },
+    { status: 'authorized' }, { amount_refunded: 1000 }]) {
+    assert.equal(capturedForPurchase({ ...payment, ...change }, purchase), false);
+  }
+});
 test('MySQL migrates legacy questions and keeps reads and writes on MySQL', {
   skip: !mysqlPort && 'set EDUMIND_TEST_MYSQL_PORT for a disposable local MySQL instance'
 }, async t => exercisePersistence(t, 'mysql'));

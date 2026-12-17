@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, BookOpen, ExternalLink, Flag, LayoutDashboard, Library, Mail, Plus, ShieldCheck, Sparkles, Users } from 'lucide-react';
-import { examDashboardStatus, examTracks, getExamTrack, registerExamTrack, setExamDashboardStatus } from '../../data/examTracks';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, BookOpen, ExternalLink, FileText, Flag, LayoutDashboard, Library, Mail, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { examDashboardStatus, examTracks, getExamTrack, setExamDashboardStatus } from '../../data/examTracks';
 import { fetchCandidateMessages } from '../../utils/api';
 import ThemeToggle from '../ThemeToggle';
 import AdminExamDashboard from './AdminExamDashboard';
@@ -10,38 +10,36 @@ import AdminMockTestManager from './AdminMockTestManager';
 import AdminStudentManager from './AdminStudentManager';
 import AdminLibraryManager from './AdminLibraryManager';
 import AdminCandidateMessages from './AdminCandidateMessages';
-import AdminCreateExamDashboard from './AdminCreateExamDashboard';
 
 const sections = [
+  { id: 'dashboard', label: 'Edit Dashboard', icon: LayoutDashboard },
   { id: 'questions', label: 'Question Bank', icon: BookOpen },
+  { id: 'pyqs', label: 'PYQs', icon: FileText },
+  { id: 'mocktests', label: 'Mock Tests', icon: Sparkles },
+  { id: 'library', label: 'Library', icon: Library },
   { id: 'reports', label: 'Reported Questions', icon: Flag },
   { id: 'messages', label: 'Candidate Messages', icon: Mail },
-  { id: 'students', label: 'Students', icon: Users },
-  { id: 'library', label: 'Library', icon: Library },
-  { id: 'mocktests', label: 'Mock Tests', icon: Sparkles },
-  { id: 'dashboard', label: 'Dashboard Settings', icon: LayoutDashboard }
+  { id: 'students', label: 'Students', icon: Users }
 ];
 
 export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDashboard, onLaunchExam }) {
   const [examId, setExamId] = useState('gate_cs');
   const exam = getExamTrack(examId);
   const [activeSection, setActiveSection] = useState('questions');
-  const [showCreate, setShowCreate] = useState(false);
   const [, refreshVisibility] = useState(0);
   const [messageCounts, setMessageCounts] = useState({});
+  const viewport = useRef(null);
+  const content = useRef(null);
   const navLink = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sand-300 bg-white px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50';
-
-  function openNewDashboard({ exam: createdExam, status }) {
-    registerExamTrack(createdExam);
-    setExamDashboardStatus(createdExam.id, status);
-    setExamId(createdExam.id);
-    setActiveSection('dashboard');
-    setShowCreate(false);
-  }
 
   function updateMessageCount(scope, count) {
     setMessageCounts(previous => ({ ...previous, [scope]: count }));
   }
+
+  useEffect(() => {
+    viewport.current.scrollTop = 0;
+    content.current.scrollTop = 0;
+  }, [activeSection, examId]);
 
   useEffect(() => {
     let active = true;
@@ -56,7 +54,7 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
   }, [examId]);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[#f7f5ef] text-slate-100">
+    <div ref={viewport} className="flex h-dvh flex-col overflow-y-auto bg-[#f7f5ef] text-slate-100 [overflow-wrap:anywhere]">
       <header className="shrink-0 border-b border-sand-300 bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-3 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -78,10 +76,6 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
                 </option>)}
               </select>
             </label>
-            <button type="button" onClick={() => setShowCreate(value => !value)} aria-expanded={showCreate}
-              aria-controls="new-exam-dashboard" className={navLink}>
-              <Plus className="h-4 w-4" aria-hidden="true" /> New exam dashboard
-            </button>
             <button type="button" onClick={() => onPreviewDashboard(examId)} className={navLink}>
               <ArrowLeft className="h-4 w-4" /> Exam Prep
             </button>
@@ -101,7 +95,11 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
             ))}
           </select>
           {messageCounts[examId] > 0 && (
-            <span aria-label={messageCounts[examId] + ' unsolved messages'} className="grid min-h-5 min-w-5 shrink-0 place-items-center rounded-full bg-red-700 px-1 text-xs font-bold text-white">{messageCounts[examId]}</span>
+            <button type="button" onClick={() => setActiveSection('messages')}
+              aria-label={'View ' + messageCounts[examId] + ' unsolved messages'}
+              className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-red-700 px-2 text-xs font-bold text-white">
+              <Mail size={16} aria-hidden="true" /> {messageCounts[examId]}
+            </button>
           )}
         </div>
         <nav aria-label="Admin sections" className="mx-auto hidden max-w-7xl flex-wrap gap-1.5 px-6 pb-3 sm:flex">
@@ -122,11 +120,10 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
           ))}
         </nav>
       </header>
-      <main className="min-h-0 flex-1 overflow-y-auto">
+      <main ref={content} className="min-h-0 flex-1 overflow-y-auto [@media(max-height:700px)]:flex-none [@media(max-height:700px)]:overflow-visible">
         <div className="mx-auto max-w-7xl">
-          {showCreate && <AdminCreateExamDashboard onCreate={openNewDashboard} onClose={() => setShowCreate(false)} />}
-          {activeSection === 'questions' ? (
-            <AdminQuestionManager key={examId} examId={examId} />
+          {activeSection === 'questions' || activeSection === 'pyqs' ? (
+            <AdminQuestionManager key={examId + activeSection} examId={examId} pyqsOnly={activeSection === 'pyqs'} />
           ) : activeSection === 'reports' ? (
             <AdminQuestionReports key={examId} examId={examId} />
           ) : activeSection === 'messages' ? (
@@ -136,7 +133,7 @@ export default function AdminPortal({ currentUser, onPreviewLibrary, onPreviewDa
           ) : activeSection === 'library' ? (
             <AdminLibraryManager key={examId} examId={examId} examName={exam.name} />
           ) : activeSection === 'dashboard' ? (
-            <AdminExamDashboard key={examId} exam={exam} onPreview={() => onPreviewDashboard(examId)}
+            <AdminExamDashboard key={examId} exam={exam} onPreview={() => onPreviewDashboard(examId)} onManage={setActiveSection}
               onStatusChange={(id, status) => { setExamDashboardStatus(id, status); refreshVisibility(value => value + 1); }} />
           ) : (
             <AdminMockTestManager key={examId} examId={examId} onLaunchExam={onLaunchExam} />

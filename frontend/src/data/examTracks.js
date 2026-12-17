@@ -48,6 +48,15 @@ export async function loadExamTracks(signal) {
   const response = await fetch('/api/examprep/dashboards', { signal, cache: 'no-store' });
   if (!response.ok) throw new Error('Could not load the exam dashboard list.');
   const { exams, visibility = {} } = await response.json();
+  if (!Array.isArray(exams) || !visibility || typeof visibility !== 'object' ||
+      exams.some(exam => !exam?.id || !exam.name || !exam.path || !Array.isArray(exam.subjects))) {
+    throw new Error('The exam dashboard list is incomplete.');
+  }
+  if (signal?.aborted) return;
+  // Only custom tracks are returned by the API. Retain the built-in definitions.
+  for (let i = examTracks.length - 1; i >= 0; i--) {
+    if (examTracks[i].custom && !exams.some(exam => exam.id === examTracks[i].id)) examTracks.splice(i, 1);
+  }
   exams.forEach(registerExamTrack);
   examVisibility = visibility;
 }
@@ -70,7 +79,7 @@ export function examPrepRoute(path) {
   const exam = [...examTracks].reverse().find(track => pathname === track.path || pathname.startsWith(track.path + '/'));
   if (!exam) return null;
   const section = pathname.slice(exam.path.length + 1) || 'overview';
-  if (['overview', 'practice', 'library', 'tools', 'progress', 'leaderboard'].includes(section)) return { examId: exam.id, section };
+  if (['overview', 'practice', 'pyq', 'library', 'tools', 'progress', 'leaderboard'].includes(section)) return { examId: exam.id, section };
   return null;
 }
 

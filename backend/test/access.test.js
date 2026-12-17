@@ -351,6 +351,23 @@ test('sessions isolate data and enforce administrator access', async (t) => {
   assert.ok(!bobWorkspaces.workspaces.some(item => item.id === workspace.id));
   await del('/api/workspaces/' + workspace.id, bob.cookie, 404);
 
+  await t.test('studio rejects invalid metadata and malformed uploads without saving partial records', async () => {
+    await post('/api/workspaces', { name: ['not text'] }, alice.cookie, 400);
+    await post('/api/workspaces', { name: 'x'.repeat(151) }, alice.cookie, 400);
+    await post('/api/workspaces', { name: 'Valid', description: {} }, alice.cookie, 400);
+    await post('/api/files/note', { title: 'Notes', content: {} }, alice.cookie, 400);
+    await post('/api/files/note', { title: 'n'.repeat(252) }, alice.cookie, 400);
+    await request('/api/files?workspaceId=ws_default&workspaceId=other', { cookie: alice.cookie, status: 404 });
+    const uploadPath = '/api/files/upload?workspaceId=' + workspace.id;
+    const files = new FormData();
+    files.append('files', new Blob(['First']), 'first.txt');
+    files.append('files', new Blob(['Second']), 'a'.repeat(256) + '.txt');
+    await request(uploadPath, { method: 'POST', cookie: alice.cookie, form: files, status: 400 });
+    await request(uploadPath, { method: 'POST', cookie: alice.cookie, headers: { 'Content-Type': 'multipart/form-data' }, form: 'missing-boundary', status: 400 });
+    const result = await (await request('/api/files?workspaceId=' + workspace.id, { cookie: alice.cookie })).json();
+    assert.deepEqual(result.sources, []);
+  });
+
   const noteRes = await post('/api/files/note', {
     workspaceId: 'ws_default', userId: bob.id, title: 'Notes', content: 'Alice study material'
   }, alice.cookie, 201);
@@ -358,18 +375,31 @@ test('sessions isolate data and enforce administrator access', async (t) => {
   assert.equal(note.user_id, alice.id);
   const upload = new FormData();
   upload.append('files', new Blob(['Class outline'], { type: 'text/plain' }), 'outline.txt');
+  upload.append('files', new Blob(['Another outline'], { type: 'text/plain' }), 'outline.txt');
   await request('/api/files/upload?workspaceId=' + workspace.id, { method: 'POST', cookie: bob.cookie, form: upload, status: 404 });
-  await request('/api/files/upload?workspaceId=' + workspace.id, { method: 'POST', cookie: alice.cookie, form: upload, status: 201 });
+  const { files } = await (await request('/api/files/upload?workspaceId=' + workspace.id, { method: 'POST', cookie: alice.cookie, form: upload, status: 201 })).json();
+  assert.equal(files.length, 2);
+  assert.notEqual(files[0].filename, files[1].filename);
+  assert.equal(await (await request('/api/files/' + files[1].id + '/content', { cookie: alice.cookie })).text(), 'Another outline');
+  await del('/api/files/' + files[1].id, alice.cookie);
+  await request('/api/files/' + files[1].id + '/content', { cookie: alice.cookie, status: 404 });
   const notePath = '/api/files/' + note.id + '/content';
   assert.equal(await (await request(notePath, { cookie: alice.cookie })).text(), 'Alice study material');
+  await rm(path.join(dataDir, 'uploads', note.filename));
+  const storedNote = await request(notePath, { cookie: alice.cookie });
+  assert.equal(await storedNote.text(), 'Alice study material');
+  assert.match(storedNote.headers.get('cache-control'), /no-store/);
   await request(notePath, { cookie: bob.cookie, status: 404 });
   await request(notePath, { status: 401 });
   await request('/uploads/' + note.filename, { status: 404 });
   await del('/api/files/' + note.id, bob.cookie, 404);
   await post('/api/ai/generate-quiz', { sourceIds: [note.id], userId: alice.id }, bob.cookie, 404);
+  await post('/api/ai/generate-quiz', { sourceIds: [note.id], questionCount: 1.5 }, alice.cookie, 400);
+  await post('/api/ai/chat', { messages: [null], userQuery: 'Hello' }, alice.cookie, 400);
   const unavailableQuiz = await post('/api/ai/generate-quiz', { sourceIds: [note.id] }, alice.cookie, 503);
   assert.match((await unavailableQuiz.json()).message, /Gemini is available/);
-  await post('/api/ai/chat', { sourceIds: [note.id], userQuery: 'Summarize the notes.' }, alice.cookie);
+  const offlineReply = await (await post('/api/ai/chat', { sourceIds: [note.id], userQuery: 'Summarize the notes.' }, alice.cookie)).json();
+  assert.doesNotMatch(offlineReply.reply, /GEMINI_API_KEY|\.env/);
   const aliceChat = await (await request('/api/ai/chat-history', { cookie: alice.cookie })).json();
   assert.equal(aliceChat.messages.length, 2);
   const bobChat = await (await request('/api/ai/chat-history?userId=' + alice.id, { cookie: bob.cookie })).json();
@@ -404,6 +434,9 @@ test('sessions isolate data and enforce administrator access', async (t) => {
 
 
   const attempt = { quiz: { id: 'demo', quizTitle: 'Practice', questions: [] }, userId: bob.id };
+  await post('/api/history', { quiz: { questions: [null] } }, alice.cookie, 400);
+  await post('/api/history', { ...attempt, timeTakenSeconds: -1 }, alice.cookie, 400);
+  await post('/api/history', { quiz: { ...attempt.quiz, quizTitle: {} } }, alice.cookie, 400);
   const saved = await (await post('/api/history', attempt, alice.cookie, 201)).json();
   assert.equal(saved.userId, alice.id);
   const history = await (await request('/api/history?category=studio', { cookie: alice.cookie })).json();
@@ -414,15 +447,20 @@ test('sessions isolate data and enforce administrator access', async (t) => {
 
   await post('/api/examprep/generate', { publish: true }, bob.cookie, 403);
   await post('/api/examprep/generate', { weeklyQuestionIds: ['fixture'], timeLimitMinutes: 5 }, bob.cookie, 403);
-  const privateTest = (await (await post('/api/examprep/generate', {}, alice.cookie)).json()).quiz;
+  const privateTest = (await (await post('/api/examprep/generate', { testTitle: 'Admin only' }, alice.cookie)).json()).quiz;
+  assert.notEqual(privateTest.quizTitle, 'Admin only');
   await post('/api/examprep/generate', { publish: true }, adminCookie, 403);
+  await request('/api/examprep/generate', {
+    method: 'POST', json: { publish: true, testTitle: 'x'.repeat(256) }, cookie: adminCookie, headers: { ...adminHeaders }, status: 400
+  });
   const publicTest = (await (await request('/api/examprep/generate', {
-    method: 'POST', json: { publish: true }, cookie: adminCookie, headers: { ...adminHeaders }
+    method: 'POST', json: { publish: true, testTitle: '  Custom mock  ' }, cookie: adminCookie, headers: { ...adminHeaders }
   })).json()).quiz;
+  assert.equal(publicTest.quizTitle, 'Custom mock');
   const aliceTests = (await (await request('/api/examprep/tests', { cookie: alice.cookie })).json()).tests;
   const guestTests = (await (await request('/api/examprep/tests')).json()).tests;
   assert.ok(aliceTests.some(item => item.id === privateTest.id));
-  assert.ok(guestTests.some(item => item.id === publicTest.id));
+  assert.equal(guestTests.find(item => item.id === publicTest.id).title, 'Custom mock');
   assert.ok(!guestTests.some(item => item.id === privateTest.id));
   await del('/api/examprep/tests/' + privateTest.id, bob.cookie, 404);
   await del('/api/examprep/tests/' + publicTest.id, bob.cookie, 404);

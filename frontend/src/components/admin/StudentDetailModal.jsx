@@ -2,18 +2,11 @@ import React, { useState, useEffect } from 'react';
 import {
   X,
   User,
-  Mail,
-  Award,
-  Target,
   Clock,
-  CheckCircle2,
-  XCircle,
   BarChart3,
-  Loader2,
-  Calendar,
-  Layers,
-  BookOpen
+  Loader2
 } from 'lucide-react';
+import ModalDialog from '../ModalDialog';
 import { fetchStudentPerformance } from '../../utils/api';
 import StudentProfileFields from '../StudentProfileFields';
 import DailyQuestionActivity from '../examprep/DailyQuestionActivity';
@@ -28,30 +21,29 @@ export default function StudentDetailModal({
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!isOpen || !studentId) return;
-    loadPerformance();
-  }, [isOpen, studentId, examId]);
-
-  async function loadPerformance() {
+    let current = true;
     setLoading(true);
+    setData(null);
     setErrorMsg('');
-    try {
-      const res = await fetchStudentPerformance(studentId, examId);
-      setData(res);
-    } catch (err) {
-      setErrorMsg(err.message || 'Failed to load student performance.');
-    } finally {
-      setLoading(false);
-    }
-  }
+    fetchStudentPerformance(studentId, examId).then(res => {
+      if (current) setData(res);
+    }).catch(err => {
+      if (current) setErrorMsg(err.message || 'Failed to load student performance.');
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [isOpen, studentId, examId, retry]);
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-dark-900 border border-slate-800 rounded-3xl w-full max-w-4xl max-h-[calc(100dvh-2rem)] flex flex-col shadow-2xl overflow-hidden">
+    <ModalDialog labelledBy="student-profile-title" onClose={onClose} className="max-w-4xl">
+      <div className="flex max-h-[calc(100dvh-1.5rem)] flex-col bg-dark-900 text-slate-100">
         {/* Header */}
         <div className="p-3 sm:p-5 border-b border-slate-800 flex items-start justify-between gap-2 bg-dark-850/90 shrink-0">
           <div className="flex min-w-0 items-center gap-3">
@@ -60,15 +52,15 @@ export default function StudentDetailModal({
             </div>
             <div className="min-w-0 [overflow-wrap:anywhere]">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base font-extrabold text-slate-100">
+                <h3 id="student-profile-title" className="truncate text-base font-extrabold text-slate-100">
                   {data?.student?.name || 'Student Details'}
                 </h3>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-brand-500/20 text-brand-300 border border-brand-500/30">
-                  {data?.student?.candidateId || 'ID: Pending'}
-                </span>
+                {data?.student?.candidateId && <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-brand-500/20 text-brand-300 border border-brand-500/30">
+                  {data.student.candidateId}
+                </span>}
               </div>
-              <p className="mt-0.5 text-xs text-slate-300">{data?.student?.email}</p>
-              <p className="mt-0.5 text-xs text-slate-300">{data?.student?.targetExam || 'GATE CS / IT'}</p>
+              <p className="mt-0.5 truncate text-xs text-slate-300">{data?.student?.email}</p>
+              <p className="mt-0.5 truncate text-xs text-slate-300">{data?.student?.targetExam}</p>
             </div>
           </div>
 
@@ -77,7 +69,7 @@ export default function StudentDetailModal({
               type="button"
               onClick={onClose}
               aria-label="Close student profile"
-              className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+              className="p-2 text-slate-300 hover:text-slate-100 hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -87,55 +79,33 @@ export default function StudentDetailModal({
         {/* Content */}
         <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-4 sm:p-6">
           {loading ? (
-            <div className="py-20 flex flex-col items-center justify-center text-slate-400">
+            <div role="status" className="py-20 flex flex-col items-center justify-center text-slate-400">
               <Loader2 className="w-8 h-8 animate-spin text-brand-500 mb-2" />
               <span className="text-xs font-semibold">Loading student performance...</span>
             </div>
           ) : errorMsg ? (
-            <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
-              {errorMsg}
+            <div role="alert" className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-800 text-sm">
+              {errorMsg} <button type="button" onClick={() => setRetry(value => value + 1)} className="underline">Retry</button>
             </div>
           ) : (
             <>
               <StudentProfileFields student={data.student} coins={data.summary?.coins} />
               <DailyQuestionActivity attempts={data.attempts.filter(attempt => attempt.category === 'examprep')}
                 activity={data.practiceActivity} />
-              {/* Top Stats Cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 rounded-2xl bg-dark-950 border border-slate-800">
-                  <span className="text-[11px] text-slate-400 block font-medium">Tests Attempted</span>
-                  <div className="text-xl font-extrabold text-white mt-1">
-                    {data.summary.totalTests}
+              <dl className="grid grid-cols-2 gap-4 border-y border-sand-300 py-4 sm:grid-cols-4">
+                {[
+                  ['Tests attempted', data.summary.totalTests],
+                  ['Questions attempted', data.summary.totalAttempted, `${data.summary.totalCorrect} correct`],
+                  ['Average accuracy', `${data.summary.avgAccuracy}%`],
+                  ['Total time spent', formatTime(data.summary.totalTimeSpent)]
+                ].map(([label, value, detail]) => (
+                  <div key={label}>
+                    <dt className="text-xs font-medium text-slate-300">{label}</dt>
+                    <dd className="mt-1 text-lg font-bold tabular-nums text-slate-100">{value}</dd>
+                    {detail && <dd className="text-xs text-teal-800">{detail}</dd>}
                   </div>
-                  <span className="text-[10px] text-slate-500">CBT Mock Runs</span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-dark-950 border border-slate-800">
-                  <span className="text-[11px] text-slate-400 block font-medium">Questions Attempted</span>
-                  <div className="text-xl font-extrabold text-white mt-1">
-                    {data.summary.totalAttempted}
-                  </div>
-                  <span className="text-[10px] text-emerald-400">
-                    {data.summary.totalCorrect} Correct
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-dark-950 border border-slate-800">
-                  <span className="text-[11px] text-slate-400 block font-medium">Average Accuracy</span>
-                  <div className="text-xl font-extrabold text-brand-400 mt-1">
-                    {data.summary.avgAccuracy}%
-                  </div>
-                  <span className="text-[10px] text-slate-500">Across All Attempts</span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-dark-950 border border-slate-800">
-                  <span className="text-[11px] text-slate-400 block font-medium">Total Time Spent</span>
-                  <div className="text-xl font-extrabold text-rose-400 mt-1">
-                    {formatTime(data.summary.totalTimeSpent)}
-                  </div>
-                  <span className="text-[10px] text-slate-500">Exam Engine Timer</span>
-                </div>
-              </div>
+                ))}
+              </dl>
 
               {/* Subject Breakdown */}
               <div className="space-y-3">
@@ -168,7 +138,7 @@ export default function StudentDetailModal({
                                 ? 'bg-amber-500'
                                 : 'bg-rose-500'
                             }`}
-                            style={{ width: `${Math.max(5, sub.accuracy)}%` }}
+                            style={{ width: `${sub.accuracy}%` }}
                           />
                         </div>
                       </div>
@@ -192,8 +162,8 @@ export default function StudentDetailModal({
                     No CBT assessments attempted yet by this candidate.
                   </div>
                 ) : (
-                  <div className="border border-slate-800 rounded-2xl overflow-hidden bg-dark-950">
-                    <table className="w-full text-left text-xs">
+                  <div role="region" aria-label="Exam attempt history" tabIndex={0} className="border border-slate-800 rounded-2xl overflow-x-auto bg-dark-950">
+                    <table className="w-full min-w-[36rem] text-left text-xs">
                       <thead className="bg-dark-850/80 text-slate-400 border-b border-slate-800">
                         <tr>
                           <th className="p-3">Test Title</th>
@@ -207,15 +177,15 @@ export default function StudentDetailModal({
                       <tbody className="divide-y divide-slate-800/60 text-slate-300">
                         {data.attempts.map((att) => (
                           <tr key={att.id} className="hover:bg-dark-900/60">
-                            <td className="p-3 font-semibold text-white">
+                            <td className="min-w-32 p-3 font-semibold text-slate-100 [overflow-wrap:anywhere]">
                               {att.quizTitle}
                             </td>
                             <td className="p-3">
                               <span
                                 className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${
                                   att.category === 'examprep'
-                                    ? 'bg-rose-500/15 border-rose-500/30 text-rose-300'
-                                    : 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
+                                    ? 'bg-rose-500/15 border-rose-500/30 text-rose-800'
+                                    : 'bg-indigo-500/15 border-indigo-500/30 text-slate-100'
                                 }`}
                               >
                                 {att.category === 'examprep' ? 'Exam Prep' : 'Studio'}
@@ -244,6 +214,6 @@ export default function StudentDetailModal({
           )}
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

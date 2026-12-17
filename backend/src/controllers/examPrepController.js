@@ -3,13 +3,16 @@ import { v4 as uuidv4 } from 'uuid';
 import { createHash } from 'node:crypto';
 import db from '../config/db.js';
 import { imageUrl } from './examPrepMediaController.js';
-import { gatePaperQuestion, questionMetadata } from '../utils/questionMetadata.js';
+import { questionMetadata } from '../utils/questionMetadata.js';
+import { getPapers } from './pyqController.js';
 import { resourceNotFound } from '../utils/ownership.js';
 import { confirmAdminPassword } from '../utils/session.js';
 import { questionIdentifiers, subjectCodes } from '../utils/questionIdentifiers.js';
 import { hasResponse } from '../utils/examScoring.js';
 import { getPracticeActivity, isBankQuestionId } from './practiceActivityController.js';
 import { isExamPrep } from './historyController.js';
+import { getQuestionBalance, getSavedGeneration, paymentsEnabled, spendQuestionBalance } from '../utils/examPrepPayments.js';
+import { saveExamPrepTest } from '../utils/saveExamPrepTest.js';
 import { adaptiveMinimum, adaptiveOrder, getAdaptiveTopics, getCoinLeaderboard } from '../utils/questionProgress.js';
 
 export async function getGenerationReadiness(req, res, next) {
@@ -93,43 +96,37 @@ function formatTimedQuestion(question, number, examId, codes) {
   };
 }
 
-export async function createFullGatePaper(req, res, next) {
-  const { year, set } = req.body || {};
-  if (!Number.isInteger(year) || year < 1900 || year > 2099 || !['CS1', 'CS2'].includes(set)) {
-    return res.status(400).json({ message: 'Choose a year and a CS1 or CS2 paper.' });
+export async function startPyqPaper(req, res, next) {
+  const { examId = 'gate_cs', year, set } = req.body || {};
+  if (!supportedExam(examId) || !Number.isInteger(year) || year < 1900 || year > 2099 ||
+      typeof set !== 'string' || !set.trim() || set.length > 50) {
+    return res.status(400).json({ message: 'Choose an exam, year and set.' });
   }
-
-  const examId = 'gate_cs';
   if (!dashboardAvailable(req, res, examId)) return;
   const ownerId = req.user.id;
-  const ownerKey = createHash('sha256').update(ownerId).digest('hex').slice(0, 32);
-  const id = `test_pyq_${year}_${set.toLowerCase()}_${ownerKey}`;
-  const title = `GATE ${year} ${set} (PYQ)`;
-  const totalQuestions = 65;
-  const timeLimitMinutes = 180;
-  const quiz = {
-    id, track: examId, examId, quizTitle: title, title, subject: 'GATE CS / IT', subjectIds: 'all',
-    difficulty: 'Mixed', totalQuestions, timeLimitMinutes, isPrivate: true
-  };
   try {
-    const [saved] = await db.query('SELECT * FROM exam_prep_tests WHERE id = ?', [id]);
-    if (saved) {
-      const { ownerId: savedOwner, questions } = readTestPayload(saved);
-      if (savedOwner !== ownerId) return resourceNotFound(res);
-      return res.json({ success: true, quiz: { ...quiz, questions } });
-    }
-
-    const bank = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
-    const paper = bank.flatMap(question => {
-      const label = gatePaperQuestion(question);
-      return label?.year === year && label.set === set ? [{ question, number: label.number }] : [];
-    }).sort((a, b) => a.number - b.number);
-    if (paper.length !== totalQuestions || paper.some(({ number }, index) => number !== index + 1)) {
+    const paper = (await getPapers(examId)).get(year + ':' + set.trim().toLowerCase());
+    if (!paper?.complete || !paper.published) {
       return res.status(404).json({ message: 'This full paper is not available yet.' });
     }
-
-    const codes = await db.getQuestionSubjectCodes(paper.map(({ question }) => question.subject_id));
-    let questions = paper.map(({ question, number }) => formatTimedQuestion(question, number, examId, codes));
+    const { questionCount: totalQuestions, timeLimitMinutes } = paper;
+    const title = (examId === 'gate_cs' ? 'GATE' : examName(examId)) + ' ' + year + ' ' + paper.set + ' (PYQ)';
+    const codes = await db.getQuestionSubjectCodes(paper.questions.map(({ question }) => question.subject_id));
+    let questions = paper.questions.map(({ question, number }) => formatTimedQuestion(question, number, examId, codes));
+    // A bank edit starts a new snapshot so existing attempts retain the original answer key.
+    const id = 'test_pyq_' + createHash('sha256').update(JSON.stringify([
+      ownerId, examId, year, paper.set, timeLimitMinutes, questions
+    ])).digest('hex').slice(0, 48);
+    const quiz = {
+      id, track: examId, examId, quizTitle: title, title, subject: examName(examId), subjectIds: 'all',
+      difficulty: 'Mixed', totalQuestions, timeLimitMinutes, isPrivate: true, pyqPaper: { year, set: paper.set }
+    };
+    const [saved] = await db.query('SELECT * FROM exam_prep_tests WHERE id = ?', [id]);
+    if (saved) {
+      const payload = readTestPayload(saved);
+      if (payload.ownerId !== ownerId) return resourceNotFound(res);
+      return res.json({ success: true, quiz: { ...quiz, questions: payload.questions } });
+    }
     try {
       await db.query(
         'INSERT INTO exam_prep_tests (id, exam_id, title, subject_ids, difficulty, total_questions, time_limit_minutes, questions_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -231,8 +228,8 @@ export async function getExamPrepQuestions(req, res) {
       questions: formatted
     });
   } catch (err) {
-    console.error('[ExamPrep API] Error fetching questions:', err);
-    return res.status(500).json({ success: false, message: 'Failed to fetch exam prep questions', error: err.message });
+    console.error('[ExamPrep API] Error fetching questions:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to fetch exam prep questions' });
   }
 }
 
@@ -270,8 +267,8 @@ export async function getExamPrepSubjects(req, res) {
       subjects
     });
   } catch (err) {
-    console.error('[ExamPrep API] Error fetching subjects:', err);
-    return res.status(500).json({ success: false, message: 'Failed to fetch subjects', error: err.message });
+    console.error('[ExamPrep API] Error fetching subjects:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to fetch subjects' });
   }
 }
 
@@ -292,6 +289,7 @@ export async function generateExamPrepTest(req, res) {
       weeklyQuestionIds,
       recentAttemptedIds = [],
       repeatMode,
+      generationId,
       selectionMode = 'normal'
     } = req.body;
     if (!supportedExam(examId) || !Array.isArray(subjectIds)) {
@@ -311,6 +309,10 @@ export async function generateExamPrepTest(req, res) {
       return res.status(403).json({ success: false, message: 'Administrator access is required to publish a mock test.' });
     }
     if ((publish === true || weekly) && !(await confirmAdminPassword(req, res))) return;
+    const requestedTitle = publish === true && !weekly ? req.body.testTitle : undefined;
+    if (requestedTitle !== undefined && (typeof requestedTitle !== 'string' || requestedTitle.trim().length > 255)) {
+      return res.status(400).json({ success: false, message: 'Enter a test title of up to 255 characters.' });
+    }
     if (weekly && (publish !== true || !Array.isArray(weeklyQuestionIds)
       || weeklyQuestionIds.length < 1 || weeklyQuestionIds.length > 10
       || weeklyQuestionIds.some(id => typeof id !== 'string' || !id)
@@ -319,9 +321,31 @@ export async function generateExamPrepTest(req, res) {
       return res.status(400).json({ success: false, message: 'Choose 1 to 10 distinct questions and a time limit from 1 to 30 minutes.' });
     }
     const ownerId = publish === true ? null : req.user.id;
+    const usesBalance = Boolean(ownerId && req.user.role !== 'admin' && paymentsEnabled());
+    if (usesBalance && db.getStorageMode() !== 'mysql') {
+      return res.status(503).json({ success: false, message: 'Question balances are temporarily unavailable.' });
+    }
+    if (!weekly && (!Number.isInteger(Number(questionCount)) || Number(questionCount) < 1 || Number(questionCount) > 100)) {
+      return res.status(400).json({ success: false, message: 'Choose between 1 and 100 questions.' });
+    }
+    if (timeLimitMinutes != null &&
+        (!Number.isInteger(Number(timeLimitMinutes)) || Number(timeLimitMinutes) < 1 || Number(timeLimitMinutes) > 300)) {
+      return res.status(400).json({ success: false, message: 'Choose a time limit between 1 and 300 minutes.' });
+    }
     if (ownerId && (!Array.isArray(recentAttemptedIds) || recentAttemptedIds.length > 5000 || !recentAttemptedIds.every(isBankQuestionId) ||
       (repeatMode !== undefined && !['limited', 'full'].includes(repeatMode)))) {
       return res.status(400).json({ success: false, message: 'Invalid practice preferences.' });
+    }
+    const validGenerationId = typeof generationId === 'string' && /^[a-f0-9-]{36}$/i.test(generationId);
+    if (usesBalance && !validGenerationId) {
+      return res.status(400).json({ success: false, message: 'Refresh Exam Prep to generate a test with your question balance.' });
+    }
+    const testId = usesBalance
+      ? 'test_' + createHash('sha256').update(ownerId + ':' + generationId).digest('hex').slice(0, 48)
+      : `test_${Date.now()}_${uuidv4().slice(0, 8)}`;
+    if (usesBalance) {
+      const quiz = await getSavedGeneration(testId, ownerId);
+      if (quiz) return res.json({ success: true, quiz, remainingQuestions: await getQuestionBalance(ownerId) });
     }
     const weeklyChallenge = weekly ? { week: currentChallengeWeek() } : undefined;
 
@@ -399,30 +423,8 @@ export async function generateExamPrepTest(req, res) {
         ? 'GATE CS/IT: Generated Mock Assessment (' + count + ' Questions)'
         : 'GATE CS: ' + subjectNames.join(', ') + ' (' + count + ' Questions)';
 
-    const testId = `test_${Date.now()}_${uuidv4().slice(0, 8)}`;
-
     const codes = await db.getQuestionSubjectCodes(selected.map(question => question.subject_id));
     const questionsFormatted = selected.map((question, index) => formatTimedQuestion(question, index + 1, examId, codes));
-
-    // Save test to exam_prep_tests table in database
-    try {
-      await db.query(
-        'INSERT INTO exam_prep_tests (id, exam_id, title, subject_ids, difficulty, total_questions, time_limit_minutes, questions_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [
-          testId,
-          examId,
-          title,
-          weekly ? [...new Set(selected.map(question => question.subject_id))].join(',') : isAll ? 'all' : subjectIds.join(','),
-          weekly ? 'Mixed' : level,
-          count,
-          calculatedTime,
-          JSON.stringify({ ownerId, questions: questionsFormatted, weeklyChallenge })
-        ]
-      );
-    } catch (dbErr) {
-      console.warn('[ExamPrep API] Could not persist generated test to DB:', dbErr.message);
-      return res.status(500).json({ success: false, message: 'Could not save the generated test.' });
-    }
 
     const quiz = {
       id: testId,
@@ -432,7 +434,7 @@ export async function generateExamPrepTest(req, res) {
       repeatSummary,
       selectionMode,
       subject: isAll ? (customExam(examId)?.name || (examId === 'ssc_chsl' ? 'SSC CHSL Tier I' : 'GATE CS/IT Full Syllabus')) : subjectNames.join(', '),
-      quizTitle: title.slice(0, 255),
+      quizTitle: requestedTitle?.trim() || title.slice(0, 255),
       difficulty: weekly ? 'Mixed' : level,
       totalQuestions: count,
       timeLimitMinutes: calculatedTime,
@@ -442,13 +444,36 @@ export async function generateExamPrepTest(req, res) {
       generatedAt: Date.now()
     };
 
+    const draft = {
+      quiz, ownerId,
+      subjectIds: weekly ? [...new Set(selected.map(question => question.subject_id))].join(',') : isAll ? 'all' : subjectIds.join(',')
+    };
+    if (usesBalance) {
+      try {
+        const result = await spendQuestionBalance(draft);
+        if (result.quiz) return res.json({ success: true, ...result });
+        const quiz = await getSavedGeneration(testId, ownerId);
+        if (quiz) return res.json({ success: true, quiz, remainingQuestions: await getQuestionBalance(ownerId) });
+        return res.json({ success: true, insufficientQuestions: result });
+      } catch (error) {
+        console.error('[Exam Prep Payments] Could not debit question balance:', error.code || error.name);
+        return res.status(503).json({ success: false, message: 'Could not save the test with your question balance. Please try again.' });
+      }
+    }
+    try {
+      await saveExamPrepTest(db.query, draft);
+    } catch (dbErr) {
+      console.warn('[ExamPrep API] Could not persist generated test to DB:', dbErr.code || dbErr.name);
+      return res.status(500).json({ success: false, message: 'Could not save the generated test.' });
+    }
+
     return res.json({
       success: true,
       quiz
     });
   } catch (err) {
-    console.error('[ExamPrep API] Error generating test:', err);
-    return res.status(500).json({ success: false, message: 'Failed to generate test', error: err.message });
+    console.error('[ExamPrep API] Error generating test:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to generate test' });
   }
 }
 
@@ -462,8 +487,14 @@ export async function getExamPrepTests(req, res) {
     if (!supportedExam(examId)) return res.status(400).json({ success: false, message: 'Unknown exam.' });
     if (!dashboardAvailable(req, res, examId)) return;
     const tests = await db.query('SELECT * FROM exam_prep_tests WHERE exam_id = ?', [examId]);
-    const visible = tests.map(test => ({ test, ...readTestPayload(test) }))
-      .filter(({ ownerId }) => !ownerId || ownerId === req.userId);
+    // MySQL stores created_at to the second. Break ties with the millisecond
+    // generation time, including older mocks that kept it in their ID.
+    const visible = tests.filter(test => !test.id.startsWith('test_pyq_')).map(test => {
+      const payload = readTestPayload(test);
+      const generatedAt = payload.generation?.generatedAt ?? Number(/^test_(\d{13})_/.exec(test.id)?.[1] || 0);
+      return { ...payload, test, created: new Date(test.created_at).getTime() || 0, generatedAt };
+    }).filter(({ ownerId }) => !ownerId || ownerId === req.userId)
+      .sort((a, b) => b.created - a.created || b.generatedAt - a.generatedAt);
     const codes = await db.getQuestionSubjectCodes(visible.flatMap(({ questions }) =>
       (questions || []).filter(question => question.dbQuestionId).map(question => question.subjectId)));
     return res.json({
@@ -485,9 +516,43 @@ export async function getExamPrepTests(req, res) {
       }))
     });
   } catch (err) {
-    console.error('[ExamPrep API] Error getting tests:', err);
-    return res.status(500).json({ success: false, message: 'Failed to fetch tests', error: err.message });
+    console.error('[ExamPrep API] Error getting tests:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to fetch tests' });
   }
+}
+
+// A published paper stores a snapshot. Only refresh it on explicit admin request.
+export async function editPublishedTest(req, res, next) {
+  const { examId, title, timeLimitMinutes, refreshQuestions = false } = req.body || {};
+  if (!supportedExam(examId) || typeof title !== 'string' || !title.trim() || title.trim().length > 255 ||
+      !Number.isInteger(timeLimitMinutes) || timeLimitMinutes < 1 || timeLimitMinutes > 300 ||
+      typeof refreshQuestions !== 'boolean') {
+    return res.status(400).json({ message: 'Enter a title and a duration from 1 to 300 minutes.' });
+  }
+  try {
+    const [test] = await db.query('SELECT * FROM exam_prep_tests WHERE id = ?', [req.params.id]);
+    if (!test || test.exam_id !== examId) return resourceNotFound(res);
+    const payload = readTestPayload(test);
+    if (payload.ownerId) return resourceNotFound(res);
+    if (payload.weeklyChallenge && timeLimitMinutes > 30) {
+      return res.status(400).json({ message: 'Weekly challenges can last up to 30 minutes.' });
+    }
+    if (refreshQuestions) {
+      const bank = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
+      const byId = new Map(bank.map(q => [q.id, q]));
+      const rows = payload.questions.map(q => byId.get(q.dbQuestionId));
+      if (!rows.length || rows.some(q => !q)) {
+        return res.status(409).json({ message: 'Some questions are no longer in the bank. Uncheck the refresh option to keep the original questions.' });
+      }
+      const codes = await db.getQuestionSubjectCodes(rows.map(q => q.subject_id));
+      payload.questions = rows.map((q, index) => formatTimedQuestion(q, index + 1, examId, codes));
+    }
+    const result = await db.query(
+      'UPDATE exam_prep_tests SET title = ?, time_limit_minutes = ?, questions_json = ? WHERE id = ? AND exam_id = ?',
+      [title.trim(), timeLimitMinutes, JSON.stringify(payload), test.id, examId]);
+    if (!result.affectedRows) return resourceNotFound(res);
+    return res.json({ success: true });
+  } catch (error) { next(error); }
 }
 
 /**
@@ -505,7 +570,7 @@ export async function deleteExamPrepTest(req, res) {
     await db.query('DELETE FROM exam_prep_tests WHERE id = ?', [id]);
     return res.json({ success: true, message: 'Mock test deleted successfully' });
   } catch (err) {
-    console.error('[ExamPrep API] Error deleting test:', err);
-    return res.status(500).json({ success: false, message: 'Failed to delete test', error: err.message });
+    console.error('[ExamPrep API] Error deleting test:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to delete test' });
   }
 }

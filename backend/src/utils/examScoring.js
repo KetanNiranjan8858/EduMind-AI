@@ -149,12 +149,18 @@ export function gradeAttempt(questions = [], userAnswers = {}, questionTimes = {
     const expected = question.correctAnswer ?? question.answer;
     const isAttempted = hasResponse(response);
     const selectedKeys = optionKeys(response, options, type === 'MSQ');
-    const expectedKeys = optionKeys(expected, options, type === 'MSQ');
-    const correctKeys = expectedKeys.every(key => options.some(option => option.key === key)) ? expectedKeys : [];
-    const isCorrect = isAttempted && (type === 'NAT'
-      ? matchesNumeric(response, expected)
-      : correctKeys.length > 0 && selectedKeys.join(',') === correctKeys.join(','));
-    const marksEarned = isCorrect ? marks : isAttempted ? -negativeMarks : 0;
+    // Some official keys accept several distinct answers, or award the marks to everyone.
+    const marksToAll = expected === 'MTA';
+    const alternatives = typeof expected === 'string' && (type === 'NAT' || /^[A-F, ]+(?: OR [A-F, ]+)+$/i.test(expected))
+      ? expected.split(/\s+OR\s+/i) : [expected];
+    const choices = type === 'NAT' || marksToAll ? [] : alternatives
+      .map(value => optionKeys(value, options, type === 'MSQ'))
+      .filter(keys => keys.length && keys.every(key => options.some(option => option.key === key)));
+    const matched = choices.find(keys => keys.join(',') === selectedKeys.join(','));
+    const correctKeys = matched || (choices.length === 1 ? choices[0] : []);
+    const isCorrect = isAttempted && (marksToAll || (type === 'NAT'
+      ? alternatives.some(value => matchesNumeric(response, value)) : Boolean(matched)));
+    const marksEarned = marksToAll || isCorrect ? marks : isAttempted ? -negativeMarks : 0;
     const seconds = Number(questionTimes?.[questionId]);
     const timeSpent = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
 
@@ -168,7 +174,8 @@ export function gradeAttempt(questions = [], userAnswers = {}, questionTimes = {
       questionId, questionNumber: index + 1, questionText: question.question,
       imageUrl: question.imageUrl, options, type, marks, marksEarned,
       userAnswer: isAttempted ? response : null,
-      correctAnswer: type === 'NAT' ? expected : correctKeys.join(', '),
+      correctAnswer: marksToAll ? 'Marks to all' : type === 'NAT' ? expected : choices.map(keys => keys.join(', ')).join(' OR '),
+      specialKey: marksToAll || alternatives.length > 1,
       selectedKeys, correctKeys, isAttempted, isCorrect, timeSpent,
       explanation: question.explanation || 'No detailed explanation provided.'
     };

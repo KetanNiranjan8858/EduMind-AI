@@ -63,7 +63,7 @@ function PerformanceTrend({ days }) {
   );
 }
 
-export default function StudyOverview({ exam, announcement, questions, analysis, bankStatus, attempts, activity,
+export default function StudyOverview({ exam, announcement, banner, questions, analysis, bankStatus, attempts, activity,
   progress, now, onNavigate, onResumeExam, onStartPractice, onOpenLatestResult }) {
   const { days, today, total, weekTotal } = overviewQuestionActivity(attempts, activity, progress, new Date(now));
   const { weakTopics, papers } = analysis;
@@ -124,10 +124,13 @@ export default function StudyOverview({ exam, announcement, questions, analysis,
         <section className="prep-overview-hero overview-hero" aria-labelledby="study-overview-heading">
           <div className="overview-hero-main">
             <p className="overview-eyebrow"><Target size={18} aria-hidden="true" />{exam.name}</p>
-            <h2 id="study-overview-heading">{goalReached ? 'Daily goal ' : 'Keep your momentum '}
-              <span>{goalReached ? 'reached' : 'going'} <Rocket aria-hidden="true" /></span>
+            <h2 id="study-overview-heading" className="[overflow-wrap:anywhere]">
+              {banner?.heading || <>{goalReached ? 'Daily goal ' : 'Keep your momentum '}
+                <span>{goalReached ? 'reached' : 'going'} <Rocket aria-hidden="true" /></span></>}
             </h2>
-            <p className="overview-hero-description">{heroDescription}</p>
+            <p className="overview-hero-description whitespace-pre-wrap [overflow-wrap:anywhere]">{banner?.summary || heroDescription}</p>
+            {banner?.summary && (onResumeExam || first?.missedKeys?.length || goalReached) &&
+              <p className="mt-2 text-sm">{heroDescription}</p>}
             <div className="overview-hero-actions">
               <button type="button" className="prep-hero-action" onClick={onResumeExam || startRecommended}>
                 {onResumeExam ? 'Resume mock' : 'Practice now'} <ArrowRight size={19} aria-hidden="true" />

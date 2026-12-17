@@ -5,6 +5,11 @@ import React, { useState, useEffect, useRef } from 'react';
  * A clean, draggable divider for fluid sidebar resizing matching the warm cream & forest teal theme.
  */
 export default function ResizeHandle({
+  label,
+  controls,
+  width,
+  min,
+  right = false,
   onResize,
   onReset,
   onDragStart,
@@ -76,9 +81,35 @@ export default function ResizeHandle({
     };
   }, [isDragging]);
 
+  const max = Math.max(min, Math.min(560, Math.floor(window.innerWidth * 0.3)));
+  const value = Math.min(width, max);
+  function resizeWithKeyboard(event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      onReset();
+      return;
+    }
+    const step = event.shiftKey ? 40 : 10;
+    const delta = (right ? -1 : 1) * step;
+    const targets = { ArrowLeft: value - delta, ArrowRight: value + delta, Home: min, End: max };
+    if (!Object.hasOwn(targets, event.key)) return;
+    event.preventDefault();
+    const next = Math.min(max, Math.max(min, targets[event.key]));
+    const x = right ? window.innerWidth - next : next;
+    onResize(x);
+    onDragEnd(x);
+  }
+
   return (
     <div
       role="separator"
+      aria-label={label}
+      aria-controls={controls}
+      aria-valuenow={value}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuetext={value + ' pixels'}
+      onKeyDown={resizeWithKeyboard}
       aria-orientation="vertical"
       tabIndex={0}
       onMouseDown={(e) => {
@@ -87,7 +118,7 @@ export default function ResizeHandle({
         setIsDragging(true);
       }}
       onDoubleClick={onReset}
-      title="Drag to resize in real time • Double-click to reset default width"
+      title="Drag or use arrow keys to resize. Double-click or press Enter to reset."
       className={`group relative w-2 shrink-0 cursor-col-resize select-none flex items-center justify-center z-30 transition-colors ${
         isDragging ? 'bg-[#173F3D]/20' : 'hover:bg-[#173F3D]/10'
       } ${className}`}

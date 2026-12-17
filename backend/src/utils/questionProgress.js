@@ -37,7 +37,7 @@ function hasBankAnswer(question, answer) {
 
 export async function recordQuestionProgress(userId, examId, answers, answeredAt) {
   if (!answers.size) return;
-  const bank = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
+  const bank = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ? AND id IN (?)', [examId, [...answers.keys()]]);
   const questions = bank.filter(question => answers.has(question.id)).map(bankQuizQuestion)
     .filter(question => hasBankAnswer(question, answers.get(question.id)));
   const { reviewBreakdown } = gradeAttempt(questions, Object.fromEntries(answers));

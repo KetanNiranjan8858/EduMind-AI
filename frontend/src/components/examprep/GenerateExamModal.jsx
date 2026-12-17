@@ -6,13 +6,23 @@ import {
   Clock,
   Layers,
   Flame,
-  CheckCircle2,
   AlertCircle,
   Loader2,
   BookOpen
 } from 'lucide-react';
-import { fetchGenerationReadiness, generateExamPrepTest } from '../../utils/api';
+import { confirmExamPrepPayment, createExamPrepOrder, fetchExamPrepPayments, fetchGenerationReadiness, generateExamPrepTest } from '../../utils/api';
 import { attemptedBankIds } from '../../utils/dailyActivity';
+import ModalDialog from '../ModalDialog';
+
+function generationId() {
+  // randomUUID requires a secure context. Phone previews over LAN still have getRandomValues.
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
 
 export default function GenerateExamModal({
   exam,
@@ -23,6 +33,7 @@ export default function GenerateExamModal({
   subjects = [],
   questionsPool = [],
   recentPracticeRuns = [],
+  isAdmin = false,
   onTestGenerated,
   onLaunchExam
 }) {
@@ -30,12 +41,23 @@ export default function GenerateExamModal({
   const [difficulty, setDifficulty] = useState('Mixed');
   const [selectionMode, setSelectionMode] = useState('normal');
   const [readiness, setReadiness] = useState(null);
-  const [topic, setTopic] = useState('');
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState(exam.id === 'ssc_chsl' ? 10 : 25);
   const [questionCount, setQuestionCount] = useState(10);
   const [syllabusScope, setSyllabusScope] = useState(isAllSelected ? 'all' : 'selected'); // 'all' | 'selected'
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState(null);
   const [repeatReview, setRepeatReview] = useState(null);
+  const [paymentInfo, setPaymentInfo] = useState(null);
+  const [checkout, setCheckout] = useState(null);
+  const [checkingPayment, setCheckingPayment] = useState(false);
+  const [paymentStatus, setPaymentStatus] = useState('');
+  const [buying, setBuying] = useState(false);
+  const generation = React.useRef(null);
+  const feedback = React.useRef(null);
+  useEffect(() => {
+    if (error || paymentStatus) feedback.current?.scrollIntoView({ block: 'nearest' });
+  }, [error, paymentStatus]);
+  const paidGeneration = Boolean(paymentInfo?.enabled && !isAdmin);
   const repeatPercent = repeatReview ? Math.round(100 * repeatReview.repeatCount / repeatReview.questionCount) : 0;
 
   useEffect(() => {
@@ -47,6 +69,15 @@ export default function GenerateExamModal({
     return () => controller.abort();
   }, [exam.id, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen || isAdmin) return;
+    const controller = new AbortController();
+    fetchExamPrepPayments(controller.signal).then(setPaymentInfo).catch(error => {
+      if (error.name !== 'AbortError') setPaymentInfo(null);
+    });
+    return () => controller.abort();
+  }, [exam.id, isAdmin, isOpen]);
+
   const isSsc = exam.id === 'ssc_chsl';
   const fullSyllabus = exam.custom ? exam.name + ' syllabus' : isSsc ? 'Full SSC CHSL Tier I syllabus' : 'Full GATE CS/IT syllabus';
   const difficultyLevels = [
@@ -56,69 +87,53 @@ export default function GenerateExamModal({
     { id: 'Easy', label: 'Easy', desc: 'Foundational review' }
   ];
 
-  const questionCountOptions = isSsc ? [
-    { count: 5, label: '5 Questions', time: 5, desc: 'Quick drill' },
-    { count: 10, label: '10 Questions', time: 10, desc: 'Short practice' },
-    { count: 15, label: '15 Questions', time: 15, desc: 'Mixed practice' },
-    { count: 25, label: '25 Questions', time: 25, desc: 'Sectional practice' },
-    { count: 100, label: '100 Questions', time: 60, desc: 'Full-length practice' }
-  ] : [
-    { count: 5, label: '5 Questions', time: 15, desc: 'Quick concept drill' },
-    { count: 10, label: '10 Questions', time: 25, desc: 'Sectional practice (Recommended)' },
-    { count: 15, label: '15 Questions', time: 40, desc: 'Comprehensive practice' },
-    { count: 25, label: '25 Questions', time: 65, desc: 'Full sectional mock' },
-    { count: 65, label: '65 Questions', time: 180, desc: exam.custom ? 'Full-length practice' : 'Official GATE simulation' }
-  ];
-
-  const activeCountOption = questionCountOptions.find((o) => o.count === questionCount) || questionCountOptions[1];
-  const timeLimitMinutes = activeCountOption.time;
+  const validTime = Number.isInteger(timeLimitMinutes) && timeLimitMinutes >= 1 && timeLimitMinutes <= 300;
+  const validCount = Number.isInteger(questionCount) && questionCount >= 1 && questionCount <= 100;
   const scopedQuestions = syllabusScope === 'all' || selectedSubjectIds.includes('all') || !selectedSubjectIds.length
     ? questionsPool
     : questionsPool.filter(question => selectedSubjectIds.includes(question.subjectId));
 
-  const pyqTopics = [...new Set(questionsPool.map(question => question.topic).filter(name => name?.endsWith(' PYQ')))].sort();
-  const selectedTopic = pyqTopics.includes(topic) ? topic : '';
-  const sourceQuestions = selectedTopic
-    ? scopedQuestions.filter(question => question.topic === selectedTopic)
-    : scopedQuestions;
   const availableQuestions = difficulty === 'Mixed'
-    ? sourceQuestions
-    : sourceQuestions.filter(question => question.difficulty?.toLowerCase() === difficulty.toLowerCase());
+    ? scopedQuestions
+    : scopedQuestions.filter(question => question.difficulty?.toLowerCase() === difficulty.toLowerCase());
   const analyticsReady = Boolean(readiness?.topics?.some(topic => availableQuestions.some(question =>
     question.subjectId === topic.subjectId && question.topic?.trim().toLowerCase() === topic.topic?.trim().toLowerCase())));
   const effectiveSelectionMode = analyticsReady ? selectionMode : 'normal';
 
   // Active Subject Scope Description
   const activeSubjectNames = React.useMemo(() => {
-    if (syllabusScope === 'all') return fullSyllabus;
+    if (selectedSubjectIds.includes('all')) return fullSyllabus;
     const names = subjects
       .filter((s) => selectedSubjectIds.includes(s.id))
       .map((s) => s.name);
     if (names.length === 1) return names[0];
     if (names.length > 1) return `${names.length} Selected Subjects`;
     return fullSyllabus;
-  }, [syllabusScope, selectedSubjectIds, subjects, fullSyllabus]);
+  }, [selectedSubjectIds, subjects, fullSyllabus]);
 
   async function handleGenerate(andLaunch = false, repeatMode) {
-    if (generating) return;
+    if (generating || !validCount || !validTime) return;
     setGenerating(true);
     setError(null);
 
     const targetSubjectIds = syllabusScope === 'all'
       ? ['all']
       : selectedSubjectIds.length > 0 ? selectedSubjectIds : ['all'];
-
+    const settings = JSON.stringify([exam.id, targetSubjectIds, difficulty, questionCount, timeLimitMinutes, repeatMode, effectiveSelectionMode]);
     try {
+      if (generation.current?.settings !== settings) {
+        generation.current = { settings, id: generationId() };
+      }
       const res = await generateExamPrepTest({
         examId: exam.id,
         subjectIds: targetSubjectIds,
-        topic: selectedTopic || undefined,
         difficulty,
         selectionMode: effectiveSelectionMode,
         questionCount,
         timeLimitMinutes,
         recentAttemptedIds: attemptedBankIds(recentPracticeRuns),
-        repeatMode
+        repeatMode,
+        generationId: generation.current.id
       });
 
       if (res.repeatReview) {
@@ -126,9 +141,18 @@ export default function GenerateExamModal({
         return;
       }
 
-      onTestGenerated?.({ ...res.quiz, subjectIds: targetSubjectIds.join(',') });
-      onClose();
-      if (andLaunch) onLaunchExam?.(res.quiz);
+      if (res.insufficientQuestions) {
+        const { remainingQuestions, neededQuestions } = res.insufficientQuestions;
+        try {
+          setPaymentInfo(await fetchExamPrepPayments());
+          setBuying(true);
+        } catch {
+          setPaymentInfo(info => info && { ...info, remainingQuestions });
+        }
+        setError(`This mock needs ${neededQuestions} questions. You have ${remainingQuestions} left.`);
+        return;
+      }
+      finishTest({ ...res.quiz, subjectIds: targetSubjectIds.join(',') }, andLaunch);
     } catch (err) {
       setError(err.message || 'Could not generate this mock test.');
     } finally {
@@ -136,23 +160,77 @@ export default function GenerateExamModal({
     }
   }
 
+  function finishTest(quiz, andLaunch) {
+    onTestGenerated?.(quiz);
+    onClose();
+    if (andLaunch) onLaunchExam?.(quiz);
+  }
+
+  async function choosePackage(questionCount) {
+    if (checkingPayment) return;
+    setCheckingPayment(true);
+    setError(null);
+    try {
+      const { checkout: order } = await createExamPrepOrder(questionCount);
+      setCheckout(order);
+      setPaymentInfo(info => ({ ...info, pending: [order, ...info.pending.filter(item => item.id !== order.id)] }));
+    } catch (err) {
+      setError(err.message || 'Could not prepare the package checkout.');
+    } finally {
+      setCheckingPayment(false);
+    }
+  }
+
+  async function handlePayment(openCheckout) {
+    if (checkingPayment) return;
+    setCheckingPayment(true);
+    setError(null);
+    setPaymentStatus('');
+    try {
+      let result = await confirmExamPrepPayment(checkout.id);
+      if (openCheckout && result.status !== 'paid') {
+        const { openRazorpayCheckout } = await import('../../utils/razorpayCheckout');
+        const confirmation = await openRazorpayCheckout(checkout);
+        result = await confirmExamPrepPayment(checkout.id, confirmation || {});
+      }
+      if (result.status === 'paid') {
+        setPaymentInfo(info => ({ ...info, remainingQuestions: result.remainingQuestions,
+          pending: info.pending.filter(order => order.id !== checkout.id) }));
+        setCheckout(null);
+        setBuying(false);
+        setPaymentStatus(`Payment confirmed. You now have ${result.remainingQuestions} questions available.`);
+      } else {
+        setPaymentStatus('Payment hasn’t been confirmed yet. If you already paid, check the status again before paying.');
+      }
+    } catch (err) {
+      setError(err.message || 'Could not confirm your payment. Check the status again before paying.');
+    } finally {
+      setCheckingPayment(false);
+    }
+  }
+
+  function returnToPackages() {
+    setCheckout(null);
+    setError(null);
+    setPaymentStatus('');
+  }
+
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white border border-[#E6DFD3] rounded-3xl w-full max-w-xl flex flex-col shadow-2xl overflow-hidden font-sans">
+  const content = (
+      <div className="bg-white border border-[#E6DFD3] rounded-2xl w-full max-w-xl max-h-[calc(100dvh_-_1.5rem)] flex flex-col shadow-2xl overflow-y-auto font-sans">
         {/* Modal Header */}
-        <div className="p-5 border-b border-[#E6DFD3] bg-[#FAF7F2] flex items-center justify-between">
+        <div className="shrink-0 p-3 sm:p-5 border-b border-[#E6DFD3] bg-[#FAF7F2] flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#173F3D] text-white flex items-center justify-center shadow-xs">
+            <div className="hidden sm:flex shrink-0 w-10 h-10 rounded-xl bg-[#173F3D] text-white items-center justify-center shadow-xs">
               <Sparkles className="w-5 h-5 text-[#FAF7F2]" />
             </div>
             <div>
               <h3 className="text-base font-extrabold text-[#1C1917] tracking-tight">
-                Generate Question Test
+                Generate test
               </h3>
               <p className="text-xs text-[#78716C] mt-0.5">
-                Pick questions from the Admin Database to generate a benchmark mock test.
+                Choose your subjects, difficulty and test length.
               </p>
             </div>
           </div>
@@ -160,13 +238,68 @@ export default function GenerateExamModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={generating || checkingPayment}
+            aria-label="Close test generator"
             className="p-2 text-[#78716C] hover:text-[#1C1917] hover:bg-white rounded-xl transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {repeatReview ? (
+        {checkout ? (
+          <section aria-label="Review payment" className="space-y-4 p-4 sm:p-6">
+            <div className="rounded-xl border border-[#C9DCDA] bg-[#E5ECEB] p-4 text-[#173F3D]">
+              <h4 className="font-bold">Question package</h4>
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <p>{checkout.questionCount} questions</p>
+                <strong className="text-2xl">₹{checkout.amount / 100}</strong>
+              </div>
+              <p className="mt-2 text-sm">₹1 per 3 questions. Retake saved mocks for free.</p>
+              {checkout.testMode && <p className="mt-2 text-sm font-semibold">Razorpay test mode. Use test payment details.</p>}
+            </div>
+            {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
+            {paymentStatus && <p role="status" className="text-sm text-[#173F3D]">{paymentStatus}</p>}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={checkingPayment} className="prep-primary" onClick={() => handlePayment(true)}>
+                {checkingPayment ? 'Checking payment…' : 'Pay ₹' + checkout.amount / 100 + ' with Razorpay'}
+              </button>
+              <button type="button" disabled={checkingPayment} className="prep-secondary" onClick={() => handlePayment(false)}>Check payment status</button>
+              <button type="button" disabled={checkingPayment} className="prep-secondary" onClick={returnToPackages}>Back to packages</button>
+            </div>
+          </section>
+        ) : buying && paymentInfo ? (
+          <section aria-label="Buy question packages" className="max-h-[70vh] space-y-4 overflow-y-auto p-4 sm:p-6">
+            <h4 className="font-bold text-[#173F3D]">Buy question credits</h4>
+            <p className="text-sm">₹1 per 3 questions. Use one credit for each question in a new mock and retake saved mocks for free.</p>
+            {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
+            {!paymentInfo.available && <p role="status" className="text-sm">Package checkout is temporarily unavailable.</p>}
+            <div className="grid grid-cols-2 gap-2">
+              {paymentInfo.packages.map(pack => (
+                <button key={pack.questionCount} type="button" className="prep-secondary justify-between"
+                  disabled={checkingPayment || !paymentInfo.available} onClick={() => choosePackage(pack.questionCount)}>
+                  <span>{pack.questionCount} questions</span><strong>₹{pack.amount / 100}</strong>
+                </button>
+              ))}
+            </div>
+            {paymentInfo.pending.length > 0 && (
+              <details className="rounded-xl border border-[#E6DFD3] p-3 text-sm">
+                <summary className="cursor-pointer font-semibold">Pending payments ({paymentInfo.pending.length})</summary>
+                <ul className="mt-2 max-h-40 space-y-2 overflow-y-auto">
+                  {paymentInfo.pending.map(order => (
+                    <li key={order.id}>
+                      <button type="button" disabled={checkingPayment} className="prep-secondary" onClick={() => { setError(null); setCheckout(order); }}>
+                        {order.questionCount} questions · ₹{order.amount / 100}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            <button type="button" className="prep-secondary" disabled={checkingPayment} onClick={() => { setBuying(false); setError(null); }}>
+              Back to test settings
+            </button>
+          </section>
+        ) : repeatReview ? (
           <div className="space-y-4 p-4 sm:p-6">
             <section role={repeatPercent >= 50 ? 'alert' : 'status'} className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
               <h4 className="font-bold">{repeatReview.repeatCount === repeatReview.questionCount ? 'You’ve attempted every matching question' : repeatPercent >= 50 ? 'Spoiler alert: many questions would repeat' : 'New questions are running low'}</h4>
@@ -174,6 +307,7 @@ export default function GenerateExamModal({
               <p>Change the subjects or difficulty to look for more new questions.</p>
             </section>
             {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
+            {paymentStatus && <p role="status" className="text-sm text-[#173F3D]">{paymentStatus}</p>}
             <div className="flex flex-wrap gap-2">
               {repeatReview.recommendedCount > 0 && <button type="button" disabled={generating} className="prep-primary"
                 onClick={() => handleGenerate(repeatReview.andLaunch, 'limited')}>Use {repeatReview.recommendedCount} questions</button>}
@@ -183,23 +317,24 @@ export default function GenerateExamModal({
           </div>
         ) : <>
         {/* Modal Form Body */}
-        <div className="p-6 space-y-5 overflow-y-auto max-h-[75vh]">
+        <div className="min-h-0 p-4 sm:p-6 space-y-5 overflow-y-auto overscroll-contain">
           {error && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+            <div role="alert" ref={feedback} className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
               <span>{error}</span>
             </div>
           )}
-
-          {pyqTopics.length > 0 && (
-            <label className="block space-y-2 text-sm font-bold text-[#1C1917]">
-              <span>Question source</span>
-              <select className="w-full rounded-lg border border-[#E6DFD3] bg-white p-2.5 font-normal"
-                value={selectedTopic} onChange={event => { setTopic(event.target.value); setError(null); }}>
-                <option value="">All questions</option>
-                {pyqTopics.map(name => <option value={name} key={name}>{name}</option>)}
-              </select>
-            </label>
+          {paymentStatus && <p role="status" ref={feedback} className="text-sm text-[#173F3D]">{paymentStatus}</p>}
+          {(paidGeneration || paymentInfo?.pending.length > 0) && (
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C9DCDA] bg-[#E5ECEB] p-3 text-sm text-[#173F3D]">
+              <div>
+                <p className="font-bold">{paymentInfo.remainingQuestions === null
+                  ? 'Question balance unavailable' : paymentInfo.remainingQuestions + ' questions available'}</p>
+                <p>{paymentInfo.freeQuestions} starting credits per account. Retake saved mocks for free.</p>
+              </div>
+              <button type="button" className="prep-secondary" disabled={generating}
+                onClick={() => { setError(null); setBuying(true); }}>Question packages</button>
+            </section>
           )}
 
           {/* 1. Syllabus Scope */}
@@ -211,6 +346,7 @@ export default function GenerateExamModal({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                aria-pressed={syllabusScope === 'selected'}
                 onClick={() => setSyllabusScope('selected')}
                 className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                   syllabusScope === 'selected'
@@ -218,7 +354,7 @@ export default function GenerateExamModal({
                     : 'bg-[#FAF7F2] border-[#E6DFD3] text-[#1C1917] hover:bg-[#F2EAE0]'
                 }`}
               >
-                <div className="text-xs font-bold truncate">Selected Subject(s)</div>
+                <div className="text-xs font-bold">Your selection</div>
                 <div className={`text-[10px] mt-0.5 truncate ${syllabusScope === 'selected' ? 'text-[#FAF7F2]' : 'text-[#78716C]'}`}>
                   {activeSubjectNames}
                 </div>
@@ -226,6 +362,7 @@ export default function GenerateExamModal({
 
               <button
                 type="button"
+                aria-pressed={syllabusScope === 'all'}
                 onClick={() => setSyllabusScope('all')}
                 className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                   syllabusScope === 'all'
@@ -278,6 +415,8 @@ export default function GenerateExamModal({
                   <button
                     key={lvl.id}
                     type="button"
+                    aria-pressed={isSelected}
+                    title={lvl.desc}
                     onClick={() => setDifficulty(lvl.id)}
                     className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
                       isSelected
@@ -303,70 +442,58 @@ export default function GenerateExamModal({
             )}
           </div>
 
-          {/* 3. Number of Questions ("ask for question") */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <label className="font-bold text-[#1C1917] flex items-center gap-1.5 uppercase tracking-wider">
-                <BookOpen className="w-3.5 h-3.5 text-[#173F3D]" />
-                Number of Questions
-              </label>
-              <span className="font-bold text-[#173F3D]">
-                {questionCount} Questions ({timeLimitMinutes} Mins)
-              </span>
-            </div>
-
-            <div className="grid grid-cols-5 gap-1.5">
-              {questionCountOptions.map((opt) => (
-                <button
-                  key={opt.count}
-                  type="button"
-                  onClick={() => setQuestionCount(opt.count)}
-                  className={`py-2 px-1 rounded-xl text-xs font-bold border transition-all text-center cursor-pointer ${
-                    questionCount === opt.count
-                      ? 'bg-[#173F3D] text-white border-[#173F3D] shadow-xs'
-                      : 'bg-[#FAF7F2] border-[#E6DFD3] text-[#1C1917] hover:bg-[#F2EAE0]'
-                  }`}
-                >
-                  <div>{opt.count} Qs</div>
-                  <div className={`text-[9px] font-normal ${questionCount === opt.count ? 'text-[#FAF7F2]' : 'text-[#78716C]'}`}>
-                    {opt.time}m
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-1.5 text-[11px] text-[#78716C] pt-1">
-              <Clock className="w-3.5 h-3.5 text-[#173F3D]" />
-              <span>The timer is set to {timeLimitMinutes} minutes. {availableQuestions.length < questionCount && ("Matching questions in the bank: " + availableQuestions.length + ".")}</span>
-            </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {[
+              { label: 'Number of questions', Icon: BookOpen, value: questionCount, set: setQuestionCount,
+                max: 100, options: [5, 10, 15, 25, isSsc ? 100 : 65], valid: validCount },
+              { label: 'Time limit (minutes)', Icon: Clock, value: timeLimitMinutes, set: setTimeLimitMinutes,
+                max: 300, options: isSsc ? [5, 10, 15, 30, 60] : [15, 25, 45, 90, 180], valid: validTime }
+            ].map(({ label, Icon, value, set, max, options, valid }) => (
+              <fieldset key={label} className="min-w-0 space-y-2">
+                <legend className="flex items-center gap-2 text-sm font-semibold"><Icon size={16} />{label}</legend>
+                <input type="number" min="1" max={max} step="1" aria-label={label} value={value || ''}
+                  onChange={event => set(Number(event.target.value))} aria-invalid={!valid}
+                  className="block min-h-11 w-full rounded-xl border border-sand-300 bg-white px-3 font-bold" />
+                <div className="grid grid-cols-5 gap-1">
+                  {options.map(n => <button key={n} type="button" aria-pressed={value === n}
+                    aria-label={n + (max === 100 ? ' questions' : ' minutes')} onClick={() => set(n)}
+                    className={'min-h-10 rounded-lg border text-xs font-bold ' + (value === n
+                      ? 'border-teal-800 bg-teal-800 text-white' : 'border-sand-300 bg-white text-teal-900')}>{n}</button>)}
+                </div>
+                {!valid && <p role="alert" className="text-sm">Enter a whole number from 1 to {max}.</p>}
+              </fieldset>
+            ))}
           </div>
+          {availableQuestions.length < questionCount &&
+            <p className="text-sm">Matching questions in the bank: {availableQuestions.length}.</p>}
         </div>
 
         {/* Modal Footer with Action Buttons */}
-        <div className="p-5 border-t border-[#E6DFD3] bg-[#FAF7F2] flex items-center justify-between gap-3">
+        <div className="shrink-0 p-3 sm:p-5 border-t border-[#E6DFD3] bg-[#FAF7F2] flex items-center justify-between gap-2">
           <button
             type="button"
+            disabled={generating || checkingPayment}
             onClick={onClose}
-            className="px-4 py-2 bg-white hover:bg-[#F2EAE0] text-[#1C1917] border border-[#DCD2C0] rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-2xs"
+            className="hidden sm:block px-4 py-2 bg-white hover:bg-[#F2EAE0] text-[#1C1917] border border-[#DCD2C0] rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-2xs"
           >
             Cancel
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:flex">
             <button
               type="button"
-              disabled={generating}
+              disabled={generating || !validCount || !validTime}
               onClick={() => handleGenerate(false)}
-              className="px-4 py-2 bg-white hover:bg-[#F2EAE0] text-[#173F3D] border border-[#173F3D] rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs"
+              className="px-2 sm:px-4 py-2 bg-white hover:bg-[#F2EAE0] text-[#173F3D] border border-[#173F3D] rounded-xl text-xs font-bold disabled:opacity-50"
             >
-              Generate to Dashboard
+              Save for later
             </button>
 
             <button
               type="button"
-              disabled={generating}
+              disabled={generating || !validCount || !validTime}
               onClick={() => handleGenerate(true)}
-              className="px-5 py-2 bg-[#173F3D] hover:bg-[#102B2A] text-white rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all shadow-sm cursor-pointer"
+              className="px-2 sm:px-4 py-2 bg-[#173F3D] hover:bg-[#102B2A] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {generating ? (
                 <>
@@ -376,7 +503,7 @@ export default function GenerateExamModal({
               ) : (
                 <>
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Generate & Attempt Now</span>
+                  <span>Start test</span>
                 </>
               )}
             </button>
@@ -384,6 +511,14 @@ export default function GenerateExamModal({
         </div>
         </>}
       </div>
-    </div>
   );
+
+  // Razorpay mounts its own checkout at document.body outside the native dialog.
+  if (checkout) return (
+    <div role="dialog" aria-modal="true" aria-label="Review payment"
+      onKeyDown={event => { if (event.key === 'Escape' && !checkingPayment) onClose(); }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/50">{content}</div>
+  );
+  return <ModalDialog label="Generate test" className="max-w-xl"
+    onClose={generating || checkingPayment ? undefined : onClose}>{content}</ModalDialog>;
 }

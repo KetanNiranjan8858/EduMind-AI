@@ -28,7 +28,7 @@ export async function createQuestionReport(req, res) {
     return res.status(201).json({ success: true });
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') return res.json({ success: true, duplicate: true });
-    console.error('[Question Reports] Could not save report:', error);
+    console.error('[Question Reports] Could not save report:', error.code || error.name);
     return res.status(500).json({ success: false, message: 'Could not send the report.' });
   }
 }
@@ -85,7 +85,7 @@ export async function getQuestionReports(req, res) {
     }));
     return res.json({ success: true, reports, total: filtered.length, page: currentPage, pageCount });
   } catch (error) {
-    console.error('[Question Reports] Could not list reports:', error);
+    console.error('[Question Reports] Could not list reports:', error.code || error.name);
     return res.status(500).json({ success: false, message: 'Could not load reports.' });
   }
 }
@@ -99,7 +99,7 @@ export async function resolveQuestionReport(req, res) {
     if (!result.affectedRows) return resourceNotFound(res);
     return res.json({ success: true });
   } catch (error) {
-    console.error('[Question Reports] Could not resolve report:', error);
+    console.error('[Question Reports] Could not resolve report:', error.code || error.name);
     return res.status(500).json({ success: false, message: 'Could not resolve the report.' });
   }
 }

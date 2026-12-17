@@ -49,7 +49,7 @@ export default function ResourceLibrary({ active, examId = 'gate_cs', examName =
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div aria-label="Library categories" className="inline-flex rounded-xl border border-sand-300 bg-cream-50 p-1">
+          <div role="group" aria-label="Library categories" className="inline-flex rounded-xl border border-sand-300 bg-cream-50 p-1">
             {[['notes', 'Notes', FileText], ['pyq', 'PYQ Books', BookOpen]].map(([value, label, Icon]) => (
               <button key={value} type="button" aria-pressed={kind === value} onClick={() => { setKind(value); setSubject(''); }}
                 className={'inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold ' + (kind === value ? 'bg-teal-800 text-white' : 'text-teal-800')}>
@@ -57,7 +57,7 @@ export default function ResourceLibrary({ active, examId = 'gate_cs', examName =
               </button>
             ))}
           </div>
-          <label className="relative w-full min-w-0 basis-full sm:w-auto sm:flex-1">
+          <label className="relative w-full min-w-0 basis-full sm:w-auto sm:flex-1 sm:min-w-[14rem]">
             <span className="sr-only">Search library resources</span>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
             <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by title or subject" className="min-h-11 w-full rounded-lg border border-sand-300 bg-white pl-9 pr-3 text-sm" />
@@ -71,9 +71,11 @@ export default function ResourceLibrary({ active, examId = 'gate_cs', examName =
       <div className="divide-y divide-sand-300 border-y border-sand-300">
         {loading ? <p role="status" className="p-3 text-sm text-slate-300">Loading resources…</p>
           : error ? <p role="alert" className="p-3 text-sm text-rose-800">Couldn’t load resources. Use Refresh library to try again.</p>
-          : !matches.length ? <p className="py-4 text-sm text-slate-300">
-              {term || subject ? 'No resources match these filters.' : (kind === 'notes' ? 'No notes published yet.' : 'No PYQ books published yet.')}
-            </p>
+          : !matches.length ? <div className="flex flex-wrap items-center gap-3 py-4 text-sm text-slate-300">
+              <p role="status">{term || subject ? 'No resources match these filters.' : (kind === 'notes' ? 'No notes published yet.' : 'No PYQ books published yet.')}</p>
+              {(term || subject) && <button type="button" className="prep-secondary"
+                onClick={() => { setSearch(''); setSubject(''); }}>Clear filters</button>}
+            </div>
           : matches.map(item => (
               <article key={item.id} className="min-w-0 space-y-3 py-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">

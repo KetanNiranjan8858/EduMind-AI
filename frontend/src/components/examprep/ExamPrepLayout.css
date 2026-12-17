@@ -294,6 +294,9 @@ html:has(.exam-prep-frame), body:has(.exam-prep-frame) {
     inset: calc(100% + .55rem) 0 auto auto;
     display: grid;
     width: 10.75rem;
+    max-height: calc(100dvh - 7rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: .3rem;
     border: 1px solid light-dark(#d9d9c9, #3b5951);
     border-radius: .8rem;
@@ -323,6 +326,17 @@ html:has(.exam-prep-frame), body:has(.exam-prep-frame) {
 }
 
 @media (max-width: 639px) {
+  .overview-metric { padding: .85rem; }
+  .overview-metric .overview-icon { display: none; }
+  .overview-metric dt { min-height: 2.4em; }
+  .overview-metric dd { align-items: flex-start; flex-direction: column; gap: .4rem; }
+  .overview-metric .overview-pill {
+    padding: 0;
+    background: transparent;
+    font-size: .75rem;
+    font-weight: 600;
+  }
+  .overview-panel { min-height: 0; }
   .prep-tools-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .prep-tools-menu button { padding-inline: .5rem; font-size: .78rem; }
 }
@@ -340,5 +354,5 @@ html:has(.exam-prep-frame), body:has(.exam-prep-frame) {
   }
   .prep-dashboard .dashboard-header-actions { grid-column: 1 / -1; gap: .35rem; }
   .prep-dashboard :is(.dashboard-account, .dashboard-switch) { min-width: 2.25rem; min-height: 2.25rem; }
-  .prep-dashboard .dashboard-switch span { display: none; }
+  .prep-dashboard .dashboard-switch span { display: inline; }
 }

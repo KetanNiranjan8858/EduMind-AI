@@ -21,7 +21,11 @@ export async function generateQuizHandler(req, res) {
       });
     }
 
-    const count = Math.min(Math.max(Number(questionCount) || 5, 1), 30);
+    const count = Number(questionCount);
+    if (!['Easy', 'Medium', 'Hard'].includes(difficulty)
+      || !['string', 'number'].includes(typeof questionCount) || !Number.isInteger(count) || count < 1 || count > 30) {
+      return res.status(400).json({ success: false, message: 'Choose Easy, Medium or Hard and a question count from 1 to 30.' });
+    }
 
     // Fetch source records
     const allSources = await db.query('SELECT * FROM sources WHERE workspace_id = ? AND user_id = ? ORDER BY created_at DESC', [workspaceId, userId]);
@@ -70,7 +74,7 @@ export async function generateQuizHandler(req, res) {
         ]
       );
     } catch (saveErr) {
-      console.warn('[EduMind AI] Could not persist quiz record to DB:', saveErr.message);
+      console.warn('[EduMind AI] Could not persist quiz record to DB:', saveErr.code || saveErr.name);
     }
 
     return res.json({
@@ -78,11 +82,10 @@ export async function generateQuizHandler(req, res) {
       quiz
     });
   } catch (err) {
-    console.error('[EduMind AI Controller] Quiz generation error:', err);
+    console.error('[EduMind AI Controller] Quiz generation error:', err.code || err.name);
     return res.status(500).json({
       success: false,
-      message: 'Failed to generate quiz with AI',
-      error: err.message
+      message: 'Failed to generate quiz with AI'
     });
   }
 }
@@ -99,6 +102,10 @@ export async function chatHandler(req, res) {
     if (typeof userQuery !== 'string' || !userQuery.trim()) {
       return res.status(400).json({ success: false, message: 'Message query cannot be empty.' });
     }
+    if (!Array.isArray(sourceIds) || sourceIds.some(id => typeof id !== 'string')
+        || !Array.isArray(messages) || messages.slice(-6).some(m => !['user', 'ai'].includes(m?.sender) || typeof m.text !== 'string')) {
+      return res.status(400).json({ success: false, message: 'Check your selected sources and chat history.' });
+    }
 
     const examId = examPrepWorkspace(workspaceId);
     const coaching = examId ? performanceContext : undefined;
@@ -106,7 +113,7 @@ export async function chatHandler(req, res) {
       return res.status(400).json({ success: false, message: 'Invalid exam performance details.' });
     }
     let selectedSources = [];
-    if (Array.isArray(sourceIds) && sourceIds.length > 0) {
+    if (sourceIds.length > 0) {
       const allSources = await db.query('SELECT * FROM sources WHERE workspace_id = ? AND user_id = ? ORDER BY created_at DESC', [workspaceId, userId]);
       selectedSources = allSources.filter(s => sourceIds.includes(s.id));
       if (selectedSources.length !== new Set(sourceIds).size) return resourceNotFound(res);
@@ -122,8 +129,9 @@ export async function chatHandler(req, res) {
 
     // Persist messages in DB with user_id
     try {
-      const userMsgId = `msg_${Date.now()}_u`;
-      const aiMsgId = `msg_${Date.now() + 1}_a`;
+      const turnId = uuidv4();
+      const userMsgId = `msg_${turnId}_u`;
+      const aiMsgId = `msg_${turnId}_a`;
 
       await db.query(
         'INSERT INTO chat_messages (id, workspace_id, user_id, sender, message) VALUES (?, ?, ?, ?, ?)',
@@ -137,7 +145,7 @@ export async function chatHandler(req, res) {
         );
       }
     } catch (dbErr) {
-      console.warn('[EduMind Chat] Message persistence warning:', dbErr.message);
+      console.warn('[EduMind Chat] Message persistence warning:', dbErr.code || dbErr.name);
     }
 
     return res.json({
@@ -145,11 +153,10 @@ export async function chatHandler(req, res) {
       ...result
     });
   } catch (err) {
-    console.error('[EduMind AI Controller] Chat error:', err);
+    console.error('[EduMind AI Controller] Chat error:', err.code || err.name);
     return res.status(500).json({
       success: false,
-      message: 'Chat processing failed',
-      error: err.message
+      message: 'Chat processing failed'
     });
   }
 }
@@ -188,8 +195,8 @@ export async function getChatHistoryHandler(req, res) {
       }))
     });
   } catch (err) {
-    console.error('[EduMind Chat History] Error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to retrieve chat history', error: err.message });
+    console.error('[EduMind Chat History] Error:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to retrieve chat history' });
   }
 }
 
@@ -204,7 +211,7 @@ export async function clearChatHistoryHandler(req, res) {
     await db.query('DELETE FROM chat_messages WHERE workspace_id = ? AND user_id = ?', [workspaceId, userId]);
     return res.json({ success: true, message: 'Chat history cleared' });
   } catch (err) {
-    console.error('[EduMind Chat Clear] Error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to clear chat history', error: err.message });
+    console.error('[EduMind Chat Clear] Error:', err.code || err.name);
+    return res.status(500).json({ success: false, message: 'Failed to clear chat history' });
   }
 }
