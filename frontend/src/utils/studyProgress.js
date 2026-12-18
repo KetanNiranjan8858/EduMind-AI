@@ -1,4 +1,4 @@
-import { calculateScore } from './helpers';
+import { calculateScore } from './helpers.js';
 
 const dayMs = 24 * 60 * 60 * 1000;
 
