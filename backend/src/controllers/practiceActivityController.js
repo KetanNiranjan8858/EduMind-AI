@@ -1,6 +1,6 @@
 import db from '../config/db.js';
 import { dashboardAvailable, supportedExam } from '../utils/examCatalog.js';
-import { recordQuestionProgress, validProgressAnswer } from '../utils/questionProgress.js';
+import { loadProgressQuestions, recordQuestionProgress, validProgressAnswer } from '../utils/questionProgress.js';
 
 export function isBankQuestionId(id) {
   return typeof id === 'string' && id.length > 0 && id.length <= 64;
@@ -27,7 +27,7 @@ export async function savePracticeActivity(req, res, next) {
   const { id, attempted, correct = null, examId = null, completedAt = Date.now(), questionIds = null, answers } = req.body || {};
   const now = Date.now();
   if (typeof id !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(id)
-    || !Number.isInteger(attempted) || attempted < 1 || attempted > 1000
+    || !Number.isInteger(attempted) || attempted < 1 || attempted > 5000
     || (correct !== null && (!Number.isInteger(correct) || correct < 0 || correct > attempted))
     || (examId !== null && !supportedExam(examId))
     || (questionIds !== null && (!Array.isArray(questionIds) || questionIds.length > attempted || !questionIds.every(isBankQuestionId)))
@@ -42,6 +42,17 @@ export async function savePracticeActivity(req, res, next) {
     return res.status(400).json({ message: 'Invalid practice answers.' });
   }
   if (answers !== undefined && !dashboardAvailable(req, res, examId)) return;
+
+  const answerMap = new Map(answerEntries);
+  let validatedQuestions;
+  // Keep the original limit for summaries. Larger sessions must be backed by distinct bank answers.
+  if (attempted > 1000) {
+    if (answerMap.size !== attempted) return res.status(400).json({ message: 'Missing practice answers.' });
+    try {
+      validatedQuestions = await loadProgressQuestions(examId, answerMap);
+    } catch (error) { return next(error); }
+    if (validatedQuestions.length !== attempted) return res.status(400).json({ message: 'Invalid practice questions.' });
+  }
 
   let status = 201;
   try {
@@ -64,7 +75,7 @@ export async function savePracticeActivity(req, res, next) {
       const saved = status === 200 ? (await getPracticeActivity(req.user.id)).find(run => run.id === id) : null;
       if (!saved || (saved.examId === examId && saved.attempted === attempted &&
         saved.questionIds?.length === bankIds.size && saved.questionIds.every(questionId => bankIds.has(questionId)))) {
-        await recordQuestionProgress(req.user.id, examId, new Map(answerEntries), new Date(saved?.completedAt ?? completedAt));
+        await recordQuestionProgress(req.user.id, examId, answerMap, new Date(saved?.completedAt ?? completedAt), validatedQuestions);
       }
     }
     return res.status(status).json({ success: true });

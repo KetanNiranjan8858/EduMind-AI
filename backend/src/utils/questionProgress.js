@@ -35,11 +35,15 @@ function hasBankAnswer(question, answer) {
     options.every(key => Boolean(question.options[key.trim().toUpperCase()]));
 }
 
-export async function recordQuestionProgress(userId, examId, answers, answeredAt) {
-  if (!answers.size) return;
+export async function loadProgressQuestions(examId, answers) {
   const bank = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ? AND id IN (?)', [examId, [...answers.keys()]]);
-  const questions = bank.filter(question => answers.has(question.id)).map(bankQuizQuestion)
+  return bank.filter(question => answers.has(question.id)).map(bankQuizQuestion)
     .filter(question => hasBankAnswer(question, answers.get(question.id)));
+}
+
+export async function recordQuestionProgress(userId, examId, answers, answeredAt, validatedQuestions) {
+  if (!answers.size) return;
+  const questions = validatedQuestions ?? await loadProgressQuestions(examId, answers);
   const { reviewBreakdown } = gradeAttempt(questions, Object.fromEntries(answers));
   const rewardDay = new Date(Math.min(answeredAt.getTime(), Date.now()) + 330 * 60_000).toISOString().slice(0, 10);
   const rows = reviewBreakdown.map((answer, index) => [
