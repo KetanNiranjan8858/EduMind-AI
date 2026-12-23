@@ -21,7 +21,6 @@ import ResourceLibrary from './examprep/ResourceLibrary';
 import { formatTime, summarizeExamSubjects } from '../utils/helpers';
 import { isPerformanceQuestion, prepCoachingContext } from '../utils/prepPerformance';
 import { questionProgressTotals } from '../utils/dailyActivity';
-import { studyQuestionKey } from '../utils/studyProgress';
 import PrepRewards, { CoinLeaderboardSidebar, QuestionCoverageRing } from './examprep/PrepRewards';
 import { questionCoverage } from '../utils/questionCoverage';
 
@@ -345,9 +344,6 @@ export default function ExamPrepDashboard({
     setChatMessages([]);
   }
 
-  const subjectBank = dbQuestions.filter(question => isAllSelected || selectedSubjectIds.includes(question.subjectId));
-  const filteredBank = subjectBank.filter(question => questionMode === 'saved'
-    ? studyProgress.review[studyQuestionKey(question)]?.bookmarked : question.important);
   const progressTotals = questionProgressTotals(examHistory, practiceActivity || [], studyProgress);
   const progressCards = [
     ['Questions attempted', progressTotals.attempted, ListChecks, 'attempted'],
@@ -425,32 +421,39 @@ export default function ExamPrepDashboard({
 
           {section === 'practice' && (
             <div className="space-y-4">
-              <header className="prep-page-title flex flex-wrap items-end justify-between gap-3">
-                <div><h2>Practice</h2><p>Review important questions or take a timed mock for {exam.name}.</p></div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className="prep-secondary"
-                    onClick={() => onSectionChange('practice', exam.id, questionMode === 'saved' ? '' : '?questions=saved')}>
-                    <Bookmark size={16} aria-hidden="true" /> {questionMode === 'saved' ? 'Back to mock tests' : 'Important questions'}
-                  </button>
-                  {onReviewMistakes && <button type="button" className="prep-secondary" onClick={onReviewMistakes}>Review mistakes</button>}
-                </div>
-              </header>
-              <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
+              {(questionMode === 'mock' || !practiceQuery.has('bundle')) && (
+                <header className="prep-page-title flex flex-wrap items-end justify-between gap-3">
+                  {questionMode === 'mock'
+                    ? <div><h2>Practice</h2><p>Review important questions or take a timed mock for {exam.name}.</p></div>
+                    : <div><h2>Important questions</h2><p>{exam.name} · Review questions one by one or attempt a whole subject.</p></div>}
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className="prep-secondary"
+                      onClick={() => onSectionChange('practice', exam.id, questionMode === 'mock' ? '?questions=saved' : '')}>
+                      <Bookmark size={16} aria-hidden="true" /> {questionMode === 'mock' ? 'Important questions' : 'Back to mock tests'}
+                    </button>
+                    {onReviewMistakes && <button type="button" className="prep-secondary" onClick={onReviewMistakes}>Review mistakes</button>}
+                  </div>
+                </header>
+              )}
+              {questionMode !== 'mock' ? (
+                <QuestionBankPractice kind={questionMode} examId={exam.id} subjects={dbSubjects}
+                  questions={dbQuestions} review={studyProgress.review} bankStatus={questionBankStatus}
+                  query={practiceQuery} onNavigate={search => onSectionChange('practice', exam.id, search)}
+                  onStartPractice={onStartPractice} />
+              ) : <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
                 <details className="prep-surface xl:hidden">
                   <summary className="cursor-pointer p-3 text-sm font-semibold text-teal-900">Filter by subject</summary>
                   <div className="px-2 pb-2">{subjectFilters}</div>
                 </details>
-                {questionMode === 'mock' ? <ExamPrepTestsView key={lastGeneratedId} exam={exam}
+                <ExamPrepTestsView key={lastGeneratedId} exam={exam}
                   resumeTestId={resumeTestId} onResumeExam={onResumeExam}
                   tests={publishedTests} attempts={examHistory} loading={loadingDb} historyError={historyError}
                   loadError={testLoadError} onSelectAll={() => setSelectedSubjectIds(['all'])}
                   selectedSubjectIds={selectedSubjectIds} isAllSelected={isAllSelected} dbSubjects={dbSubjects}
                   onLaunchExam={onLaunchExam} onReviewAttempt={onReviewAttempt} onOpenGenerateModal={() => setShowGenerateModal(true)}
                   onDeleteTest={handleDeleteTest} canDeleteTest={test => test.isPrivate || currentUser.role === 'admin'} />
-                  : <QuestionBankPractice key={JSON.stringify([questionMode, selectedSubjectIds])} kind={questionMode}
-                      questions={filteredBank} bankStatus={questionBankStatus} onStartPractice={onStartPractice} />}
                 <div className="hidden xl:block">{subjectFilters}</div>
-              </div>
+              </div>}
             </div>
           )}
 
