@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupBySubject, importantBanks, importantSearch, selectBundles } from './importantQuestions.js';
+import { groupBySubject, importantBanks, importantSearch, readBundle, selectBundles } from './importantQuestions.js';
 
 const subjects = [{ id: 'os', name: 'Operating Systems' }, { id: 'cn', name: 'Computer Networks' }];
 const bank = [
@@ -52,4 +52,35 @@ test('question view and multi-subject filters survive a round trip through the p
   assert.deepEqual(params.getAll('subject'), ids);
   assert.equal(params.get('view'), 'list');
   assert.equal(importantSearch('important'), '?questions=important');
+});
+
+test('review and attempt stay in one subject while preserving a multi-subject selection', () => {
+  const groups = groupBySubject(bank.slice(0, 3), subjects);
+  for (const kind of ['saved', 'important']) {
+    for (const list of [true, false]) {
+      const query = new URLSearchParams(importantSearch(kind, ['cn', 'os'], list, { subjectId: 'os', questionId: 'c' }));
+      assert.equal(query.get('questions'), kind);
+      assert.equal(query.get('view') === 'list', list);
+      assert.deepEqual(query.getAll('subject'), ['cn', 'os']);
+      const { group, index, removed } = readBundle(groups, query);
+      assert.equal(removed, false);
+      assert.equal(index, 1);
+      assert.equal(group.questions[index].id, 'c');
+      assert.deepEqual(group.questions.map(q => q.id), ['a', 'c']);
+      assert.equal(group.questions[index + 1], undefined);
+      assert.equal(readBundle(selectBundles(groups, ['cn']).visible, query), null);
+    }
+  }
+});
+
+test('review follows question IDs after a reorder and never falls through to another subject', () => {
+  const query = new URLSearchParams(importantSearch('saved', [], false, { subjectId: 'os', questionId: 'c' }));
+  const reordered = readBundle(groupBySubject([bank[2], bank[0]], subjects), query);
+  assert.equal(reordered.index, 0);
+  assert.equal(reordered.removed, false);
+  const remaining = readBundle(groupBySubject(bank.slice(0, 2), subjects), query);
+  assert.equal(remaining.removed, true);
+  assert.equal(remaining.group.questions[remaining.index].id, 'a');
+  assert.equal(readBundle(groupBySubject([bank[1]], subjects), query), null);
+  assert.equal(readBundle(groupBySubject(bank, subjects), new URLSearchParams('questions=saved')), null);
 });

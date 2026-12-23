@@ -40,9 +40,23 @@ export function selectBundles(groups, subjectIds) {
   return { visible, questions: visible.flatMap(group => group.questions) };
 }
 
-export function importantSearch(kind, subjectIds = [], showQuestions = false) {
+// Keep the focus separate from the subject filter so returning from a bundle restores the selection.
+export function importantSearch(kind, subjectIds = [], showQuestions = false, focus) {
   const params = new URLSearchParams({ questions: kind });
   for (const id of subjectIds) params.append('subject', id);
   if (showQuestions) params.set('view', 'list');
+  if (focus) {
+    params.set('bundle', focus.subjectId);
+    params.set('q', focus.questionId);
+  }
   return '?' + params.toString();
+}
+
+export function readBundle(visible, query) {
+  const group = visible.find(item => item.id === query.get('bundle'));
+  if (!group?.questions.length) return null;
+  // IDs keep the current question stable if the bank is reordered during practice.
+  const questionId = query.get('q');
+  const index = group.questions.findIndex(question => String(question.id) === questionId);
+  return { group, index: Math.max(0, index), removed: Boolean(questionId) && index < 0 };
 }

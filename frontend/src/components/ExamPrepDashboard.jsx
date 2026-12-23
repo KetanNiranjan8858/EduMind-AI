@@ -421,18 +421,20 @@ export default function ExamPrepDashboard({
 
           {section === 'practice' && (
             <div className="space-y-4">
-              <header className="prep-page-title flex flex-wrap items-end justify-between gap-3">
-                {questionMode === 'mock'
-                  ? <div><h2>Practice</h2><p>Review important questions or take a timed mock for {exam.name}.</p></div>
-                  : <div><h2>Important questions</h2><p>{exam.name} · Review by subject or attempt a complete set.</p></div>}
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className="prep-secondary"
-                    onClick={() => onSectionChange('practice', exam.id, questionMode === 'mock' ? '?questions=saved' : '')}>
-                    <Bookmark size={16} aria-hidden="true" /> {questionMode === 'mock' ? 'Important questions' : 'Back to mock tests'}
-                  </button>
-                  {onReviewMistakes && <button type="button" className="prep-secondary" onClick={onReviewMistakes}>Review mistakes</button>}
-                </div>
-              </header>
+              {(questionMode === 'mock' || !practiceQuery.has('bundle')) && (
+                <header className="prep-page-title flex flex-wrap items-end justify-between gap-3">
+                  {questionMode === 'mock'
+                    ? <div><h2>Practice</h2><p>Review important questions or take a timed mock for {exam.name}.</p></div>
+                    : <div><h2>Important questions</h2><p>{exam.name} · Review questions one by one or attempt a whole subject.</p></div>}
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className="prep-secondary"
+                      onClick={() => onSectionChange('practice', exam.id, questionMode === 'mock' ? '?questions=saved' : '')}>
+                      <Bookmark size={16} aria-hidden="true" /> {questionMode === 'mock' ? 'Important questions' : 'Back to mock tests'}
+                    </button>
+                    {onReviewMistakes && <button type="button" className="prep-secondary" onClick={onReviewMistakes}>Review mistakes</button>}
+                  </div>
+                </header>
+              )}
               {questionMode !== 'mock' ? (
                 <QuestionBankPractice kind={questionMode} examId={exam.id} subjects={dbSubjects}
                   questions={dbQuestions} review={studyProgress.review} bankStatus={questionBankStatus}
