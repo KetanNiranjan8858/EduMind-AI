@@ -490,6 +490,9 @@ export const updateOwnStudentProfile = values => examPrepRequest('/auth/profile'
   method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values)
 });
 export const fetchPracticeActivity = () => examPrepRequest('/examprep/practice-activity', { cache: 'no-store' });
+export const syncBookmarks = payload => examPrepRequest('/examprep/bookmarks/sync', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+});
 export const fetchGenerationReadiness = (examId, signal) => examPrepRequest(
   '/examprep/generation-readiness?examId=' + encodeURIComponent(examId), { cache: 'no-store', signal }
 );

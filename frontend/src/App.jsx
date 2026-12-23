@@ -37,6 +37,8 @@ import {
 import { calculateScore } from './utils/helpers';
 import { clearPendingDrafts, discardDraft, readDraft, saveDraft } from './utils/examDrafts';
 import useStudyTasks from './utils/useStudyTasks';
+import useBookmarkSync from './utils/useBookmarkSync';
+import { bookmarkExam } from './utils/bookmarks';
 import { currentQuestionStreak, practiceRunsToSync, recordDailyActivity } from './utils/dailyActivity';
 import { buildPrepPerformance, summarizePaper } from './utils/prepPerformance';
 import { clearRouteSnapshots, readRouteSnapshot, saveRouteSnapshot } from './utils/routeSnapshots';
@@ -384,11 +386,8 @@ export default function App() {
       weekly: weeklyScores(studyProgress, prepExamId),
       dailyRuns: studyProgress.dailyRuns?.filter(matchesDaily),
       topicRuns: studyProgress.topicRuns?.filter(matchesExam),
-      review: Object.fromEntries(Object.entries(studyProgress.review).filter(([, entry]) => {
-        const question = entry.question;
-        const examId = question?.examId || (question?.subjectId?.startsWith('ssc_') ? 'ssc_chsl' : 'gate_cs');
-        return examId === prepExamId;
-      }))
+      review: Object.fromEntries(Object.entries(studyProgress.review).filter(([, entry]) =>
+        entry?.question && bookmarkExam(entry.question) === prepExamId))
     };
   }, [studyProgress, prepExamId]);
   const trackPracticeActivity = useMemo(() => {
@@ -425,14 +424,19 @@ export default function App() {
     return () => { active = false; window.removeEventListener('online', syncActivity); };
   }, [currentUser?.id, sessionReady, loadedExamAccount, accountKey, studyProgress.dailyRuns, studyProgress.topicRuns]);
 
-  function saveStudyProgress(progress) {
+  const saveStudyProgress = useCallback(progress => {
     studyProgressRef.current = progress;
     setStudyProgress(progress);
     try { localStorage.setItem(studyStorageKey, JSON.stringify(progress)); } catch {}
-  }
+  }, [studyStorageKey]);
+
+  const bookmarkStatus = useBookmarkSync(
+    sessionReady && currentUser && loadedExamAccount === accountKey ? accountKey : null,
+    prepExamId, questionBanks[prepExamId], studyProgressRef, studyProgress.bookmarkChanges, saveStudyProgress
+  );
 
   function toggleStudyBookmark(question) {
-    saveStudyProgress(updateBookmark(studyProgressRef.current, question));
+    saveStudyProgress(updateBookmark(studyProgressRef.current, { ...question, examId: question.examId || prepExamId }));
   }
 
   function recordPrepResult(data, countSubjectPractice) {
@@ -1322,6 +1326,7 @@ export default function App() {
           onReviewAttempt={handleReviewPastAttempt}
           onStartPractice={handleStartPractice}
           studyProgress={dashboardProgress}
+          bookmarkStatus={bookmarkStatus}
           prepPerformance={prepPerformance}
           dbQuestions={prepQuestions}
           questionBankStatus={questionBanks[prepExamId] === undefined ? 'loading' : questionBanks[prepExamId] === null ? 'unavailable' : 'ready'}

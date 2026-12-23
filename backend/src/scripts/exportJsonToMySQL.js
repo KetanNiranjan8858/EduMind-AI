@@ -10,7 +10,7 @@ if (!backupDirectory || !sqlFile || path.extname(sqlFile) !== '.sql') {
 const landingTables = ['users', 'workspaces', 'sources', 'quizzes'];
 const prepTables = [
   'exam_prep_questions', 'exam_prep_subject_codes', 'exam_prep_topics', 'exam_prep_tests',
-  'exam_prep_library', 'exam_dashboard_content', 'question_reports', 'practice_activity'
+  'exam_prep_library', 'exam_dashboard_content', 'question_reports', 'practice_activity', 'exam_question_bookmarks'
 ];
 const sharedTables = ['exam_attempts', 'chat_messages'];
 

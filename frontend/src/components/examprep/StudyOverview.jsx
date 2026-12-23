@@ -4,6 +4,7 @@ import { examPrepPath } from '../../data/examTracks';
 import { overviewQuestionActivity } from '../../utils/dailyActivity';
 import { pickPracticeQuestions, questionTopicKey, studyQuestionKey } from '../../utils/studyProgress';
 import { followAppLink } from '../LandingPage';
+import { importantBanks } from './importantQuestions';
 
 const dailyGoal = 10;
 const number = new Intl.NumberFormat();
@@ -63,13 +64,13 @@ function PerformanceTrend({ days }) {
   );
 }
 
-export default function StudyOverview({ exam, announcement, banner, questions, analysis, bankStatus, attempts, activity,
+export default function StudyOverview({ exam, announcement, banner, questions, analysis, bankStatus, attempts, activity, frequency,
   progress, now, onNavigate, onResumeExam, onStartPractice, onOpenLatestResult }) {
   const { days, today, total, weekTotal } = overviewQuestionActivity(attempts, activity, progress, new Date(now));
   const { weakTopics, papers } = analysis;
   const [latest, previous] = papers;
   const scoreChange = previous ? latest.overallPercentage - previous.overallPercentage : null;
-  const importantCount = questions.filter(question => question.important).length;
+  const { saved, important, older } = importantBanks(questions, progress.review, exam.id);
 
   const questionPools = new Map();
   for (const question of questions) {
@@ -83,9 +84,7 @@ export default function StudyOverview({ exam, announcement, banner, questions, a
     const group = questionPools.get(topic.key);
     if (group) orderedTopics.set(topic.key, { ...group, missedKeys: topic.missedKeys });
   }
-  const answered = new Set((progress.topicRuns || []).flatMap(run =>
-    run.outcomes.filter(outcome => outcome.result === 'correct').map(outcome => outcome.key)));
-  const fresh = questions.filter(question => !answered.has(studyQuestionKey(question)));
+  const fresh = questions.filter(question => !frequency.answered.has(question.id));
   const bestAvailable = fresh.length ? fresh : questions;
   for (const question of bestAvailable) {
     const key = questionTopicKey(question.subjectId, question.topic);
@@ -98,9 +97,9 @@ export default function StudyOverview({ exam, announcement, banner, questions, a
 
   function startTopic({ topic, pool, missedKeys }, size = 5) {
     const missed = new Set(missedKeys ?? []);
-    const retry = pool.filter(question => missed.has(studyQuestionKey(question))).slice(0, size);
+    const retry = pickPracticeQuestions(pool.filter(question => missed.has(studyQuestionKey(question))), size, frequency);
     const available = pool.filter(question => !missed.has(studyQuestionKey(question)));
-    const selected = [...retry, ...pickPracticeQuestions(available, size - retry.length)];
+    const selected = [...retry, ...pickPracticeQuestions(available, size - retry.length, frequency)];
     onStartPractice(selected, topic ? `${topic} Practice` : 'Quick Practice',
       { retryKeys: retry.map(studyQuestionKey) });
   }
@@ -152,11 +151,11 @@ export default function StudyOverview({ exam, announcement, banner, questions, a
               <p>A few focused questions today can make tomorrow’s mock feel easier.</p>
             </div>
           </header>
-          <a className="prep-secondary" href={examPrepPath(exam.id, 'practice') + '?questions=important'}
-            onClick={event => followAppLink(event, () => onNavigate('practice', exam.id, '?questions=important'))}>
-            View important questions <ArrowRight size={16} aria-hidden="true" />
+          <a className="prep-secondary" href={examPrepPath(exam.id, 'practice') + '?questions=saved'}
+            onClick={event => followAppLink(event, () => onNavigate('practice', exam.id, '?questions=saved'))}>
+            View my saved questions <ArrowRight size={16} aria-hidden="true" />
           </a>
-          {importantCount > 0 && <p className="text-xs">{number.format(importantCount)} marked for revision</p>}
+          {bankStatus === 'ready' && <p className="text-xs">{number.format(saved.length + older.length)} saved by me · {number.format(important.length)} recommended</p>}
         </section>
       </div>
 

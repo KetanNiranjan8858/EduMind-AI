@@ -59,6 +59,7 @@ const initialExamPrepStore = {
   question_reports: [],
   candidate_messages: [],
   practice_activity: [],
+  exam_question_bookmarks: [],
   exam_question_progress: [],
   exam_attempts: [],
   chat_messages: []
@@ -1004,6 +1005,10 @@ export async function query(sql, params = []) {
   // =========================================================================
   // 7. EXAM PREP QUESTION BANK (Dedicated to exam_prep_db.json)
   // =========================================================================
+  if (lowerSql === 'select id from exam_prep_questions where exam_id = ? and id in (?)') {
+    const ids = new Set(params[1]);
+    return readExamPrepStore().exam_prep_questions.filter(q => q.exam_id === params[0] && ids.has(q.id)).map(({ id }) => ({ id }));
+  }
   if (lowerSql.startsWith('select * from exam_prep_questions')) {
     const store = readExamPrepStore();
     let list = [...(store.exam_prep_questions || [])];
@@ -1080,6 +1085,24 @@ export async function query(sql, params = []) {
     }
     writeExamPrepStore(store);
     return { affectedRows: 1 };
+  }
+
+  if (lowerSql.startsWith('select * from exam_question_bookmarks where user_id =')) {
+    return readExamPrepStore().exam_question_bookmarks.filter(row => row.user_id === params[0] && row.exam_id === params[1]);
+  }
+
+  if (lowerSql.startsWith('insert into exam_question_bookmarks ') || lowerSql.startsWith('insert ignore into exam_question_bookmarks ')) {
+    const store = readExamPrepStore();
+    const rows = store.exam_question_bookmarks;
+    const [user, exam] = params[0][0];
+    const existing = new Map(rows.filter(row => row.user_id === user && row.exam_id === exam).map(row => [row.question_id, row]));
+    for (const [user_id, exam_id, question_id, bookmarked] of params[0]) {
+      const row = existing.get(question_id);
+      if (!row) rows.push({ user_id, exam_id, question_id, bookmarked });
+      else if (!lowerSql.startsWith('insert ignore')) row.bookmarked = bookmarked;
+    }
+    writeExamPrepStore(store);
+    return { affectedRows: params[0].length };
   }
 
   if (lowerSql.startsWith('select * from exam_question_progress where user_id =')) {
@@ -1209,6 +1232,15 @@ export async function query(sql, params = []) {
   // =========================================================================
   // 8. EXAM PREP TESTS (Dedicated to exam_prep_db.json)
   // =========================================================================
+  if (lowerSql.startsWith('select json_extract(questions_json,')) {
+    const [examId, ownerId] = params;
+    return readExamPrepStore().exam_prep_tests.flatMap(test => {
+      if (test.exam_id !== examId) return [];
+      const payload = typeof test.questions_json === 'string' ? JSON.parse(test.questions_json) : test.questions_json;
+      if (payload?.ownerId !== ownerId) return [];
+      return [{ question_ids: payload.questions.map(q => q.dbQuestionId).filter(Boolean) }];
+    });
+  }
   if (lowerSql.startsWith('select * from exam_prep_tests')) {
     const store = readExamPrepStore();
     let list = [...(store.exam_prep_tests || [])];

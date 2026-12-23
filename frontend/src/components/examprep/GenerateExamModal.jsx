@@ -391,7 +391,8 @@ export default function GenerateExamModal({
               </label>
             </div>
             <p className="mt-1 text-xs text-slate-300">
-              {analyticsReady ? 'Prioritizes topics where your recent answers need more work.' :
+              Unanswered questions come first, followed by those you’ve attempted least.{' '}
+              {analyticsReady ? 'Analytics also favors weaker topics when counts are equal.' :
                 readiness?.unavailable ? 'Topic analytics are temporarily unavailable.' : readiness ?
                   'Answer 15 different questions in a topic in this selection to unlock.' : 'Checking your topic history…'}
             </p>

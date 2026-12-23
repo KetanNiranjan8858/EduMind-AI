@@ -173,6 +173,14 @@ CREATE TABLE IF NOT EXISTS exam_question_progress (
   PRIMARY KEY (user_id, exam_id, question_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS exam_question_bookmarks (
+  user_id VARCHAR(64) NOT NULL,
+  exam_id VARCHAR(50) NOT NULL,
+  question_id VARCHAR(64) NOT NULL,
+  bookmarked BOOLEAN NOT NULL,
+  PRIMARY KEY (user_id, exam_id, question_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS practice_activity (
   user_id VARCHAR(64) NOT NULL,
   id VARCHAR(64) NOT NULL,

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Bookmark } from 'lucide-react';
-import { previousWeeklyBest, studyQuestionKey } from '../../utils/studyProgress';
+import { pickPracticeQuestions, previousWeeklyBest, studyQuestionKey } from '../../utils/studyProgress';
 
 const action = 'inline-flex min-h-9 items-center justify-center rounded-lg border border-sand-300 bg-white px-3 text-xs font-semibold text-teal-900 hover:bg-cream-50';
 
@@ -28,7 +28,7 @@ export function useStudentStudyData(questions, dbSubjects, mockProgress, progres
   return { now, subjects, review, due };
 }
 
-export default function StudyToolsSidebar({ activeTool, studyData, progress, tests, attempts, onStartPractice, onLaunchExam, onToggleBookmark }) {
+export default function StudyToolsSidebar({ activeTool, studyData, progress, tests, attempts, onStartPractice, onLaunchExam, onToggleBookmark, frequency }) {
   const { now, review, due } = studyData;
   const bookmarks = review.filter(entry => entry.bookmarked);
   const challenge = tests.find(test => {
@@ -74,7 +74,7 @@ export default function StudyToolsSidebar({ activeTool, studyData, progress, tes
                 )}
                 {bookmarks.length > 0 && (
                   <button className={action} type="button"
-                    onClick={() => onStartPractice(bookmarks.slice(0, 10).map(entry => entry.question), 'Bookmarked Questions')}>
+                    onClick={() => onStartPractice(pickPracticeQuestions(bookmarks.map(entry => entry.question), 10, frequency), 'Bookmarked Questions')}>
                     Practice bookmarks
                   </button>
                 )}

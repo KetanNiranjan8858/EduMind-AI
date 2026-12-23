@@ -8,7 +8,7 @@ import { getPapers } from './pyqController.js';
 import { resourceNotFound } from '../utils/ownership.js';
 import { confirmAdminPassword } from '../utils/session.js';
 import { questionIdentifiers, subjectCodes } from '../utils/questionIdentifiers.js';
-import { hasResponse } from '../utils/examScoring.js';
+import { leastUsedFirst, questionFrequency } from '../utils/questionFrequency.js';
 import { getPracticeActivity, isBankQuestionId } from './practiceActivityController.js';
 import { isExamPrep } from './historyController.js';
 import { getQuestionBalance, getSavedGeneration, paymentsEnabled, spendQuestionBalance } from '../utils/examPrepPayments.js';
@@ -50,26 +50,28 @@ function shuffle(questions) {
   return questions;
 }
 
-async function attemptedBankQuestions(userId, examId, recentIds) {
-  const [attempts, practice] = await Promise.all([
+async function getQuestionFrequency(userId, examId, recentIds) {
+  const [history, practice, generated] = await Promise.all([
     db.query('SELECT * FROM exam_attempts WHERE user_id = ? ORDER BY submitted_at DESC', [userId]),
-    getPracticeActivity(userId)
+    getPracticeActivity(userId),
+    db.query(`SELECT JSON_EXTRACT(questions_json, '$.questions[*].dbQuestionId') AS question_ids
+      FROM exam_prep_tests WHERE exam_id = ? AND JSON_UNQUOTE(JSON_EXTRACT(questions_json, '$.ownerId')) = ?`, [examId, userId])
   ]);
-  const ids = new Set(recentIds);
-  for (const run of practice) {
-    if (run.examId === examId) for (const id of run.questionIds || []) ids.add(id);
-  }
-  for (const attempt of attempts) {
+  const attempts = [];
+  for (const attempt of history) {
     const quiz = typeof attempt.quiz_json === 'string' ? JSON.parse(attempt.quiz_json) : attempt.quiz_json;
     if ((quiz?.track || 'gate_cs') !== examId || !Array.isArray(quiz?.questions) ||
       !isExamPrep({ category: attempt.category, workspaceId: attempt.workspace_id, quiz, title: attempt.quiz_title })) continue;
     const answers = typeof attempt.user_answers_json === 'string' ? JSON.parse(attempt.user_answers_json) : attempt.user_answers_json;
-    quiz.questions.forEach((question, index) => {
-      const id = question.dbQuestionId ?? question.id;
-      if (isBankQuestionId(id) && hasResponse(answers?.[question.id ?? index + 1])) ids.add(id);
-    });
+    attempts.push({ id: attempt.id, quiz, userAnswers: answers });
   }
-  return ids;
+  return questionFrequency({
+    attempts, recentIds, practice: practice.filter(run => (run.examId || 'gate_cs') === examId),
+    generated: generated.map(row => {
+      const ids = typeof row.question_ids === 'string' ? JSON.parse(row.question_ids) : row.question_ids;
+      return Array.isArray(ids) ? ids : [];
+    })
+  });
 }
 
 function readTestPayload(test) {
@@ -394,9 +396,9 @@ export async function generateExamPrepTest(req, res) {
       if (!ownerId) {
         selected = candidates.slice(0, count);
       } else {
-        const attempted = await attemptedBankQuestions(ownerId, examId, recentAttemptedIds);
-        const fresh = candidates.filter(question => !attempted.has(question.id));
-        const repeats = candidates.filter(question => attempted.has(question.id));
+        const frequency = await getQuestionFrequency(ownerId, examId, recentAttemptedIds);
+        const fresh = candidates.filter(question => !frequency.answered.has(question.id));
+        const repeats = candidates.filter(question => frequency.answered.has(question.id));
         const recommendedCount = Math.min(count, Math.floor(fresh.length * 100 / 70));
         const requiredRepeats = Math.max(0, count - fresh.length);
         if (recommendedCount < count && repeatMode !== 'full' && (repeatMode !== 'limited' || !recommendedCount)) {
@@ -405,9 +407,13 @@ export async function generateExamPrepTest(req, res) {
         const size = repeatMode === 'limited' ? recommendedCount : count;
         const repeatCount = Math.max(0, size - fresh.length);
         repeatSummary = { newCount: size - repeatCount, repeatCount };
-        const orderedFresh = adaptiveTopics.length ? adaptiveOrder(fresh, adaptiveTopics) : fresh;
-        const orderedRepeats = adaptiveTopics.length ? adaptiveOrder(repeats, adaptiveTopics) : repeats;
-        selected = shuffle([...orderedFresh.slice(0, size), ...orderedRepeats.slice(0, repeatCount)]);
+        const pick = (pool, amount) => {
+          if (!amount) return [];
+          if (amount >= pool.length) return pool;
+          const weighted = adaptiveTopics.length ? adaptiveOrder(pool, adaptiveTopics) : pool;
+          return leastUsedFirst(weighted, frequency).slice(0, amount);
+        };
+        selected = shuffle([...pick(fresh, size - repeatCount), ...pick(repeats, repeatCount)]);
       }
     }
 

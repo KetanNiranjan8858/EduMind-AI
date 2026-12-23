@@ -191,6 +191,20 @@ async function exercisePersistence(t, mode) {
   assert.deepEqual(subjects.map(subject => subject.questionCount), [8, 2, 2, 2, 2]);
   const { questions: sscQuestions } = await request('/api/examprep/questions' + sscQuery);
   assert.equal(sscQuestions.length, 8);
+  const bookmarkUrl = '/api/examprep/bookmarks/sync';
+  const bookmarks = (data = {}, expected = 200) => request(bookmarkUrl, {
+    method: 'POST', payload: { examId: 'ssc_chsl', accountId: userId, ...data }, expected
+  });
+  const savedId = sscQuestions[0].id;
+  const savedMark = { id: savedId, bookmarked: true };
+  const removedMark = { ...savedMark, bookmarked: false };
+  await bookmarks({ accountId: 'fixture-student' }, 409);
+  await bookmarks({ changes: [{ id: savedId, bookmarked: 1 }] }, 400);
+  assert.deepEqual((await bookmarks({ importIds: [savedId, savedId, 'legacy-q'] })).bookmarks, [savedMark]);
+  assert.deepEqual((await bookmarks({ examId: 'gate_cs' })).bookmarks, []);
+  assert.deepEqual((await bookmarks({ changes: [removedMark] })).bookmarks, [removedMark]);
+  assert.deepEqual((await bookmarks({ importIds: [savedId] })).bookmarks, [removedMark]);
+  assert.deepEqual((await bookmarks({ changes: [savedMark] })).bookmarks, [savedMark]);
   const sscDashboard = { heading: 'Fixture SSC Prep', summary: 'Edited overview', announcement: 'New practice available' };
   await request('/api/admin/dashboards/ssc_chsl', { method: 'PUT', payload: sscDashboard });
   const sscNotes = new FormData();
@@ -209,6 +223,8 @@ async function exercisePersistence(t, mode) {
   });
   assert.equal(easyMock.difficulty, 'Easy');
   assert.ok(easyMock.questions.every(question => question.difficulty === 'Easy'));
+  assert.ok(easyMock.questions.every(question => question.subjectId !== 'ssc_quant'),
+    'an unattempted question already included in a private mock should rotate behind never-issued questions');
   const savedMocks = await request('/api/examprep/tests' + sscQuery);
   assert.deepEqual(savedMocks.tests.slice(0, 2).map(test => test.id), [easyMock.id, sscMock.quiz.id]);
   await request('/api/examprep/generate', {
@@ -430,6 +446,7 @@ async function exercisePersistence(t, mode) {
   assert.deepEqual(sscResources.map(item => item.id), [sscNoteId]);
   assert.ok(!(await request('/api/examprep/library')).resources.some(item => item.id === sscNoteId));
 
+  assert.deepEqual((await bookmarks()).bookmarks, [savedMark]);
   const activity = await request('/api/examprep/practice-activity');
   const practice = activity.activity.find(run => run.id === 'practice-persistence');
   assert.equal(practice?.attempted, 2);
@@ -453,6 +470,12 @@ async function exercisePersistence(t, mode) {
   const { quiz: full } = await generateSsc({ ...repeatOptions, repeatMode: 'full' });
   assert.deepEqual(full.repeatSummary, { newCount: 2, repeatCount: 3 });
   assert.equal(new Set(full.questions.map(question => question.dbQuestionId)).size, 5);
+  await request('/api/examprep/practice-activity', {
+    method: 'POST', payload: { id: 'second-try', examId: 'ssc_chsl', attempted: 1, questionIds: [savedId] }, expected: 201
+  });
+  const { quiz: leastUsed } = await generateSsc({ questionCount: 7, repeatMode: 'full' });
+  assert.equal(leastUsed.questions.length, 7);
+  assert.equal(leastUsed.questions.some(q => q.dbQuestionId === savedId), false);
   const reportQuery = '/api/admin/question-reports?search=recheck&status=open&reason=wrong_answer&subjectId=os';
   const inbox = await request(reportQuery);
   assert.equal(inbox.total, 1);
@@ -500,8 +523,10 @@ async function exercisePersistence(t, mode) {
   const previewUrl = libraryUrl + '/' + bookId + '/pages/';
   const originalUrl = libraryUrl + '/' + bookId + '/file';
   await request(libraryUrl, { expected: 401 });
+  await bookmarks({}, 401);
   await request(previewUrl + '1', { expected: 401 });
   await request('/api/auth/login', { method: 'POST', payload: { email: studentEmail, password } });
+  assert.deepEqual((await bookmarks({ accountId: 'fixture-student' })).bookmarks, []);
   const { resources } = await request(libraryUrl);
   const studentBook = resources.find(resource => resource.id === bookId);
   assert.equal(studentBook.kind, 'pyq');

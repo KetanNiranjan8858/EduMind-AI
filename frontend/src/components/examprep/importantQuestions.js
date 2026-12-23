@@ -1,4 +1,5 @@
 import { studyQuestionKey } from '../../utils/studyProgress.js';
+import { bookmarkExam } from '../../utils/bookmarks.js';
 
 // Use live bank rows so edits and removals are reflected without changing a student's bookmarks.
 export function importantBanks(questions, review, examId) {
@@ -13,7 +14,11 @@ export function importantBanks(questions, review, examId) {
     if (review[key]?.bookmarked) saved.push(question);
     if (question.important) important.push(question);
   }
-  return { saved, important };
+  // Keep a read-only copy of personal marks whose original bank row is gone.
+  const older = Object.entries(review).filter(([key, entry]) =>
+    entry?.bookmarked && entry.question?.question && !seen.has(key) && bookmarkExam(entry.question) === examId
+  ).map(([key, entry]) => ({ key, question: entry.question }));
+  return { saved, important, older };
 }
 
 export function groupBySubject(questions, subjects) {
