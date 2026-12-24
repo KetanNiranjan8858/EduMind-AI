@@ -44,7 +44,8 @@ export default function AnalyticsView({
   const [expandedId, setExpandedId] = useState(null);
 
   const stats = calculateScore(quiz?.questions || [], userAnswers, questionTimes);
-  const chslPractice = chslPapers.find(paper => paper.id === quiz?.id);
+  const legacyPaper = chslPapers.find(paper => paper.legacyId === quiz?.id);
+  const chslPractice = legacyPaper || quiz?.questions?.some(question => question.adaptedFrom);
 
   const isExamPrep =
     isExamPrepTrack(quiz?.track) ||
@@ -293,8 +294,9 @@ export default function AnalyticsView({
             {filteredQuestions.map((item) => {
               const isExpanded = expandedId === item.questionId;
               const question = quiz.questions[item.questionNumber - 1];
-              const shiftLink = isExpanded && chslPractice?.dates
-                .find(date => date.day === question.pyqPaper?.day)?.links.find(link => link.shift === question.pyqPaper.shift);
+              const source = question.adaptedFrom || (legacyPaper && question.pyqPaper);
+              const archive = isExpanded && source && chslPapers.find(item => item.year === source.year);
+              const shiftLink = archive && archive.dates.find(date => date.day === source.day)?.links.find(link => link.shift === source.shift);
               const saved = Boolean(bookmarked[studyQuestionKey(question)]?.bookmarked);
               return (
                 <div
@@ -422,7 +424,7 @@ export default function AnalyticsView({
                       </p>
                       {shiftLink && <a href={shiftLink.url} target="_blank" rel="noopener noreferrer"
                         className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-800 underline">
-                        Open shift paper on {chslPractice.provider} (new tab)
+                        Open shift paper on {archive.provider} (new tab)
                       </a>}
                     </div>
                   )}

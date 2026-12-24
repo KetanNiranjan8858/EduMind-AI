@@ -2,6 +2,8 @@ import db, { readExamPrepStore, writeExamPrepStore, withTransaction } from '../c
 import { dashboardAvailable, supportedExam } from '../utils/examCatalog.js';
 import { formatPyq, readPyq } from '../utils/pyq.js';
 import { gateArchive } from '../utils/gateArchiveCatalog.js';
+import { chslSource } from '../utils/chslPapers.js';
+import { questionMetadata } from '../utils/questionMetadata.js';
 
 const paperKey = (year, set) => year + ':' + set.trim().toLowerCase();
 const settingsKey = row => paperKey(row.paper_year, row.paper_set);
@@ -33,6 +35,15 @@ function groupPapers(examId, bank, settings) {
     paper.missing = Array.from({ length: paper.questionCount }, (_, i) => i + 1).filter(n => !numbers.has(n));
     paper.availableCount = paper.questions.length;
     paper.complete = !paper.missing.length && paper.availableCount === paper.questionCount;
+    if (examId === 'ssc_chsl' && paper.questions.some(({ question }) => chslSource(question.id))) {
+      paper.adapted = true;
+      const rules = paper.questions.map(({ question }) => questionMetadata(question));
+      const first = rules[0];
+      if (rules.every(q => q.marks === first.marks && q.negativeMarks === first.negativeMarks)) {
+        paper.marks = first.marks;
+        paper.negativeMarks = first.negativeMarks;
+      }
+    }
   }
   return papers;
 }

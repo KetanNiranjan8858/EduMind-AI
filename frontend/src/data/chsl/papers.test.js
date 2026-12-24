@@ -3,7 +3,9 @@ import test from 'node:test';
 import { SSC_CHSL_SUBJECTS } from '../../../../backend/src/utils/examCatalog.js';
 import { gradeAttempt } from '../../../../backend/src/utils/examScoring.js';
 import { cleanQuestionStatement } from '../../utils/helpers.js';
-import { chslPapers, loadChslPractice } from './papers.js';
+import { chslSet, chslSource, missingChslRows } from '../../../../backend/src/utils/chslPapers.js';
+import { readPyq } from '../../../../backend/src/utils/pyq.js';
+import { chslPapers } from './papers.js';
 
 test('the CHSL archive lists only the indexed shifts, newest year first', () => {
   assert.deepEqual(chslPapers.map(paper => paper.year), [2025, 2024]);
@@ -20,49 +22,62 @@ test('the CHSL archive lists only the indexed shifts, newest year first', () => 
   }
 });
 
+const rows = missingChslRows([], []);
+test('CHSL import leaves existing papers, even partial and hidden ones, alone', () => {
+  assert.equal(rows.length, 200);
+  assert.equal(new Set(rows.map(row => row[0])).size, 200);
+  const occupied = [{ exam_id: 'ssc_chsl', id: 'custom', question_text: rows[0][9] }];
+  const hidden = [{ exam_id: 'ssc_chsl', paper_year: 2024, paper_set: chslSet, published: 0 }];
+  assert.equal(missingChslRows(occupied, []).length, 100);
+  assert.equal(missingChslRows(occupied, hidden).length, 0);
+  assert.equal(missingChslRows([{ id: rows[0][0], exam_id: 'ssc_chsl', question_text: 'Renamed' }], hidden).length, 0);
+});
+
 for (const paper of chslPapers) {
-  test(paper.year + ' practice covers all listed shifts and all four subjects', async () => {
-    const { default: sections } = await paper.load();
-    const items = Object.values(sections).flat();
-    const sources = new Set(items.map(({ source }) => source.day + '/' + source.shift));
+  const questions = rows.filter(([id]) => chslSource(id).year === paper.year).map(row => {
+    const [id, examId, subjectId, subjectName, topic, difficulty, questionType, marks, negativeMarks,
+      text, A, B, C, D, correctAnswer, explanation] = row;
+    const pyqPaper = readPyq(text, topic);
+    return { id, examId, subjectId, subjectName, topic, difficulty, questionType, marks, negativeMarks,
+      question: pyqPaper.body, pyqPaper, options: { A, B, C, D }, correctAnswer, explanation };
+  });
+
+  test(paper.year + ' bank questions cover all listed shifts and all four subjects', () => {
+    const sources = new Set(questions.map(q => {
+      const { day, shift } = chslSource(q.id);
+      return day + '/' + shift;
+    }));
     assert.deepEqual(sources, new Set(paper.dates.flatMap(({ day, links }) => links.map(link => day + '/' + link.shift))));
-    const quiz = await loadChslPractice(paper, SSC_CHSL_SUBJECTS);
-    assert.equal(quiz.track, 'ssc_chsl');
-    assert.match(quiz.id, /^test_pyq_chsl_/);
-    assert.deepEqual(quiz.pyqPaper, { year: paper.year, set: paper.set });
-    assert.equal(quiz.timeLimitMinutes, 60);
-    assert.equal(quiz.questions.length, 100);
-    assert.equal(quiz.totalQuestions, paper.questionCount);
-    assert.equal(new Set(quiz.questions.map(q => q.question)).size, 100);
+    assert.equal(questions.length, 100);
+    assert.equal(new Set(questions.map(q => q.question)).size, 100);
     for (const subject of SSC_CHSL_SUBJECTS.slice(1)) {
-      assert.equal(quiz.questions.filter(q => q.subjectId === subject.id && q.subjectName === subject.name).length, 25);
+      assert.equal(questions.filter(q => q.subjectId === subject.id && q.subjectName === subject.name).length, 25);
     }
-    quiz.questions.forEach((q, index) => {
-      assert.equal(q.id, index + 1);
+    questions.forEach((q, index) => {
+      assert.equal(q.examId, 'ssc_chsl');
+      assert.equal(q.pyqPaper.number, index + 1);
+      assert.equal(q.pyqPaper.set, chslSet);
+      assert.equal(q.pyqPaper.year, paper.year);
       assert.equal(q.questionType, 'MCQ');
-      const { day, shift } = items[index].source;
-      assert.deepEqual(q.pyqPaper, { ...quiz.pyqPaper, number: q.id, day, shift });
       assert.equal(cleanQuestionStatement(q.question), q.question);
-      assert.deepEqual(Object.keys(q.options), ['A', 'B', 'C', 'D']);
       assert.equal(new Set(Object.values(q.options)).size, 4);
-      assert.ok(q.options[q.correctAnswer] && items[index].explanation && q.topic && q.question);
-      assert.ok(q.explanation.includes(paper.month + ' ' + paper.year + ', shift ' + items[index].source.shift));
+      assert.ok(q.options[q.correctAnswer] && q.topic && q.question);
+      assert.ok(q.explanation.includes(paper.month + ' ' + paper.year + ', shift ' + chslSource(q.id).shift));
     });
   });
 
-  test(paper.year + ' practice uses CHSL scoring and a fresh snapshot on retake', async () => {
-    const { questions } = await loadChslPractice(paper, SSC_CHSL_SUBJECTS);
+  test(paper.year + ' database questions use CHSL scoring and retain explanations', () => {
     const answers = Object.fromEntries(questions.map(q => [q.id, q.correctAnswer]));
     const full = gradeAttempt(questions, answers);
     assert.equal(full.correctCount, 100);
     assert.equal(full.maximumMarks, 200);
     assert.equal(full.earnedMarks, 200);
-    const mixed = gradeAttempt(questions, { 1: answers[1], 2: answers[2] === 'A' ? 'B' : 'A' });
+    const [first, second] = questions;
+    const mixed = gradeAttempt(questions, {
+      [first.id]: first.correctAnswer, [second.id]: second.correctAnswer === 'A' ? 'B' : 'A'
+    });
     assert.equal(mixed.earnedMarks, 1.5);
     assert.equal(mixed.unattemptedCount, 98);
-    assert.equal(mixed.reviewBreakdown[1].explanation, questions[1].explanation);
-    const retake = await loadChslPractice(paper, SSC_CHSL_SUBJECTS);
-    assert.deepEqual(retake.questions, questions);
-    assert.notEqual(retake.questions[0].options, questions[0].options);
+    assert.equal(mixed.reviewBreakdown[1].explanation, second.explanation);
   });
 }

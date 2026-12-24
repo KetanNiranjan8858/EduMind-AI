@@ -1,5 +1,6 @@
 import { defaultSscDashboard, examPrepWorkspace, registerCustomExam, setDashboardVisibility, sscStarterRows, supportedExam } from '../utils/examCatalog.js';
 import { subjectCodes } from '../utils/questionIdentifiers.js';
+import { chslImportKey, missingChslRows } from '../utils/chslPapers.js';
 import mysql from 'mysql2/promise';
 import { randomUUID } from 'node:crypto';
 import fs from 'fs';
@@ -55,6 +56,7 @@ const initialExamPrepStore = {
   exam_dashboard_content: [],
   custom_exam_dashboards: [],
   exam_pyq_settings: [],
+  exam_content_imports: [],
   exam_dashboard_visibility: [],
   question_reports: [],
   candidate_messages: [],
@@ -182,23 +184,32 @@ const unavailableCodes = new Set([
   'ER_ACCESS_DENIED_ERROR', 'ER_CON_COUNT_ERROR', 'PROTOCOL_CONNECTION_LOST'
 ]);
 
+const seedColumns = ['id', 'exam_id', 'subject_id', 'subject_name', 'topic', 'difficulty', 'question_type',
+  'marks', 'negative_marks', 'question_text', 'option_a', 'option_b', 'option_c', 'option_d', 'correct_answer', 'explanation'];
+const insertSeed = 'INSERT INTO exam_prep_questions (' + seedColumns.join(', ') + ') VALUES ?';
+
 function startJson() {
   ensureDatabasesInitialized();
   readLandingStore();
   const prep = readExamPrepStore();
-  if (!prep.exam_dashboard_content.some(item => item.exam_id === 'ssc_chsl')) {
+  const additions = [];
+  const newDashboard = !prep.exam_dashboard_content.some(item => item.exam_id === 'ssc_chsl');
+  const newImport = !prep.exam_content_imports.some(row => row.import_key === chslImportKey);
+  if (newDashboard) {
     prep.exam_dashboard_content.push({ exam_id: 'ssc_chsl', ...defaultSscDashboard });
     if (!prep.exam_prep_questions.some(question => question.exam_id === 'ssc_chsl')) {
-      for (const row of sscStarterRows) {
-        const [id, exam_id, subject_id, subject_name, topic, difficulty, question_type, marks, negative_marks,
-          question_text, option_a, option_b, option_c, option_d, correct_answer, explanation] = row;
-        prep.exam_prep_questions.push({ id, exam_id, subject_id, subject_name, topic, difficulty, question_type,
-          marks, negative_marks, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation,
-          created_at: new Date().toISOString() });
-      }
+      additions.push(...sscStarterRows);
     }
-    writeExamPrepStore(prep);
   }
+  if (newImport) {
+    additions.push(...missingChslRows(prep.exam_prep_questions, prep.exam_pyq_settings));
+    prep.exam_content_imports.push({ import_key: chslImportKey, imported_at: new Date().toISOString() });
+  }
+  for (const row of additions) {
+    const question = Object.fromEntries(seedColumns.map((name, i) => [name, row[i]]));
+    prep.exam_prep_questions.push({ ...question, created_at: new Date().toISOString() });
+  }
+  if (newDashboard || newImport) writeExamPrepStore(prep);
   storageMode = 'json';
   console.log('[EduMind DB] Using local JSON storage.');
 }
@@ -256,11 +267,18 @@ async function initializeSscDashboard(connection) {
     if (inserted.affectedRows) {
       const [existing] = await connection.query('SELECT id FROM exam_prep_questions WHERE exam_id = ? LIMIT 1', ['ssc_chsl']);
       if (!existing.length) {
-        await connection.query(
-          'INSERT INTO exam_prep_questions (id, exam_id, subject_id, subject_name, topic, difficulty, question_type, marks, negative_marks, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation) VALUES ?',
-          [sscStarterRows]
-        );
+        await connection.query(insertSeed, [sscStarterRows]);
       }
+    }
+    // Claim the import in the same transaction as its questions. A failed insert
+    // rolls back the claim, and later restarts respect admin edits and deletions.
+    const [claim] = await connection.query('INSERT IGNORE INTO exam_content_imports (import_key) VALUES (?)', [chslImportKey]);
+    if (claim.affectedRows) {
+      const [bank] = await connection.query(
+        'SELECT id, exam_id, question_text, topic FROM exam_prep_questions WHERE exam_id = ? FOR UPDATE', ['ssc_chsl']);
+      const [settings] = await connection.query('SELECT * FROM exam_pyq_settings WHERE exam_id = ? FOR UPDATE', ['ssc_chsl']);
+      const additions = missingChslRows(bank, settings);
+      if (additions.length) await connection.query(insertSeed, [additions]);
     }
     await connection.commit();
   } catch (error) {

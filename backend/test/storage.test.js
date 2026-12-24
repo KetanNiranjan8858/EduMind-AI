@@ -12,6 +12,7 @@ import mysql from 'mysql2/promise';
 import { hashPassword } from '../src/utils/security.js';
 import { capturedForPurchase, questionPackages, questionPricePaise } from '../src/utils/examPrepPayments.js';
 import db from '../src/config/db.js';
+import { chslSet } from '../src/utils/chslPapers.js';
 import { getExamPrepTests } from '../src/controllers/examPrepController.js';
 
 const mysqlPort = Number(process.env.EDUMIND_TEST_MYSQL_PORT);
@@ -188,9 +189,31 @@ async function exercisePersistence(t, mode) {
   assert.equal(duplicateTopic.created, false);
   const sscQuery = '?examId=ssc_chsl';
   const { subjects } = await request('/api/examprep/subjects' + sscQuery);
-  assert.deepEqual(subjects.map(subject => subject.questionCount), [8, 2, 2, 2, 2]);
-  const { questions: sscQuestions } = await request('/api/examprep/questions' + sscQuery);
+  assert.deepEqual(subjects.map(subject => subject.questionCount), [208, 52, 52, 52, 52]);
+  // Keep the repeat-policy fixture scoped to the eight original easy questions.
+  const { questions: sscQuestions } = await request('/api/examprep/questions' + sscQuery + '&difficulty=Easy');
   assert.equal(sscQuestions.length, 8);
+  const pyqFilter = '/api/admin/questions' + sscQuery + '&source=pyq&pyqSet=' + encodeURIComponent(chslSet);
+  const chslPapers = (await request('/api/admin/pyq-papers' + sscQuery)).papers;
+  assert.deepEqual(chslPapers.map(p => [p.year, p.set, p.availableCount, p.complete, p.published, p.adapted]),
+    [[2025, chslSet, 100, true, true, true], [2024, chslSet, 100, true, true, true]]);
+  assert.equal((await request('/api/admin/questions' + sscQuery)).total, 208);
+  assert.equal((await request(pyqFilter)).total, 200);
+  for (const paper of chslPapers) {
+    const { total, questions } = await request(pyqFilter + '&limit=100&pyqYear=' + paper.year);
+    assert.equal(total, 100);
+    assert.ok(questions.every((q, i) => q.pyq.number === i + 1 && q.adaptedFrom.year === paper.year));
+    const { quiz } = await request('/api/examprep/pyq-papers/start', {
+      method: 'POST', payload: { examId: 'ssc_chsl', year: paper.year, set: paper.set }
+    });
+    assert.deepEqual(quiz.questions.map(q => q.dbQuestionId), questions.map(q => q.id));
+    assert.equal(quiz.timeLimitMinutes, 60);
+    assert.ok(quiz.questions.every(q => q.marks === 2 && q.negativeMarks === 0.5));
+  }
+  const [firstChsl] = (await request(pyqFilter + '&pyqYear=2025')).questions;
+  await request('/api/admin/questions/' + firstChsl.id, {
+    method: 'PUT', payload: { ...firstChsl, questionText: 'Revised by admin', explanation: 'Updated explanation' }
+  });
   const sscDashboard = { heading: 'Fixture SSC Prep', summary: 'Edited overview', announcement: 'New practice available' };
   await request('/api/admin/dashboards/ssc_chsl', { method: 'PUT', payload: sscDashboard });
   const sscNotes = new FormData();
@@ -425,7 +448,13 @@ async function exercisePersistence(t, mode) {
   const sscTopics = await request('/api/admin/topics?examId=ssc_chsl');
   assert.ok(!Object.values(sscTopics.topics).flat().includes(topicDraft.name));
   assert.deepEqual((await request('/api/examprep/dashboards/ssc_chsl')).dashboard, sscDashboard);
-  assert.equal((await request('/api/examprep/questions' + sscQuery)).questions.length, 8);
+  assert.equal((await request('/api/examprep/questions' + sscQuery)).questions.length, 208);
+  const revisedChsl = (await request('/api/examprep/pyq-papers/start', {
+    method: 'POST', payload: { examId: 'ssc_chsl', year: 2025, set: chslSet }
+  })).quiz.questions[0];
+  assert.equal(revisedChsl.dbQuestionId, firstChsl.id);
+  assert.ok(revisedChsl.question.endsWith('Revised by admin'));
+  assert.equal(revisedChsl.explanation, 'Updated explanation');
   const { resources: sscResources } = await request('/api/examprep/library' + sscQuery);
   assert.deepEqual(sscResources.map(item => item.id), [sscNoteId]);
   assert.ok(!(await request('/api/examprep/library')).resources.some(item => item.id === sscNoteId));
@@ -436,7 +465,7 @@ async function exercisePersistence(t, mode) {
   assert.equal(practice?.correct, 1);
   assert.equal(practice?.examId, 'ssc_chsl');
   assert.deepEqual(practice?.questionIds, sscQuestions.slice(0, 2).map(question => question.id));
-  const generateSsc = payload => request('/api/examprep/generate', { method: 'POST', payload: { examId: 'ssc_chsl', ...payload } });
+  const generateSsc = payload => request('/api/examprep/generate', { method: 'POST', payload: { examId: 'ssc_chsl', difficulty: 'Easy', ...payload } });
   const { quiz: allNew } = await generateSsc({ questionCount: 5 });
   assert.deepEqual(allNew.repeatSummary, { newCount: 5, repeatCount: 0 });
   const { quiz: withinLimit } = await generateSsc({ questionCount: 8 });
@@ -608,7 +637,8 @@ async function exercisePersistence(t, mode) {
     assert.equal(before.total, 1);
     assert.deepEqual(before.questions[0].pyq, { ...pyq, body: draft.questionText });
     const topics = await request('/api/admin/topics?source=pyq&examId=' + examId);
-    assert.deepEqual(topics.pyqPapers, [{ year: 2025, set }]);
+    const baseline = examId === 'ssc_chsl' ? [2025, 2024].map(year => ({ year, set: chslSet })) : [];
+    assert.deepEqual(new Set(topics.pyqPapers), new Set([...baseline, { year: 2025, set }]));
     const update = (payload, expected = 200) => request('/api/admin/questions/' + id, { method: 'PUT', payload, expected });
     await update({ ...draft, examId: examId === 'gate_cs' ? 'ssc_chsl' : 'gate_cs' }, 404);
     await update({ ...draft, pyq: { ...pyq, year: 'bad' } }, 400);
@@ -623,16 +653,16 @@ async function exercisePersistence(t, mode) {
     const catalog = async () => (await request('/api/examprep/pyq-papers?examId=' + examId)).papers;
     const saveSet = (payload, expected = 200) => request('/api/admin/pyq-papers', { method: 'PUT', payload, expected });
     const start = (payload, expected = 200) => request('/api/examprep/pyq-papers/start', { method: 'POST', payload, expected });
-    assert.equal((await catalog()).length, 0);
+    assert.deepEqual((await catalog()).map(({ year, set }) => ({ year, set })), baseline);
     const paper = { examId, year: 2024, set: 'Set B', questionCount: 1, timeLimitMinutes: 12, published: true };
     await saveSet({ ...paper, original: { year: 2026, set } });
     await saveSet(paper, 409);
     await start(paper, 404);
     const managed = (await request('/api/admin/pyq-papers?examId=' + examId)).papers;
-    assert.deepEqual(managed[0].missing, [1]);
+    assert.deepEqual(managed.find(item => item.set === paper.set).missing, [1]);
     const numbered = { ...draft, pyq: { year: paper.year, set: paper.set, number: 1 } };
     await update(numbered);
-    const [entry] = await catalog();
+    const entry = (await catalog()).find(item => item.set === paper.set);
     assert.equal(entry.set, 'Set B');
     assert.equal(entry.questions, undefined);
     const { quiz } = await start(paper);
@@ -643,10 +673,10 @@ async function exercisePersistence(t, mode) {
     await update({ ...numbered, questionText: 'What is 3 + 6?' });
     assert.notEqual((await start(paper)).quiz.id, quiz.id);
     await saveSet({ ...paper, original: paper, published: false });
-    assert.equal((await catalog()).length, 0);
+    assert.deepEqual((await catalog()).map(({ year, set }) => ({ year, set })), baseline);
     await start(paper, 404);
     await update({ ...draft, topic: edited.topic, pyq: null });
-    assert.equal((await request('/api/admin/questions?source=pyq&examId=' + examId)).total, 0);
+    assert.equal((await request('/api/admin/questions?source=pyq&examId=' + examId)).total, baseline.length * 100);
   }
   const uploadPaper = payload => request('/api/admin/pyq-papers/import', { method: 'POST', payload });
   const archivePaper = { examId: 'gate_cs', year: 2023, set: 'CS' };

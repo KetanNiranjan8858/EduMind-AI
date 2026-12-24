@@ -1,5 +1,10 @@
 -- EduMind AI MySQL schema. Select the database configured by DB_NAME before running this file.
 
+CREATE TABLE IF NOT EXISTS exam_content_imports (
+  import_key VARCHAR(64) PRIMARY KEY,
+  imported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS exam_pyq_settings (
   exam_id VARCHAR(64) NOT NULL,
   paper_year INT NOT NULL,
