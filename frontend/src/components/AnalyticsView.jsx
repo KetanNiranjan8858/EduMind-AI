@@ -1,4 +1,5 @@
 import { examPrepPath, isExamPrepTrack } from '../data/examTracks';
+import { chslPapers } from '../data/chsl/papers';
 import QuestionImage from './QuestionImage';
 import ReportQuestionButton from './examprep/ReportQuestionButton';
 import PrepPerformanceAnalysis from './examprep/PrepPerformanceAnalysis';
@@ -43,6 +44,7 @@ export default function AnalyticsView({
   const [expandedId, setExpandedId] = useState(null);
 
   const stats = calculateScore(quiz?.questions || [], userAnswers, questionTimes);
+  const chslPractice = chslPapers.find(paper => paper.id === quiz?.id);
 
   const isExamPrep =
     isExamPrepTrack(quiz?.track) ||
@@ -231,12 +233,14 @@ export default function AnalyticsView({
                 <span>Detailed Paper Review & Step-by-Step Solutions</span>
               </h2>
               <p className="text-xs text-[#78716C] mt-0.5">
-                Review your selected answers, official answer keys, and analytical derivations.
+                {chslPractice
+                  ? 'View each adapted question’s answer, explanation and source shift.'
+                  : 'Review your selected answers, official answer keys, and analytical derivations.'}
               </p>
             </div>
 
             {/* Filter Pills */}
-            <div className="flex items-center gap-1.5 bg-[#FAF7F2] p-1 rounded-xl border border-[#E6DFD3] text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 bg-[#FAF7F2] p-1 rounded-xl border border-[#E6DFD3] text-xs">
               <button
                 type="button"
                 onClick={() => setFilter('all')}
@@ -289,6 +293,8 @@ export default function AnalyticsView({
             {filteredQuestions.map((item) => {
               const isExpanded = expandedId === item.questionId;
               const question = quiz.questions[item.questionNumber - 1];
+              const shiftLink = isExpanded && chslPractice?.dates
+                .find(date => date.day === question.pyqPaper?.day)?.links.find(link => link.shift === question.pyqPaper.shift);
               const saved = Boolean(bookmarked[studyQuestionKey(question)]?.bookmarked);
               return (
                 <div
@@ -396,7 +402,7 @@ export default function AnalyticsView({
                           <span className="w-6 h-6 rounded-lg bg-[#FAF7F2] border border-[#DCD2C0] font-mono font-bold flex items-center justify-center shrink-0 text-[#173F3D]">
                             {opt.key}
                           </span>
-                          <span className="flex-1 leading-snug">{opt.text}</span>
+                          <span className="min-w-0 flex-1 break-words leading-snug">{opt.text}</span>
                           {badge}
                           {isCorrectOpt && isUserSelected && <span className="text-[10px] font-semibold">Selected</span>}
                         </div>
@@ -414,6 +420,10 @@ export default function AnalyticsView({
                       <p className="text-xs text-[#44403C] leading-relaxed whitespace-pre-wrap">
                         {item.explanation}
                       </p>
+                      {shiftLink && <a href={shiftLink.url} target="_blank" rel="noopener noreferrer"
+                        className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-800 underline">
+                        Open shift paper on {chslPractice.provider} (new tab)
+                      </a>}
                     </div>
                   )}
                 </div>
