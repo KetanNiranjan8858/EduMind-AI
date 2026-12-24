@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowRight, BookOpen, Bookmark, Brain, ChartNoAxesColumnIncreasing,
-  ClipboardList, Clock3, FileText, GraduationCap, Layers3, Shield, Sparkles,
-  Target, Trophy, UserRound
+  ChevronDown, ChevronRight, ClipboardList, Clock3, FileText, GraduationCap,
+  Layers3, Menu, Shield, Sparkles, Target, Trophy, UserRound, X
 } from 'lucide-react';
 import './LandingPage.css';
+import LandingPractice from './LandingPractice.jsx';
 import LandingSupport from './LandingSupport.jsx';
 import ThemeToggle from './ThemeToggle';
 
@@ -38,25 +39,12 @@ const previewBadges = [
   { icon: GraduationCap, title: 'Exam Dashboard', detail: 'GATE and SSC CHSL' }
 ];
 
-function DashboardPreview({ phase, compact = false }) {
-  if (compact) {
-    return (
-      <div className="landing-mobile-chart" aria-hidden="true">
-        <div><ChartNoAxesColumnIncreasing size={19} /> Practice activity</div>
-        <div className="landing-chart-bars">
-          {[32, 44, 39, 60, 55, 78, 90, 76, 100].map((height, index) =>
-            <i key={index} style={{ height: height + '%' }} />)}
-        </div>
-      </div>
-    );
-  }
+function DashboardPreview({ phase }) {
   const { icon: BadgeIcon, title, detail } = previewBadges[phase];
   return (
     <div className="landing-art" aria-hidden="true">
-      {!compact && <>
-        <div className="landing-orbit landing-orbit-outer" />
-        <div className="landing-orbit" />
-      </>}
+      <div className="landing-orbit landing-orbit-outer" />
+      <div className="landing-orbit" />
       <div className="landing-console">
         <div className="landing-console-top">
           <span className="landing-console-mark"><Target size={23} /></span>
@@ -78,14 +66,12 @@ function DashboardPreview({ phase, compact = false }) {
           </div>
         </div>
       </div>
-      {!compact && <>
-        <div className="landing-float landing-float-feature">
-          <span><BadgeIcon size={21} /></span><div><strong>{title}</strong><small>{detail}</small></div>
-        </div>
-        <div className="landing-float landing-float-progress">
-          <span><Target size={21} /></span><div><strong>Weak topics</strong><small>Know what to revise</small></div>
-        </div>
-      </>}
+      <div className="landing-float landing-float-feature">
+        <span><BadgeIcon size={21} /></span><div><strong>{title}</strong><small>{detail}</small></div>
+      </div>
+      <div className="landing-float landing-float-progress">
+        <span><Target size={21} /></span><div><strong>Weak topics</strong><small>Know what to revise</small></div>
+      </div>
     </div>
   );
 }
@@ -349,19 +335,61 @@ function ScrollPreview({ storyRef }) {
   );
 }
 
-function FeatureShowcase() {
+function MobileNavigation() {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef(null);
+
+  function closeOnEscape(event) {
+    if (open && event.key === 'Escape') {
+      setOpen(false);
+      trigger.current.focus();
+    }
+  }
+
+  return (
+    <div className="landing-menu" onKeyDown={closeOnEscape}
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}>
+      <button type="button" ref={trigger} aria-label={open ? 'Close navigation' : 'Open navigation'}
+        aria-expanded={open} aria-controls="landing-links" onClick={() => setOpen(!open)}>
+        {open ? <X size={24} /> : <Menu size={24} />}
+      </button>
+      <nav id="landing-links" hidden={!open} aria-label="Main navigation" onClick={() => setOpen(false)}>
+        <a href="#dashboard-choice">Dashboards</a>
+        <a href="#features">Features</a>
+        <a href="#support">Support</a>
+      </nav>
+    </div>
+  );
+}
+
+function FeatureShowcase({ compact }) {
   return (
     <section className="landing-feature-section" id="features" aria-labelledby="features-title">
       <div className="landing-wrap">
         <div className="landing-section-head">
-          <h2 id="features-title">Explore the dashboard features</h2>
+          <h2 id="features-title">{compact ? 'Explore features' : 'Explore the dashboard features'}</h2>
         </div>
         <ul className="landing-features">
           {features.map(({ icon: Icon, title, text }) => (
             <li className="landing-feature" key={title}>
-              <span className="landing-feature-icon"><Icon size={22} aria-hidden="true" /></span>
-              <h3>{title}</h3>
-              <p>{text}</p>
+              {compact ? (
+                <details>
+                  <summary>
+                    <span className="landing-feature-icon"><Icon size={20} aria-hidden="true" /></span>
+                    {title}
+                    <ChevronDown size={18} aria-hidden="true" />
+                  </summary>
+                  <p>{text}</p>
+                </details>
+              ) : (
+                <>
+                  <span className="landing-feature-icon"><Icon size={22} aria-hidden="true" /></span>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </>
+              )}
             </li>
           ))}
         </ul>
@@ -390,20 +418,23 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
   const destinations = [
     {
       id: 'exam', name: 'Exam Dashboard', path: examTrack.path, icon: GraduationCap,
-      label: examTrack.name, subtitle: 'Timed practice', description: 'Practise by subject, take timed mocks, and review your results.', open: onOpenExam
+      label: examTrack.name, subtitle: 'Timed mocks, past papers and revision', description: 'Practise by subject, take timed mocks, and review your results.', open: onOpenExam
     },
     {
       id: 'studio', name: 'AI Studio', path: '/studio', icon: Layers3, theme: 'violet',
-      label: 'Personal workspace', subtitle: 'Study workspace', description: 'Upload study material, chat with your sources, and create custom assessments.', open: onOpenStudio
+      label: 'Personal workspace', subtitle: 'Chat with your notes and create quizzes', description: 'Upload study material, chat with your sources, and create custom assessments.', open: onOpenStudio
     }
   ];
 
   return (
-    <div className={compact ? 'landing-page landing-compact' : 'landing-page'}>
+    <div id="landing-top" className={compact ? 'landing-page landing-compact' : 'landing-page'}>
       <a href="#dashboard-choice" className="landing-skip">Skip to dashboards</a>
       <div className="landing-dark landing-nav-shell" onPointerMove={compact ? undefined : moveSpotlight}>
         <header className="landing-nav landing-wrap">
-          <a className="landing-brand" href="/" aria-label="EduMind AI home"><span><Brain size={21} /></span> EduMind<span className="landing-ai">AI</span></a>
+          <a className="landing-brand" href="/" aria-label="EduMind AI home">
+            <span><Brain size={21} aria-hidden="true" /></span>
+            <span className="landing-name">EduMind<span className="landing-ai">AI</span></span>
+          </a>
           {!compact && <nav aria-label="Main navigation">
             <a href="#dashboard-choice">Dashboards</a>
             <a href="#features">Features</a>
@@ -411,8 +442,13 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
           <div className="landing-nav-actions">
             <ThemeToggle />
             {currentUser
-            ? <a className="landing-account" href="/profile" onClick={event => followAppLink(event, onOpenProfile)}><UserRound size={16} /> My profile</a>
-            : <button className="landing-account" type="button" onClick={onSignIn}><UserRound size={16} /> Sign in</button>}
+              ? <a className="landing-account" href="/profile" onClick={event => followAppLink(event, onOpenProfile)}>
+                  {compact ? 'Profile' : <><UserRound size={16} /> My profile</>}
+                </a>
+              : <button className="landing-account" type="button" onClick={onSignIn}>
+                  {!compact && <UserRound size={16} />} Sign in
+                </button>}
+            {compact && <MobileNavigation />}
           </div>
         </header>
       </div>
@@ -423,23 +459,35 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
           <section className="landing-dark landing-scene" data-landing-scene onPointerMove={compact ? undefined : moveSpotlight} aria-labelledby="landing-title">
             <div className="landing-hero landing-wrap">
               <div className="landing-hero-copy">
-                <p className="landing-kicker"><span /> GATE CS / IT &amp; SSC CHSL</p>
+                <p className="landing-kicker">
+                  {compact ? <GraduationCap size={18} aria-hidden="true" /> : <span />} GATE CS / IT &amp; SSC CHSL
+                </p>
                 <h1 id="landing-title">Study with a<br /> <em>clear plan.</em></h1>
-                {!compact && <p className="landing-lead">Practice for your exam, find the topics costing you marks, and decide what to study next.</p>}
+                <p className="landing-lead">{compact
+                  ? 'Turn notes into quizzes, take timed mocks and see what to revise next.'
+                  : 'Practice for your exam, find the topics costing you marks, and decide what to study next.'}</p>
                 <div className="landing-actions">
                   {currentUser
-                    ? <a className="landing-primary" href={examTrack.path} onClick={event => followAppLink(event, onOpenExam)}>Open Exam Prep <ArrowRight size={18} /></a>
-                    : <button className="landing-primary" type="button" onClick={onSignIn}>Sign in to study <ArrowRight size={18} /></button>}
-                  {!compact && <a className="landing-secondary" href="#dashboard-choice">Choose a dashboard <ArrowDown size={15} /></a>}
+                    ? <a className="landing-primary" href={examTrack.path} onClick={event => followAppLink(event, onOpenExam)}>
+                        Open Exam Prep {!compact && <ArrowRight size={18} />}
+                      </a>
+                    : <button className="landing-primary" type="button" onClick={onSignIn}>
+                        {compact ? 'Start studying' : <>Sign in to study <ArrowRight size={18} /></>}
+                      </button>}
+                  <a className="landing-secondary" href="#dashboard-choice">
+                    {compact ? 'Dashboards' : <>Choose a dashboard <ArrowDown size={15} /></>}
+                  </a>
                 </div>
               </div>
-              <figure className="landing-hero-figure">
-                {compact ? <DashboardPreview phase={0} compact /> : <div className="landing-preview-slot" aria-hidden="true" />}
-                {!compact && <figcaption className="landing-preview-caption">
-                  <strong>Inside Exam Prep</strong>
-                  <p>The activity chart shows your recent practice. Use the revision queue to revisit bookmarks and topics you struggled with.</p>
-                </figcaption>}
-              </figure>
+              {compact ? <LandingPractice /> : (
+                <figure className="landing-hero-figure">
+                  <div className="landing-preview-slot" aria-hidden="true" />
+                  <figcaption className="landing-preview-caption">
+                    <strong>Inside Exam Prep</strong>
+                    <p>The activity chart shows your recent practice. Use the revision queue to revisit bookmarks and topics you struggled with.</p>
+                  </figcaption>
+                </figure>
+              )}
             </div>
           </section>
 
@@ -456,7 +504,7 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
               <div className="landing-panel">
                 <div className="landing-section-head">
                   <h2 id="dashboard-title">Choose your dashboard</h2>
-                  <p>Open your exam tools or study with your own materials.</p>
+                  {!compact && <p>Open your exam tools or study with your own materials.</p>}
                 </div>
                 <div className="landing-destinations">
                   {destinations.map(({ id, name, path, icon: Icon, theme, label, subtitle, description, open }) => (
@@ -466,10 +514,10 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
                       <div>
                         {!compact && <span className="landing-card-label">{label}</span>}
                         <h3>{name}</h3>
-                        {compact && <p className="landing-card-subtitle">{subtitle}</p>}
-                        {!compact && <p>{description}</p>}
+                        <p>{compact ? subtitle : description}</p>
                       </div>
-                      <span className="landing-card-arrow" aria-hidden="true"><span>Open</span><ArrowRight size={15} /></span>
+                      {compact ? <ChevronRight size={20} aria-hidden="true" /> :
+                        <span className="landing-card-arrow" aria-hidden="true"><span>Open</span><ArrowRight size={15} /></span>}
                     </a>
                   ))}
                 </div>
@@ -478,8 +526,8 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
           </section>
         </div>
 
-        <FeatureShowcase />
-        <section className="landing-support-section" aria-label="Candidate support">
+        <FeatureShowcase compact={compact} />
+        <section id="support" className="landing-support-section" aria-label="Candidate support">
           <div className="landing-wrap">
             <LandingSupport currentUser={currentUser} examId={examTrack.id} onSignIn={onSupportSignIn} />
           </div>
@@ -502,6 +550,7 @@ export default function LandingPage({ currentUser, examTrack, onOpenExam, onOpen
             <h2 id="footer-workspace-heading">Workspace</h2>
             <a href="/studio" onClick={event => followAppLink(event, onOpenStudio)}>AI Studio</a>
             <a href="/profile" onClick={event => followAppLink(event, onOpenProfile)}>My Profile</a>
+            {compact && <a href="#landing-top">Back to top</a>}
             {currentUser?.role === 'admin' && <a href="/admin" onClick={event => followAppLink(event, onOpenAdmin)}><Shield size={15} aria-hidden="true" /> Admin portal</a>}
           </nav>
         </div>
