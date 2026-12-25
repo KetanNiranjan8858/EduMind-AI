@@ -64,10 +64,12 @@ function LoginDialog({
   onLogout,
   loginPromptMessage = '',
   passwordResetOnly = false,
+  initialTab = 'signin',
+  initialExam = 'GATE CS / IT',
   initialEmail = ''
 }) {
   // Tab state: 'signin' | 'signup'
-  const [authTab, setAuthTab] = useState('signin');
+  const [authTab, setAuthTab] = useState(initialTab);
   // Sub-view: whether forgot password flow is active
   const [showPasswordReset, setIsForgotPassword] = useState(false);
   const isForgotPassword = passwordResetOnly || showPasswordReset;
@@ -78,7 +80,7 @@ function LoginDialog({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
-  const [targetExam, setTargetExam] = useState('GATE CS / IT');
+  const [targetExam, setTargetExam] = useState(initialExam);
   const signupExams = candidateExamTracks();
   const legacyExams = ['TCS NQT Prep', 'University Semester', 'Campus Placement'].filter(name => !signupExams.some(exam => exam.name === name));
   const selectedSignupExam = signupExams.some(exam => exam.name === targetExam) || legacyExams.includes(targetExam)

@@ -162,7 +162,7 @@ export default function App() {
   }, [sessionRetry]);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [loginPromptMessage, setLoginPromptMessage] = useState('');
-  const supportLogin = useRef(false);
+  const [landingAction, setLandingAction] = useState(null);
 
   // Workspace State
   const [workspaces, setWorkspaces] = useState([]);
@@ -1006,9 +1006,13 @@ export default function App() {
     setIsLoginModalOpen(false);
     setLoginPromptMessage('');
     notifySessionChange();
-    if (supportLogin.current) {
-      supportLogin.current = false;
-      if (viewMode === 'landing') return;
+    if (viewMode === 'landing' && landingAction) {
+      setLandingAction(null);
+      if (landingAction.destination === 'support') return;
+      if (landingAction.destination === 'studio') return openStudio();
+      if (landingAction.examId && isExamPrepTrack(landingAction.examId)) {
+        return openExamPrep(landingAction.section, landingAction.examId);
+      }
     }
     if (['admin', 'studio', 'profile', 'exam', 'quick-practice', 'analytics'].includes(viewMode)) return;
     const requestedExam = examPrepRoute(window.location.pathname.toLowerCase());
@@ -1175,25 +1179,30 @@ export default function App() {
 
   if (viewMode === 'landing') {
     const examTrack = profileExamTrack(currentUser?.targetExam) || getExamTrack('gate_cs');
+    function accessFromHome(action = null) {
+      setLandingAction(action);
+      setLoginPromptMessage('');
+      setIsLoginModalOpen(true);
+    }
+    const selectedExam = landingAction?.examId && getExamTrack(landingAction.examId);
     return withStudyTaskAlerts(
       <>
         <LandingPage currentUser={currentUser} examTrack={examTrack}
-          onOpenExam={(section = 'overview') => openExamPrep(section, examTrack.id)}
-          onOpenStudio={openStudio}
+          onOpenExam={(section = 'overview', examId = examTrack.id) => currentUser
+            ? openExamPrep(section, examId)
+            : accessFromHome({ destination: 'exam', section, examId })}
+          onOpenStudio={currentUser ? openStudio : () => accessFromHome({ destination: 'studio' })}
           onOpenProfile={openProfile}
           onOpenAdmin={() => navigateTo('/admin', 'admin')}
-          onSupportSignIn={() => {
-            supportLogin.current = true;
-            setIsLoginModalOpen(true);
-          }}
-          onSignIn={() => {
-            supportLogin.current = false;
-            setLoginPromptMessage('');
-            setIsLoginModalOpen(true);
-          }} />
+          onSupportSignIn={() => accessFromHome({ destination: 'support' })}
+          onRegister={() => accessFromHome({ destination: 'signup' })}
+          onSignIn={() => accessFromHome()} />
         <LoginModal isOpen={isLoginModalOpen}
+          initialTab={landingAction?.destination === 'signup' ? 'signup' : 'signin'}
+          initialExam={selectedExam?.name}
+          loginPromptMessage={selectedExam ? 'Sign in to continue to ' + selectedExam.name + '.' : ''}
           onClose={() => {
-            supportLogin.current = false;
+            setLandingAction(null);
             setIsLoginModalOpen(false);
           }}
           currentUser={currentUser}

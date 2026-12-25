@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MessageSquare } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { candidateExamTracks } from '../data/examTracks';
 
 export default function LandingSupport({ currentUser, examId, onSignIn }) {
@@ -41,18 +41,19 @@ export default function LandingSupport({ currentUser, examId, onSignIn }) {
   return (
     <section className="landing-support" aria-labelledby="landing-support-title">
       <header>
-        <h2 id="landing-support-title" ref={headingRef} tabIndex={-1}>
-          <MessageSquare size={20} aria-hidden="true" /> Suggestions &amp; enquiries
-        </h2>
+        <div>
+          <h2 id="landing-support-title" ref={headingRef} tabIndex={-1}>Suggestions &amp; enquiries</h2>
+          <p>Ask a question, report a problem or suggest a feature.</p>
+        </div>
         {!currentUser && (
           <button className="landing-primary" type="button" onClick={() => {
             returningFromSignIn.current = true;
             onSignIn();
-          }}>Sign in to message</button>
+          }}>Sign in to message <ArrowRight size={17} aria-hidden="true" /></button>
         )}
       </header>
-      <form onSubmit={sendMessage}>
-        <fieldset disabled={!currentUser}>
+      {currentUser && <form onSubmit={sendMessage}>
+        <fieldset>
           <div className="landing-support-fields" key={currentUser?.id + ':' + examId}>
             <label>Exam dashboard
               <select name="examId" defaultValue={examId} required>
@@ -73,10 +74,10 @@ export default function LandingSupport({ currentUser, examId, onSignIn }) {
           <label>Message
             <textarea name="message" rows={4} minLength={10} maxLength={2000} required />
           </label>
-          {currentUser && <button className="landing-primary" type="submit" disabled={sending}>{sending ? 'Sending…' : 'Send message'}</button>}
+          <button className="landing-primary" type="submit" disabled={sending}>{sending ? 'Sending…' : 'Send message'}</button>
         </fieldset>
         {notice && <p role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
-      </form>
+      </form>}
     </section>
   );
 }

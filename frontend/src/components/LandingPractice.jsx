@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, ListChecks, X } from 'lucide-react';
 
 // Shared aptitude examples. This preview never submits an attempt or alters a student's history.
 const questions = [
@@ -50,9 +50,10 @@ export default function LandingPractice() {
   return (
     <div className="landing-sample" role="group" aria-labelledby="sample-prompt">
       <div className="landing-sample-head">
-        <Sparkles size={18} aria-hidden="true" /> Try a question
+        <ListChecks size={21} aria-hidden="true" /> Quick practice
         <span>{index + 1} of {questions.length}</span>
       </div>
+      <progress value={index + Number(answered)} max={questions.length} aria-label="Sample questions answered" />
       <p id="sample-prompt" ref={prompt} tabIndex={-1}>{question.prompt}</p>
       <div className="landing-choices">
         {question.options.map((option, i) => {
@@ -73,7 +74,7 @@ export default function LandingPractice() {
         {answered && <p><strong>{correct ? 'Correct!' : 'Correct answer – ' + question.options[question.answer] + '.'}</strong> {question.reason}</p>}
       </div>
       {answered && <button ref={next} type="button" className="landing-next" onClick={advance}>
-        {index === questions.length - 1 ? 'Try again' : 'Next question'}
+        {index === questions.length - 1 ? 'Try again' : 'Next question'} <ArrowRight size={17} aria-hidden="true" />
       </button>}
     </div>
   );
