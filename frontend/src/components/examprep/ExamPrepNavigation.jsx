@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen, ChartNoAxesCombined, ClipboardList, FileText, House, Menu, Target } from 'lucide-react';
+import SidebarToggle from '../SidebarToggle';
 import { followAppLink } from '../LandingPage';
 import { examPrepPath } from '../../data/examTracks';
 
@@ -12,7 +13,8 @@ const sections = [
   ['tools', 'Study Tools', ClipboardList]
 ];
 
-export default function ExamPrepNavigation({ examId, section, onSectionChange, mobile = false }) {
+export default function ExamPrepNavigation({ examId, section, onSectionChange, mobile = false, rewardsMenu }) {
+  const [expanded, setExpanded] = useState(true);
   const menu = useRef(null);
   useEffect(() => {
     if (!mobile) return;
@@ -28,16 +30,21 @@ export default function ExamPrepNavigation({ examId, section, onSectionChange, m
     };
   }, [mobile]);
   const list = (
-    <nav aria-label="Exam Prep sections" className={mobile ? 'prep-mobile-links' : 'prep-navigation'}>
-      {sections.map(([id, label, Icon]) => (
-        <a key={id} href={examPrepPath(examId, id)} aria-current={section === id ? 'page' : undefined}
-          onClick={event => {
-            event.currentTarget.closest('details')?.removeAttribute('open');
-            followAppLink(event, () => onSectionChange(id, examId));
-          }}>
-          <Icon size={18} aria-hidden="true" /><span>{label}</span>
-        </a>
-      ))}
+    <nav aria-label="Exam Prep sections" className={mobile ? 'prep-mobile-links' : 'prep-navigation'}
+      data-collapsed={!mobile && !expanded ? true : undefined}>
+      {!mobile && <SidebarToggle expanded={expanded} controls="prep-links" label="exam navigation" onToggle={() => setExpanded(value => !value)} />}
+      <div id={mobile ? undefined : 'prep-links'} className="prep-links">
+        {sections.map(([id, label, Icon]) => (
+          <a key={id} title={!mobile && !expanded ? label : undefined} aria-label={label} href={examPrepPath(examId, id)} aria-current={section === id ? 'page' : undefined}
+            onClick={event => {
+              event.currentTarget.closest('details')?.removeAttribute('open');
+              followAppLink(event, () => onSectionChange(id, examId));
+            }}>
+            <Icon size={18} aria-hidden="true" /><span>{label}</span>
+          </a>
+        ))}
+      </div>
+      {mobile && rewardsMenu}
     </nav>
   );
   if (!mobile) return list;

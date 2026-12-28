@@ -3,8 +3,8 @@ import { useAdminPasswordConfirmation } from './AdminPasswordConfirmation';
 import { usePyqPapers } from '../examprep/usePyqPapers';
 import { importGatePaper, savePyqPaper } from '../../utils/api';
 
-const field = 'block w-full min-h-10 rounded-lg border border-sand-300 bg-white px-2 mt-1';
-const button = 'min-h-9 rounded-lg border border-sand-300 px-3 text-sm font-semibold text-teal-800';
+const field = 'ui-field block w-full min-h-10 rounded-lg border border-line bg-paper px-2 mt-1';
+const button = 'min-h-9 rounded-lg border border-line px-3 text-sm font-semibold text-brand';
 
 function PaperEditor({ examId, paper, onClose, onSaved }) {
   const confirm = useAdminPasswordConfirmation();
@@ -46,10 +46,10 @@ function PaperEditor({ examId, paper, onClose, onSaved }) {
     </div>
     <label className="flex items-center gap-2"><input name="published" type="checkbox" defaultChecked={paper?.published ?? true} />
       Show this set to students when complete</label>
-    <p className="text-slate-300">Number questions from 1 to the total above. Changing the year or set updates every question in this paper.</p>
+    <p className="text-body">Number questions from 1 to the total above. Changing the year or set updates every question in this paper.</p>
     {error && <p role="alert">{error}</p>}
     <div className="flex gap-2">
-      <button type="submit" disabled={saving} className="rounded-lg bg-teal-800 px-3 font-semibold text-white">Save set</button>
+      <button type="submit" disabled={saving} className="rounded-lg bg-button px-3 font-semibold text-white">Save set</button>
       <button type="button" disabled={saving} className={button} onClick={onClose}>Cancel</button>
     </div>
   </form>;
@@ -87,12 +87,12 @@ export default function AdminPyqPapers({ examId, revision, onSelect, onImported 
     setExpanded(false);
     onSelect(paper, saved);
   };
-  return <section aria-label="Paper sets" className="space-y-2 rounded-2xl border border-sand-300 bg-white p-3">
+  return <section aria-label="Paper sets" className="space-y-2 ui-panel p-3">
     {editing !== undefined
       ? <PaperEditor examId={examId} paper={editing} onClose={() => setEditing(undefined)} onSaved={paper => select(paper, true)} />
       : <>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <button type="button" aria-expanded={expanded} className="min-h-9 font-bold text-teal-900" onClick={() => setExpanded(!expanded)}>
+          <button type="button" aria-expanded={expanded} className="min-h-9 font-bold text-ink" onClick={() => setExpanded(!expanded)}>
             {expanded ? '▾' : '▸'} Paper sets {papers && '(' + papers.length + ')'}
           </button>
           <div className="flex flex-wrap gap-2">
@@ -106,14 +106,14 @@ export default function AdminPyqPapers({ examId, revision, onSelect, onImported 
         {error && <p role="alert">{error} <button className="underline" onClick={reload}>Retry</button></p>}
         {expanded && !error && !papers && <p role="status">Loading sets…</p>}
         {expanded && papers?.length === 0 && <p className="text-sm">Add a set or tag a question with a year, set and number.</p>}
-        {expanded && <div className="max-h-72 overflow-y-auto divide-y divide-sand-300">
+        {expanded && <div className="max-h-72 overflow-y-auto divide-y divide-line">
           {papers?.map(paper => (
             <div key={paper.year + ':' + paper.set} className="flex flex-wrap items-center gap-2 py-2 text-sm">
               <div className="min-w-0 flex-1 basis-52">
                 <strong className="break-words">{paper.year} · {paper.set}</strong>
                 <p>{paper.availableCount}/{paper.questionCount} questions · {paper.timeLimitMinutes} min ·
                   {' '}{!paper.published ? 'Hidden' : paper.complete ? 'Published' : 'Incomplete'}</p>
-                {!paper.complete && <p className="break-words text-xs text-slate-300">
+                {!paper.complete && <p className="break-words text-xs text-body">
                   {paper.missing.length ? 'Missing numbers: ' + paper.missing.slice(0, 8).join(', ') +
                     (paper.missing.length > 8 ? '…' : '') : 'Check for extra or duplicate numbers.'}
                 </p>}

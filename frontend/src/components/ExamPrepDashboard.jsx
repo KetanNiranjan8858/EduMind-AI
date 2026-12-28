@@ -385,10 +385,10 @@ export default function ExamPrepDashboard({
     );
 
   return (
-    <div className={`exam-prep-frame prep-dashboard h-dvh overflow-hidden font-sans text-slate-100${section === 'overview' ? ' prep-dashboard-overview' : ''}`}>
+    <div className={`exam-prep-frame prep-dashboard h-dvh overflow-hidden font-sans text-ink${section === 'overview' ? ' prep-dashboard-overview' : ''}`}>
       <DashboardHeader examName={exam.name} onHome={onReturnHome} user={currentUser} streak={studyStreak}
         onAccount={onOpenAccount} switchPath="/studio" onSwitch={onReturnToStudio}
-        accountMenu={<ExamPrepNavigation examId={exam.id} section={section} onSectionChange={onSectionChange} mobile />}>
+        renderMobileMenu={rewardsMenu => <ExamPrepNavigation rewardsMenu={rewardsMenu} examId={exam.id} section={section} onSectionChange={onSectionChange} mobile />}>
         <button type="button" className="prep-coin-button" data-tooltip="Coins · Leaderboard" aria-label={(rewards?.coins ?? 0) + ' coins. Open leaderboard'}
           aria-haspopup="dialog" aria-expanded={showLeaderboard} aria-controls="coin-leaderboard-drawer"
           onClick={() => { setShowLeaderboard(true); refreshRewards(); }}>
@@ -442,7 +442,7 @@ export default function ExamPrepDashboard({
                   onStartPractice={onStartPractice} />
               ) : <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
                 <details className="prep-surface xl:hidden">
-                  <summary className="cursor-pointer p-3 text-sm font-semibold text-teal-900">Filter by subject</summary>
+                  <summary className="cursor-pointer p-3 text-sm font-semibold text-ink">Filter by subject</summary>
                   <div className="px-2 pb-2">{subjectFilters}</div>
                 </details>
                 <ExamPrepTestsView key={lastGeneratedId} exam={exam}
@@ -470,9 +470,9 @@ export default function ExamPrepDashboard({
                   <MessageSquare size={16} aria-hidden="true" /> Ask the AI Tutor
                 </button>
               </header>
-              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6" aria-label="Question progress">
+              <dl className="metric-strip grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6" aria-label="Question progress">
                 {progressCards.map(([label, value, Icon, tone]) => (
-                  <div key={label} className="prep-progress-card" data-tone={tone}>
+                  <div key={label} className="prep-stat" data-tone={tone}>
                     <dt><Icon size={18} aria-hidden="true" /> {label}</dt>
                     <dd>{typeof value === 'number' ? value.toLocaleString() : value}</dd>
                   </div>
@@ -508,8 +508,8 @@ export default function ExamPrepDashboard({
                 <div id="study-tool-content" className="min-w-0">{studyToolContent}</div>
               </div>
               {overview && <details className="prep-surface p-4 text-sm">
-                <summary className="cursor-pointer font-semibold">{overview.heading}</summary>
-                <p className="mt-2 whitespace-pre-wrap">{overview.summary}</p>
+                <summary className="cursor-pointer font-semibold">{overview.heading || overview.dashboard?.heading || exam.name}</summary>
+                <p className="mt-2 whitespace-pre-wrap">{overview.summary || overview.dashboard?.summary}</p>
                 {exam.schemeUrl && <a href={exam.schemeUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold underline">Official SSC exam scheme</a>}
               </details>}
             </div>

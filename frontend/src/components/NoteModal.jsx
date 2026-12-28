@@ -33,16 +33,16 @@ export default function NoteModal({ isOpen, onClose, onNoteCreated }) {
 
   return (
     <ModalDialog label="Create study note" className="max-w-xl" onClose={loading ? undefined : onClose}>
-      <div className="bg-dark-900 border border-slate-700/80 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col">
+      <div className="bg-paper border border-line/80 rounded-2xl w-full max-w-xl shadow-float overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-dark-850">
+        <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-canvas">
           <div className="flex items-center gap-3">
-            <div className="p-2 duo-gradient text-white rounded-lg shadow-sm shadow-indigo-500/20">
-              <FileText className="w-5 h-5 text-cyan-200" />
+            <div className="p-2 bg-wash text-brand rounded-lg">
+              <FileText className="w-5 h-5 text-brand" />
             </div>
             <div>
-              <h3 className="font-semibold text-slate-100 text-base">Create Study Note</h3>
-              <p className="text-xs text-slate-400">
+              <h3 className="font-semibold text-ink text-base">Create Study Note</h3>
+              <p className="text-xs text-body">
                 Save notes as a source for your tutor and quizzes.
               </p>
             </div>
@@ -50,7 +50,7 @@ export default function NoteModal({ isOpen, onClose, onNoteCreated }) {
           <button
             aria-label="Close create study note" disabled={loading}
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-body hover:text-ink hover:bg-wash transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -59,14 +59,14 @@ export default function NoteModal({ isOpen, onClose, onNoteCreated }) {
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 flex-1 flex flex-col">
           {error && (
-            <div role="alert" className="p-3 text-xs bg-rose-500/10 border border-rose-500/30 text-rose-300 rounded-xl">
+            <div role="alert" className="p-3 text-xs bg-error-wash border border-error-edge/30 text-error rounded-xl">
               {error}
             </div>
           )}
 
           <div>
-            <label htmlFor="note-title" className="block text-xs font-medium text-slate-300 mb-1.5">
-              Note Title / Subject <span className="text-rose-400">*</span>
+            <label htmlFor="note-title" className="block text-xs font-medium text-body mb-1.5">
+              Note Title / Subject <span className="text-error">*</span>
             </label>
             <input
               id="note-title" maxLength={160} required
@@ -74,17 +74,17 @@ export default function NoteModal({ isOpen, onClose, onNoteCreated }) {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Operating Systems - Memory Paging Algorithms"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-sm transition-colors"
+              className="ui-field w-full px-3.5 py-2.5 placeholder:text-muted focus:outline-none text-sm transition-colors"
               data-initial-focus autoFocus
             />
           </div>
 
           <div className="flex-1 flex flex-col">
             <div className="flex items-center justify-between mb-1.5">
-              <label htmlFor="note-body" className="text-xs font-medium text-slate-300">
+              <label htmlFor="note-body" className="text-xs font-medium text-body">
                 Study Notes / Formulae / Lecture Transcript
               </label>
-              <span className="text-[11px] text-slate-500 font-mono">
+              <span className="text-[11px] text-muted font-mono">
                 {content.length} characters
               </span>
             </div>
@@ -94,7 +94,7 @@ export default function NoteModal({ isOpen, onClose, onNoteCreated }) {
               onChange={(e) => setContent(e.target.value)}
               rows={8}
               placeholder="Paste or write notes, equations, key definitions, or theorem proofs here. The AI will strictly generate assessment questions based on this text..."
-              className="w-full flex-1 px-3.5 py-2.5 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-sm font-mono leading-relaxed transition-colors resize-none"
+              className="ui-field w-full flex-1 px-3.5 py-2.5 placeholder:text-muted focus:outline-none text-sm font-mono leading-relaxed transition-colors resize-none"
             />
           </div>
 
@@ -103,14 +103,14 @@ export default function NoteModal({ isOpen, onClose, onNoteCreated }) {
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="px-4 py-2 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 rounded-xl transition-colors"
+              className="px-4 py-2 text-xs font-medium text-body hover:text-ink hover:bg-wash rounded-xl transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading || !title.trim() || !content.trim()}
-              className="px-5 py-2.5 duo-gradient duo-gradient-hover disabled:opacity-50 text-white text-xs font-medium rounded-xl flex items-center gap-2 shadow-lg shadow-indigo-500/20 transition-all cursor-pointer"
+              className="px-5 py-2.5 ui-primary disabled:opacity-50 text-white text-xs font-medium rounded-xl flex items-center gap-2 shadow-lg transition-colors cursor-pointer"
             >
               {loading ? (
                 <>
@@ -119,7 +119,7 @@ export default function NoteModal({ isOpen, onClose, onNoteCreated }) {
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4 text-cyan-200" />
+                  <Sparkles className="w-4 h-4" />
                   <span>Save to Sources</span>
                 </>
               )}

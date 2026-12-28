@@ -3,7 +3,7 @@ import { Mail, RefreshCw } from 'lucide-react';
 import { fetchCandidateMessages, resolveCandidateMessage } from '../../utils/api';
 import { useAdminPasswordConfirmation } from './AdminPasswordConfirmation';
 
-const button = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sand-300 bg-white px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50 disabled:opacity-45';
+const button = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 text-xs font-semibold text-brand hover:bg-canvas disabled:opacity-45';
 
 export default function AdminCandidateMessages({ exam, onCountChange }) {
   const confirmAdminChange = useAdminPasswordConfirmation();
@@ -45,10 +45,10 @@ export default function AdminCandidateMessages({ exam, onCountChange }) {
 
   return (
     <section className="space-y-3 p-3 sm:p-5" aria-labelledby="candidate-messages-title">
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sand-300 bg-white p-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-paper p-3">
         <div>
           <h2 className="text-lg font-bold" id="candidate-messages-title">Candidate messages</h2>
-          {result && <p className="text-sm">{result.totalCount} received · <strong className="text-rose-800">{result.openCount} unsolved</strong></p>}
+          {result && <p className="text-sm">{result.totalCount} received · <strong className="text-error">{result.openCount} unsolved</strong></p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <select aria-label="Message status" value={status} className={button}
@@ -60,14 +60,14 @@ export default function AdminCandidateMessages({ exam, onCountChange }) {
           </button>
         </div>
       </header>
-      {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
-      {!result && !error && <p role="status" className="text-sm text-slate-300">Loading messages…</p>}
-      {result?.messages.length === 0 && <p className="rounded-xl border border-sand-300 bg-white p-4 text-sm">No messages for this selection.</p>}
+      {error && <p role="alert" className="text-sm text-error">{error}</p>}
+      {!result && !error && <p role="status" className="text-sm text-body">Loading messages…</p>}
+      {result?.messages.length === 0 && <p className="rounded-xl border border-line bg-paper p-4 text-sm">No messages for this selection.</p>}
       {result?.messages.map(message => (
-        <article key={message.id} className={'space-y-2 rounded-xl border bg-white p-4 ' + (message.resolvedAt ? 'border-sand-300' : 'border-rose-300')}>
+        <article key={message.id} className={'space-y-2 rounded-xl border bg-paper p-4 ' + (message.resolvedAt ? 'border-line' : 'border-error-edge')}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="break-all font-semibold">{message.email}</h3>
-            <span className="text-xs text-slate-300">{message.category} · {new Date(message.createdAt).toLocaleString()}</span>
+            <span className="text-xs text-body">{message.category} · {new Date(message.createdAt).toLocaleString()}</span>
           </div>
           <p className="whitespace-pre-wrap break-words text-sm">{message.message}</p>
           <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -75,7 +75,7 @@ export default function AdminCandidateMessages({ exam, onCountChange }) {
               <Mail size={15} aria-hidden="true" /> Reply by email
             </a>
             <label className={button}>
-              <input type="checkbox" className="h-4 w-4 accent-teal-800" checked={Boolean(message.resolvedAt)}
+              <input type="checkbox" className="h-4 w-4 accent-brand" checked={Boolean(message.resolvedAt)}
                 disabled={busy !== null} onChange={event => resolve(message, event.target.checked)} />
               {busy === message.id ? 'Saving…' : 'Problem solved'}
             </label>

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 
 const ThemeContext = createContext(null);
@@ -23,7 +23,7 @@ document.documentElement.dataset.theme = preferredTheme();
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(preferredTheme);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
@@ -46,8 +46,12 @@ export function ThemeProvider({ children }) {
   return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
 }
 
+export function useTheme() {
+  return useContext(ThemeContext);
+}
+
 export default function ThemeToggle({ floating = false }) {
-  const { theme, toggleTheme } = useContext(ThemeContext);
+  const { theme, toggleTheme } = useTheme();
   const Icon = theme === 'dark' ? Sun : Moon;
   const label = theme === 'dark' ? 'Use light theme' : 'Use dark theme';
   return (

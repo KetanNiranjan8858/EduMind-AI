@@ -9,9 +9,9 @@ import QuestionImage from '../QuestionImage';
 import { useAdminPasswordConfirmation } from './AdminPasswordConfirmation';
 
 const pageSize = 35;
-const field = 'min-h-9 min-w-0 rounded-lg border border-sand-300 bg-white px-2.5 text-sm text-slate-200 focus-visible:outline-teal-800';
-const action = 'inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-sand-300 bg-white px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50 disabled:opacity-45';
-const columns = 'grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 sm:grid-cols-[1.75rem_minmax(0,1fr)_6.5rem_6rem_auto] xl:grid-cols-[1.75rem_minmax(0,1fr)_9rem_6.5rem_6rem_auto]';
+const field = 'ui-field text-sm';
+const action = 'inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 text-xs font-semibold text-brand hover:bg-canvas disabled:opacity-45';
+const columns = 'bank-columns';
 const filters = { subjectId: '', topic: '', difficulty: '', questionType: '', negativeMarking: '', pyqYear: '', pyqSet: '' };
 
 function AddTopicForm({ examId, subject, onSaved }) {
@@ -41,11 +41,11 @@ function AddTopicForm({ examId, subject, onSaved }) {
 
   return open ? (
     <form onSubmit={save} className="space-y-2 px-1 py-2">
-      <label className="block text-xs font-semibold text-teal-900">Topic name
+      <label className="block text-xs font-semibold text-ink">Topic name
         <input className={field + ' mt-1 block w-full'} autoFocus value={name} required maxLength={150}
           disabled={saving} onChange={event => setName(event.target.value)} />
       </label>
-      {error && <p role="alert" className="text-xs text-rose-800">{error}</p>}
+      {error && <p role="alert" className="text-xs text-error">{error}</p>}
       <div className="flex flex-wrap gap-1">
         <button type="submit" className={action} disabled={saving || !name.trim()}>Save topic</button>
         <button type="button" className={action} disabled={saving} onClick={() => setOpen(false)}>Cancel</button>
@@ -62,9 +62,9 @@ function QuestionCategories({ examId, subjects, activeSubject, activeTopic, tota
   const [open, setOpen] = useState(false);
   const mobileToggle = useRef(null);
   const current = subjects.find(subject => subject.id === activeSubject);
-  const row = 'flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm leading-snug hover:bg-cream-50 focus-visible:outline-teal-800';
-  const active = ' bg-teal-50 font-semibold text-teal-900 ring-1 ring-inset ring-teal-200';
-  const count = 'shrink-0 rounded-md bg-cream-100 px-1.5 py-0.5 text-xs font-medium tabular-nums text-slate-300';
+  const row = 'flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm leading-snug hover:bg-canvas focus-visible:outline-brand';
+  const active = ' bg-wash font-semibold text-ink ring-1 ring-inset ring-wash';
+  const count = 'shrink-0 rounded-md bg-canvas px-1.5 py-0.5 text-xs font-medium tabular-nums text-body';
 
   function selectAndClose(subjectId, topic) {
     onSelect(subjectId, topic);
@@ -75,14 +75,14 @@ function QuestionCategories({ examId, subjects, activeSubject, activeTopic, tota
   }
 
   return (
-    <aside aria-label="Question categories" className="min-w-0 self-start rounded-2xl border border-sand-300 bg-white shadow-sm lg:sticky lg:top-2">
+    <aside aria-label="Question categories" className="min-w-0 self-start ui-panel lg:sticky lg:top-2">
       <button type="button" ref={mobileToggle} aria-expanded={open} aria-controls="admin-question-categories" onClick={() => setOpen(value => !value)}
-        className="flex min-h-12 w-full items-center gap-2 px-3 text-left text-sm font-bold text-teal-900 lg:hidden">
+        className="flex min-h-12 w-full items-center gap-2 px-3 text-left text-sm font-bold text-ink lg:hidden">
         <FolderOpen size={17} aria-hidden="true" className="shrink-0" />
         <span className="min-w-0 flex-1 break-words">{activeTopic || current?.name || 'Browse subjects and topics'}</span>
         <ChevronDown size={16} aria-hidden="true" className={open ? 'rotate-180' : ''} />
       </button>
-      <div className="hidden items-center gap-2 border-b border-sand-300 px-3 py-3 text-sm font-bold text-teal-900 lg:flex">
+      <div className="hidden items-center gap-2 border-b border-line px-3 py-3 text-sm font-bold text-ink lg:flex">
         <FolderOpen size={17} aria-hidden="true" /> Subjects &amp; topics
       </div>
       <nav id="admin-question-categories" aria-label="Browse question bank" className={(open ? 'block' : 'hidden') + ' max-h-[52dvh] overflow-y-auto p-2 lg:block lg:max-h-[calc(100dvh-10rem)]'}>
@@ -90,8 +90,8 @@ function QuestionCategories({ examId, subjects, activeSubject, activeTopic, tota
           onClick={() => selectAndClose('', '')}>
           <span className="flex-1">All questions</span>{total !== null && <span className={count}>{total}</span>}
         </button>
-        {loading && <p role="status" className="px-2.5 py-2 text-xs text-slate-300">Loading categories…</p>}
-        {error && <p role="alert" className="px-2.5 py-2 text-xs text-rose-800">{error} <button type="button" className="font-semibold underline" onClick={onRetry}>Retry</button></p>}
+        {loading && <p role="status" className="px-2.5 py-2 text-xs text-body">Loading categories…</p>}
+        {error && <p role="alert" className="px-2.5 py-2 text-xs text-error">{error} <button type="button" className="font-semibold underline" onClick={onRetry}>Retry</button></p>}
         <ul className="mt-1 space-y-1">
           {subjects.map(subject => {
             const selected = subject.id === activeSubject;
@@ -100,12 +100,12 @@ function QuestionCategories({ examId, subjects, activeSubject, activeTopic, tota
               <li key={subject.id}>
                 <button type="button" className={row + (selected && !activeTopic ? active : '')} aria-pressed={selected && !activeTopic}
                   aria-expanded={selected} aria-controls={topicsId} onClick={() => onSelect(subject.id, '')}>
-                  <ChevronRight size={14} aria-hidden="true" className={'shrink-0 text-teal-800 ' + (selected ? 'rotate-90' : '')} />
-                  {subject.code && <span className="shrink-0 font-mono text-xs font-semibold text-teal-800" title="Subject code">{subject.code}</span>}
+                  <ChevronRight size={14} aria-hidden="true" className={'shrink-0 text-brand ' + (selected ? 'rotate-90' : '')} />
+                  {subject.code && <span className="shrink-0 font-mono text-xs font-semibold text-brand" title="Subject code">{subject.code}</span>}
                   <span className="min-w-0 flex-1 break-words">{subject.name}</span>
                   {subject.count !== null && <span className={count}>{subject.count}</span>}
                 </button>
-                <div id={topicsId} hidden={!selected} className="ml-4 mt-1 border-l border-sand-300 pl-2">
+                <div id={topicsId} hidden={!selected} className="ml-4 mt-1 border-l border-line pl-2">
                   {subject.topics.length ? (
                     <ul className="space-y-1">
                       {subject.topics.map(topic => (
@@ -117,7 +117,7 @@ function QuestionCategories({ examId, subjects, activeSubject, activeTopic, tota
                         </li>
                       ))}
                     </ul>
-                  ) : !loading && !error && <p className="px-2.5 py-2 text-xs text-slate-300">No topics in this subject yet.</p>}
+                  ) : !loading && !error && <p className="px-2.5 py-2 text-xs text-body">No topics in this subject yet.</p>}
                   {selected && <AddTopicForm examId={examId} subject={subject} onSaved={onTopicSaved} />}
                 </div>
               </li>
@@ -301,19 +301,19 @@ export default function AdminQuestionManager({ examId = 'gate_cs', pyqsOnly = fa
   }
 
   return (
-    <section aria-labelledby="question-bank-title" className="grid items-start gap-3 p-3 sm:p-5 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]">
+    <section aria-labelledby="question-bank-title" className="grid items-start gap-5 p-3 sm:p-5 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]">
       <QuestionCategories examId={examId} subjects={browseSubjects} activeSubject={selection.subjectId} activeTopic={selection.topic} total={questionCount}
         loading={categories === null && !categoryError} error={categoryError} onRetry={() => reload()} onSelect={selectCategory} onTopicSaved={reload} />
       <div className="min-w-0 space-y-3">
         {pyqsOnly && <AdminPyqPapers examId={examId} revision={refresh} onSelect={selectPaper} onImported={reload} />}
-        <div className="space-y-3 rounded-2xl border border-sand-300 bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:z-10 [@media(max-height:700px)]:!static">
+        <div className="space-y-4 pb-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <h2 id="question-bank-title" className="text-xl font-bold tracking-tight text-teal-900">{pyqsOnly ? getExamTrack(examId).name + ' PYQs' : 'Question Bank'}</h2>
-              <span role="status" className="text-xs text-slate-300">{loading ? 'Loading…' : error && !questions.length ? 'Unavailable' : `${total} ${total === 1 ? 'question' : 'questions'}`}</span>
+              <h2 id="question-bank-title" className="text-xl font-bold tracking-tight text-ink">{pyqsOnly ? getExamTrack(examId).name + ' PYQs' : 'Question Bank'}</h2>
+              <span role="status" className="text-xs text-body">{loading ? 'Loading…' : error && !questions.length ? 'Unavailable' : `${total} ${total === 1 ? 'question' : 'questions'}`}</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              <button type="button" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-teal-800 px-2.5 text-xs font-semibold text-white hover:bg-teal-900" onClick={() => setEditor({})}>
+              <button type="button" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-button px-2.5 text-xs font-semibold text-white hover:bg-hover" onClick={() => setEditor({})}>
                 <Plus className="h-4 w-4" /> {pyqsOnly ? 'Add PYQ' : 'Type question'}
               </button>
               <button type="button" className={action} onClick={() => setEditor({ photo: true })}>
@@ -324,12 +324,12 @@ export default function AdminQuestionManager({ examId = 'gate_cs', pyqsOnly = fa
               </button>
             </div>
           </div>
-          {activeSubjectName && <p className="break-words text-sm font-semibold text-teal-900">{activeSubjectName}{selection.topic && ` / ${selection.topic}`}</p>}
+          {activeSubjectName && <p className="break-words text-sm font-semibold text-ink">{activeSubjectName}{selection.topic && ` / ${selection.topic}`}</p>}
           <div className="flex flex-wrap items-end gap-2">
             <label className="relative min-w-44 flex-1">
               <span className="sr-only">Search question bank</span>
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-300" />
-              <input type="search" value={search} placeholder="Search by ID, question, or topic" className={field + ' w-full pl-8'} onChange={event => { setSelectedIds([]); setSearch(event.target.value); setPage(1); }} />
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-body" />
+              <input type="search" value={search} placeholder="Search by ID, question, or topic" className={field + ' w-full pl-10'} onChange={event => { setSelectedIds([]); setSearch(event.target.value); setPage(1); }} />
             </label>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -342,28 +342,28 @@ export default function AdminQuestionManager({ examId = 'gate_cs', pyqsOnly = fa
             {select('Filter by negative marking', 'negativeMarking', 'Any penalty', [['has_penalty', 'Has penalty'], ['zero', 'No penalty']])}
             {hasFilters && <button type="button" className={action} onClick={reset}>Reset filters</button>}
           </div>
-          <div className={'flex flex-wrap items-center justify-between gap-2 rounded-xl border px-2 py-1.5 ' + (selectedIds.length ? 'border-teal-200 bg-teal-50' : 'border-sand-300 bg-cream-50')}>
-            <span aria-live="polite" className="px-1 text-xs font-semibold text-teal-900">{selectedIds.length} selected</span>
+          <div className={'flex flex-wrap items-center justify-between gap-2 rounded-xl px-1 py-1.5 ' + (selectedIds.length ? 'border-line bg-wash' : 'border-line bg-canvas')}>
+            <span aria-live="polite" className="px-1 text-xs font-semibold text-ink">{selectedIds.length} selected</span>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className={action} disabled={deleting || !selectedIds.length} onClick={() => setSelectedIds([])}>Clear selection</button>
-              <button type="button" className={action + ' border-rose-200 text-rose-800 hover:bg-rose-50'} disabled={loading || deleting || !selectedIds.length} onClick={() => removeQuestions(selectedIds, true)}>
+              <button type="button" className={action + ' border-error-edge text-error hover:bg-error-wash'} disabled={loading || deleting || !selectedIds.length} onClick={() => removeQuestions(selectedIds, true)}>
                 <Trash2 className="h-3.5 w-3.5" /> {deleting ? 'Deleting…' : 'Delete selected'}
               </button>
             </div>
           </div>
         </div>
-        {notice && <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900">{notice}</p>}
-        {error && <div role="alert" className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-sm text-rose-800">{error} <button type="button" className="font-semibold underline" onClick={() => reload()}>Refresh</button></div>}
-        <div aria-busy={loading} className="overflow-hidden rounded-xl border border-sand-300 bg-white">
-          <div className={columns + ' hidden bg-cream-50 px-3 py-2 text-xs font-semibold text-slate-300 sm:grid'}>
-            <span /><span>Question</span><span className="hidden xl:block">Subject</span><span>Level / type</span><span>Marks / penalty</span><span className="min-w-24 text-right">Actions</span>
+        {notice && <p role="status" className="rounded-lg border border-line bg-wash px-3 py-2 text-sm text-ink">{notice}</p>}
+        {error && <div role="alert" className="rounded-lg border border-error-edge bg-paper px-3 py-2 text-sm text-error">{error} <button type="button" className="font-semibold underline" onClick={() => reload()}>Refresh</button></div>}
+        <div aria-busy={loading} className="bank-results ui-panel overflow-hidden">
+          <div className={columns + ' bank-head bg-canvas px-3 py-2 text-xs font-semibold text-body'}>
+            <span /><span>Question</span><span className="bank-subject">Subject</span><span className="bank-detail">Level / type</span><span className="bank-detail">Marks / penalty</span><span className="min-w-24 text-right">Actions</span>
           </div>
-          {!error && !questions.length && <p role="status" className="p-6 text-sm text-slate-300">{loading ? 'Loading questions…' : (hasFilters ? 'No questions match the filters.' : 'No questions in the bank yet.')}</p>}
+          {!error && !questions.length && <p role="status" className="p-6 text-sm text-body">{loading ? 'Loading questions…' : (hasFilters ? 'No questions match the filters.' : 'No questions in the bank yet.')}</p>}
           {questions.map(question => (
-            <div key={question.id} className="border-t border-sand-300 first:border-t-0">
-              <div className={columns + ' px-3 py-2 ' + (selectedIds.includes(question.id) ? 'bg-teal-50' : 'hover:bg-[#fbfaf7]')}>
+            <div key={question.id} className="border-t border-line first:border-t-0">
+              <div className={columns + ' px-3 py-2 ' + (selectedIds.includes(question.id) ? 'bg-wash' : 'hover:bg-canvas')}>
                 <label className="grid min-h-9 cursor-pointer place-items-center">
-                  <input type="checkbox" aria-label={`Select question: ${question.question}`} className="h-4 w-4 accent-teal-800"
+                  <input type="checkbox" aria-label={`Select question: ${question.question}`} className="h-4 w-4 accent-brand"
                     checked={selectedIds.includes(question.id)} disabled={loading || deleting}
                     onChange={event => {
                       const checked = event.target.checked;
@@ -371,40 +371,40 @@ export default function AdminQuestionManager({ examId = 'gate_cs', pyqsOnly = fa
                     }} />
                 </label>
                 <div className="min-w-0">
-                  <button type="button" className="block w-full truncate text-left text-sm font-semibold text-slate-100 hover:text-teal-800 hover:underline" title={question.question} aria-expanded={preview === question.id} onClick={() => setPreview(previous => previous === question.id ? null : question.id)}>
-                    {question.pyq && <span className="mr-1.5 text-xs font-bold text-teal-800">
+                  <button type="button" className="line-clamp-2 w-full text-left text-sm font-semibold text-ink hover:text-brand hover:underline" title={question.question} aria-expanded={preview === question.id} onClick={() => setPreview(previous => previous === question.id ? null : question.id)}>
+                    {question.pyq && <span className="mr-1.5 text-xs font-bold text-brand">
                       {['PYQ', question.pyq.year, question.pyq.set, question.pyq.number && 'Q' + question.pyq.number].filter(Boolean).join(' · ')}
                     </span>}
                     {question.pyq?.body ?? question.question}
                   </button>
-                  {question.questionCode && <p className="truncate font-mono text-xs text-teal-800" title={question.questionCode}>{question.questionCode}</p>}
-                  <p className="flex items-center gap-1.5 truncate text-xs text-slate-300">
+                  {question.questionCode && <p className="truncate font-mono text-xs text-brand" title={question.questionCode}>{question.questionCode}</p>}
+                  <p className="flex items-center gap-1.5 truncate text-xs text-body">
                     {question.imageUrl && <Image className="h-3.5 w-3.5 shrink-0" aria-label="Has image" />}
                     <span className="truncate">{question.topic || question.subjectName}</span>
-                    <span className="shrink-0 sm:hidden">· {question.difficulty} · {question.questionType}</span>
+                    <span className="bank-inline shrink-0">· {question.difficulty} · {question.questionType}</span>
                   </p>
-                  <label className="mt-1 inline-flex min-h-7 cursor-pointer items-center gap-1.5 text-xs font-semibold text-amber-900">
+                  <label className="mt-1 inline-flex min-h-7 cursor-pointer items-center gap-1.5 text-xs font-semibold text-amber-ink">
                     <input type="checkbox" className="h-4 w-4 accent-amber-700" checked={question.important === true}
                       aria-label={`Important question ${question.questionCode || question.id}`}
                       disabled={loading || deleting || marking} onChange={event => markImportant(question, event.target.checked)} />
                     Important
                   </label>
                 </div>
-                <span className="hidden truncate text-xs text-slate-300 xl:block">{question.subjectName}</span>
-                <span className="hidden text-xs text-slate-200 sm:block">{question.difficulty} · {question.questionType}</span>
-                <span className="hidden text-xs text-slate-200 sm:block">+{question.marks} / {question.negativeMarks ? '−' + question.negativeMarks : '0'}</span>
+                <span className="bank-subject truncate text-xs text-body">{question.subjectName}</span>
+                <span className="bank-detail text-xs text-ink">{question.difficulty} · {question.questionType}</span>
+                <span className="bank-detail text-xs text-ink">+{question.marks} / {question.negativeMarks ? '−' + question.negativeMarks : '0'}</span>
                 <div className="flex justify-end gap-1">
                   <button type="button" className={action} aria-label={`Edit question ${question.questionCode || question.id}`} aria-haspopup="dialog" disabled={loading || deleting} onClick={() => setEditor({ question })}><Pencil className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Edit</span></button>
-                  <button type="button" className={action + ' text-rose-800'} aria-label={`Delete question ${question.questionCode || question.id}`} disabled={loading || deleting} onClick={() => removeQuestions([question.id])}><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button type="button" className={action + ' text-error'} aria-label={`Delete question ${question.questionCode || question.id}`} disabled={loading || deleting} onClick={() => removeQuestions([question.id])}><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               </div>
               {preview === question.id && (
-                <div className="space-y-2 border-t border-sand-300 bg-cream-50 p-3 text-sm text-slate-200">
-                  {question.questionCode && <p className="break-all font-mono text-xs text-teal-900">Question ID {question.questionCode}</p>}
+                <div className="space-y-2 border-t border-line bg-canvas p-3 text-sm text-ink">
+                  {question.questionCode && <p className="break-all font-mono text-xs text-ink">Question ID {question.questionCode}</p>}
                   <p className="whitespace-pre-wrap break-words font-semibold">{question.question}</p>
                   <QuestionImage url={question.imageUrl} />
                   {Object.entries(question.options || {}).map(([letter, text]) => text && <p key={letter}>{letter}. {text}</p>)}
-                  <p className="font-semibold text-teal-900">Answer: {question.correctAnswer}</p>
+                  <p className="font-semibold text-ink">Answer: {question.correctAnswer}</p>
                   {question.explanation && <p className="whitespace-pre-wrap break-words">{question.explanation}</p>}
                 </div>
               )}
@@ -413,7 +413,7 @@ export default function AdminQuestionManager({ examId = 'gate_cs', pyqsOnly = fa
         </div>
         {pageCount > 1 && <div className="flex items-center justify-between gap-2">
           <button type="button" className={action} disabled={page <= 1 || loading || deleting} onClick={() => { setSelectedIds([]); setPage(value => value - 1); }}><ChevronLeft className="h-4 w-4" /> Previous</button>
-          <span className="text-xs text-slate-300">Page {page} of {pageCount}</span>
+          <span className="text-xs text-body">Page {page} of {pageCount}</span>
           <button type="button" className={action} disabled={page >= pageCount || loading || deleting} onClick={() => { setSelectedIds([]); setPage(value => value + 1); }}>Next <ChevronRight className="h-4 w-4" /></button>
         </div>}
       </div>

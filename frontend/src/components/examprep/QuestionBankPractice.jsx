@@ -43,17 +43,17 @@ function SubjectRow({ group, onView, onAttempt }) {
 
 function QuestionList({ questions, onOpen }) {
   return (
-    <ol className="important-list grid gap-2.5 md:grid-cols-2">
+    <ol className="important-list divide-y divide-line overflow-hidden rounded-2xl bg-paper">
       {questions.map((question, index) => (
         <li key={question.id} className="min-w-0">
           <button type="button" className="prep-bank-question" onClick={() => onOpen(question)}>
             <span className="flex flex-wrap items-center gap-x-2 text-xs font-semibold">
               <span>Q{index + 1}</span>
-              {question.important && <Star size={14} className="text-amber-600" aria-label="Recommended" />}
+              {question.important && <Star size={14} className="text-amber-ink" aria-label="Recommended" />}
               <span>{question.subjectName || question.subjectId}</span>
               {question.pyqYear && <span>PYQ {question.pyqYear}</span>}
             </span>
-            <span className="line-clamp-3 min-w-0 break-words text-sm">{question.question}</span>
+            <span className="line-clamp-3 min-w-0 break-words font-medium leading-relaxed text-ink">{question.question}</span>
             <span className="flex flex-wrap items-center gap-2 text-xs">
               {question.difficulty} · {question.questionType}
               <ArrowRight className="ml-auto" size={15} aria-hidden="true" />

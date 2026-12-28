@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bookmark } from 'lucide-react';
 import { previousWeeklyBest, studyQuestionKey } from '../../utils/studyProgress';
 
-const action = 'inline-flex min-h-9 items-center justify-center rounded-lg border border-sand-300 bg-white px-3 text-xs font-semibold text-teal-900 hover:bg-cream-50';
+const action = 'inline-flex min-h-9 items-center justify-center rounded-lg border border-line bg-paper px-3 text-xs font-semibold text-ink hover:bg-canvas';
 
 export function useStudentStudyData(questions, dbSubjects, mockProgress, progress) {
   const [now, setNow] = useState(Date.now);
@@ -44,24 +44,24 @@ export default function StudyToolsSidebar({ activeTool, studyData, progress, tes
 
   return (
     <section className="space-y-3 px-3 py-3" aria-labelledby="active-study-tool">
-      <h2 id="active-study-tool" className="text-sm font-bold text-teal-900">
+      <h2 id="active-study-tool" className="text-sm font-bold text-ink">
         {activeTool === 'revision' ? 'Revision Queue' : 'Weekly PYQ Challenge'}
       </h2>
       {activeTool === 'revision' && (
         <>
-          <p className="text-xs text-slate-300">{due.length} due · {bookmarks.length} bookmarked</p>
+          <p className="text-xs text-body">{due.length} due · {bookmarks.length} bookmarked</p>
           {review.length > 0 ? (
             <>
               <ul className="space-y-1.5">
                 {review.map(entry => (
-                  <li key={entry.key} className="flex items-start justify-between gap-1.5 rounded-lg border border-sand-300 bg-white p-2 text-xs">
+                  <li key={entry.key} className="flex items-start justify-between gap-1.5 rounded-lg border border-line bg-paper p-2 text-xs">
                     <div className="min-w-0">
                       <p className="line-clamp-2 break-words font-medium">{entry.question.question}</p>
-                      <p className="mt-1 text-slate-300">{entry.dueAt <= now ? 'Due now' : 'Due ' + new Date(entry.dueAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</p>
+                      <p className="mt-1 text-body">{entry.dueAt <= now ? 'Due now' : 'Due ' + new Date(entry.dueAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</p>
                     </div>
                     {entry.bookmarked && (
                       <button type="button" aria-label="Remove bookmark" onClick={() => onToggleBookmark(entry.question)}
-                        className="shrink-0 rounded-md p-1.5 text-teal-800 hover:bg-cream-50"><Bookmark className="h-4 w-4 fill-current" /></button>
+                        className="shrink-0 rounded-md p-1.5 text-brand hover:bg-canvas"><Bookmark className="h-4 w-4 fill-current" /></button>
                     )}
                   </li>
                 ))}
@@ -80,13 +80,13 @@ export default function StudyToolsSidebar({ activeTool, studyData, progress, tes
                 )}
               </div>
             </>
-          ) : <p className="text-xs text-slate-300">Bookmark a question or finish a session to build your queue.</p>}
+          ) : <p className="text-xs text-body">Bookmark a question or finish a session to build your queue.</p>}
         </>
       )}
       {activeTool === 'challenge' && (
         challenge ? (
             <>
-              <div className="space-y-1 text-xs text-slate-300">
+              <div className="space-y-1 text-xs text-body">
                 <p>{challenge.questions.length} questions · {challenge.timeLimitMinutes} min</p>
                 {challengeBest >= 0 && <p>This week’s best <strong>{challengeBest}%</strong></p>}
                 {priorBest != null && <p>Earlier weekly best <strong>{priorBest}%</strong></p>}
@@ -95,7 +95,7 @@ export default function StudyToolsSidebar({ activeTool, studyData, progress, tes
                 ...challenge, quizTitle: challenge.title, track: challenge.examId
               })}>{challengeBest >= 0 ? 'Retry challenge' : 'Start challenge'}</button>
             </>
-        ) : <p className="text-xs text-slate-300">This week’s challenge hasn’t been published yet.</p>
+        ) : <p className="text-xs text-body">This week’s challenge hasn’t been published yet.</p>
       )}
     </section>
   );

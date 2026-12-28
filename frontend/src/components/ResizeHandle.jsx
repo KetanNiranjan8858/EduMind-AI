@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 
 /**
  * ResizeHandle component
- * A clean, draggable divider for fluid sidebar resizing matching the warm cream & forest teal theme.
+ * Draggable divider for the resizable Studio panels.
  */
 export default function ResizeHandle({
   label,
@@ -120,29 +120,29 @@ export default function ResizeHandle({
       onDoubleClick={onReset}
       title="Drag or use arrow keys to resize. Double-click or press Enter to reset."
       className={`group relative w-2 shrink-0 cursor-col-resize select-none flex items-center justify-center z-30 transition-colors ${
-        isDragging ? 'bg-[#173F3D]/20' : 'hover:bg-[#173F3D]/10'
+        isDragging ? 'bg-button/20' : 'hover:bg-wash'
       } ${className}`}
     >
       {/* 1px Center Divider Line */}
       <div
         className={`absolute inset-y-0 w-[1px] pointer-events-none transition-colors ${
           isDragging
-            ? 'bg-[#173F3D] shadow-[0_0_8px_rgba(23,63,61,0.5)]'
-            : 'bg-[#DCD2C0] group-hover:bg-[#173F3D]/60'
+            ? 'bg-button shadow-panel'
+            : 'bg-line group-hover:bg-button/60'
         }`}
       />
 
       {/* Modern Center Grab Pill */}
       <div
-        className={`relative z-10 w-1.5 h-8 rounded-full pointer-events-none transition-all duration-150 flex flex-col items-center justify-center gap-0.5 ${
+        className={`relative z-10 w-1.5 h-8 rounded-full pointer-events-none transition-colors duration-150 flex flex-col items-center justify-center gap-0.5 ${
           isDragging
-            ? 'bg-[#173F3D] shadow-[0_0_8px_rgba(23,63,61,0.5)] scale-y-110'
-            : 'bg-[#DCD2C0] group-hover:bg-[#173F3D] group-hover:scale-y-110'
+            ? 'bg-button shadow-panel scale-y-110'
+            : 'bg-line group-hover:bg-button group-hover:scale-y-110'
         }`}
       >
-        <span className="w-0.5 h-0.5 rounded-full bg-[#FAF7F2]" />
-        <span className="w-0.5 h-0.5 rounded-full bg-[#FAF7F2]" />
-        <span className="w-0.5 h-0.5 rounded-full bg-[#FAF7F2]" />
+        <span className="w-0.5 h-0.5 rounded-full bg-canvas" />
+        <span className="w-0.5 h-0.5 rounded-full bg-canvas" />
+        <span className="w-0.5 h-0.5 rounded-full bg-canvas" />
       </div>
     </div>
   );

@@ -42,18 +42,18 @@ export default function AIStudio({
   }
 
   return (
-    <div className="h-full flex flex-col bg-white overflow-hidden">
-      {/* Header matching mockup */}
-      <div className="studio-section-heading p-4 border-b border-[#E2DAF2] flex items-center justify-between">
+    <div className="h-full flex flex-col bg-paper overflow-hidden">
+      {/* Header */}
+      <div className="studio-section-heading p-4 border-b border-line flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="p-1.5 rounded-lg bg-[#F7F3FF] text-[#5143A4] border border-[#E2DAF2]">
+          <div className="p-1.5 rounded-lg bg-canvas text-brand border border-line">
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-[#251E41]">
+            <h2 className="text-sm font-bold text-ink">
               Assessments
             </h2>
-            <p className="text-[11px] text-[#675F7C]">
+            <p className="text-[11px] text-body">
               Build a quiz from your sources.
             </p>
           </div>
@@ -61,21 +61,21 @@ export default function AIStudio({
       </div>
 
       {/* Main Body */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-5 bg-white">
+      <div className="flex-1 overflow-y-auto p-4 space-y-5 bg-paper">
         {/* Source Context */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#251E41] flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-[#5143A4]" />
+            <span className="text-xs font-bold text-ink flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-brand" />
               Source Context
             </span>
             <span
-              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+              className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
                 !currentUser
-                  ? 'bg-[#F7F3FF] text-[#675F7C] border-[#E2DAF2]'
+                  ? 'bg-canvas text-body border-line'
                   : selectedSources.length > 0
-                  ? 'bg-[#E7DFF8] text-[#5143A4] border-[#D0C6E9]'
-                  : 'bg-[#F7F3FF] text-[#675F7C] border-[#E2DAF2]'
+                  ? 'bg-wash text-brand border-line'
+                  : 'bg-canvas text-body border-line'
               }`}
             >
               {!currentUser ? 'Sign In Required' : `${selectedSources.length} Selected`}
@@ -83,15 +83,15 @@ export default function AIStudio({
           </div>
 
           {!currentUser ? (
-            <div className="text-[11px] text-[#675F7C] flex items-center justify-between py-1">
+            <div className="text-[11px] text-body flex items-center justify-between py-1">
               <span className="flex items-center gap-1.5">
-                <Lock className="w-3.5 h-3.5 text-[#5143A4] shrink-0" />
+                <Lock className="w-3.5 h-3.5 text-brand shrink-0" />
                 Sign in to create & attempt assessments
               </span>
               <button
                 type="button"
                 onClick={onRequireLogin}
-                className="text-[10px] text-[#5143A4] hover:underline font-bold ml-2 cursor-pointer"
+                className="text-[11px] text-brand hover:underline font-bold ml-2 cursor-pointer"
               >
                 Log In
               </button>
@@ -101,16 +101,16 @@ export default function AIStudio({
               {selectedSources.map((s) => (
                 <div
                   key={s.id}
-                  className="text-xs font-medium text-[#251E41] truncate flex items-center gap-2 py-0.5"
+                  className="text-xs font-medium text-ink truncate flex items-center gap-2 py-0.5"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#5143A4] shrink-0" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-button shrink-0" />
                   <span className="truncate">{s.original_name}</span>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="text-[11px] text-[#675F7C] flex items-center gap-1.5 py-1">
-              <AlertCircle className="w-4 h-4 shrink-0 text-[#5143A4]" />
+            <div className="text-[11px] text-body flex items-center gap-1.5 py-1">
+              <AlertCircle className="w-4 h-4 shrink-0 text-brand" />
               <span>Select files from the Sources panel to unlock assessment generation.</span>
             </div>
           )}
@@ -118,10 +118,10 @@ export default function AIStudio({
 
         {/* Difficulty Selection */}
         <div>
-          <label className="block text-xs font-bold text-[#251E41] mb-2">
+          <label className="block text-xs font-bold text-ink mb-2">
             Assessment Difficulty
           </label>
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#F7F3FF] rounded-xl border border-[#E2DAF2] text-xs">
+          <div className="grid grid-cols-3 gap-1.5 p-1 bg-canvas rounded-xl border border-line text-xs">
             {difficultyLevels.map((lvl) => {
               const isActive = difficulty === lvl.id;
               return (
@@ -129,10 +129,10 @@ export default function AIStudio({
                   key={lvl.id}
                   type="button"
                   onClick={() => setDifficulty(lvl.id)}
-                  className={`py-1.5 text-xs font-semibold rounded-lg transition-all text-center cursor-pointer ${
+                  className={`py-1.5 text-xs font-semibold rounded-lg transition-colors text-center cursor-pointer ${
                     isActive
-                      ? 'bg-[#5143A4] text-white shadow-2xs'
-                      : 'text-[#251E41] hover:bg-white/80'
+                      ? 'bg-button text-white'
+                      : 'text-ink hover:bg-paper/80'
                   }`}
                 >
                   <span>{lvl.label}</span>
@@ -142,13 +142,13 @@ export default function AIStudio({
           </div>
         </div>
 
-        {/* Question Count Slider matching mockup */}
+        {/* Question Count Slider */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <label htmlFor="assessment-question-count" className="text-xs font-bold text-[#251E41]">
+            <label htmlFor="assessment-question-count" className="text-xs font-bold text-ink">
               Number of Questions
             </label>
-            <span className="text-xs font-bold text-[#5143A4]">
+            <span className="text-xs font-bold text-brand">
               {questionCount} Qs
             </span>
           </div>
@@ -159,9 +159,9 @@ export default function AIStudio({
             max="30"
             value={questionCount}
             onChange={(e) => setQuestionCount(Number(e.target.value))}
-            className="w-full accent-[#5143A4] bg-[#E2DAF2] h-1.5 rounded-lg cursor-pointer"
+            className="w-full accent-brand bg-line h-1.5 rounded-lg cursor-pointer"
           />
-          <div className="flex justify-between text-[10px] text-[#675F7C] mt-1 font-medium">
+          <div className="flex justify-between text-[11px] text-body mt-1 font-medium">
             <span>1</span>
             <span>10</span>
             <span>20</span>
@@ -169,24 +169,24 @@ export default function AIStudio({
           </div>
         </div>
 
-        {/* Generate Button (Solid Deep Forest Teal matching mockup) */}
+        {/* Generate assessment */}
         <button
           type="button"
           onClick={handleGenerate}
           disabled={generating || (currentUser && selectedSources.length === 0)}
-          className={`w-full py-3 px-4 rounded-xl font-bold text-xs text-white transition-all flex items-center justify-center gap-2 shadow-sm ${
+          className={`w-full py-3 px-4 rounded-xl font-bold text-sm transition-colors flex items-center justify-center gap-2 ${
             !currentUser
-              ? 'bg-[#5143A4] hover:bg-[#3D2E86] cursor-pointer'
+              ? 'bg-button text-white hover:bg-hover cursor-pointer'
               : selectedSources.length === 0
-              ? 'bg-[#D0C6E9] text-[#675F7C] cursor-not-allowed'
+              ? 'bg-line text-body cursor-not-allowed'
               : generating
-              ? 'bg-[#5143A4] opacity-90 cursor-wait'
-              : 'bg-[#5143A4] hover:bg-[#3D2E86] cursor-pointer'
+              ? 'bg-button text-white opacity-90 cursor-wait'
+              : 'bg-button text-white hover:bg-hover cursor-pointer'
           }`}
         >
           {!currentUser ? (
             <>
-              <Lock className="w-4 h-4 text-[#F7F3FF]" />
+              <Lock className="w-4 h-4" />
               <span>Generate CBT Assessment (Sign In Required)</span>
             </>
           ) : generating ? (
@@ -196,26 +196,26 @@ export default function AIStudio({
             </>
           ) : (
             <>
-              <Sparkles className="w-4 h-4 text-[#F7F3FF]" />
+              <Sparkles className="w-4 h-4 text-white" />
               <span>Generate CBT Assessment</span>
             </>
           )}
         </button>
 
         {/* Recent Outputs */}
-        <div className="pt-3 border-t border-[#E2DAF2]">
+        <div className="pt-3 border-t border-line">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-xs font-bold text-[#251E41] uppercase tracking-wider flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[#5143A4]" />
+            <h3 className="text-xs font-bold text-ink uppercase tracking-wider flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-brand" />
               Generated assessments
             </h3>
-            <span className="text-[10px] text-[#675F7C] font-mono">
+            <span className="text-[11px] text-body font-mono">
               {recentQuizzes.length} available
             </span>
           </div>
 
           {recentQuizzes.length === 0 ? (
-            <div className="py-6 text-center text-[#675F7C] text-xs">
+            <div className="py-6 text-center text-body text-xs">
               No tests generated yet. Click "Generate CBT Assessment" above.
             </div>
           ) : (
@@ -223,14 +223,14 @@ export default function AIStudio({
               {recentQuizzes.map((quiz, idx) => (
                 <div
                   key={quiz.generatedAt || idx}
-                  className="group p-2.5 rounded-xl bg-[#F7F3FF] hover:bg-[#EDE5FB] border border-[#E2DAF2] transition-colors flex items-center justify-between gap-3 shadow-2xs"
+                  className="group px-1 py-3 border-b border-line hover:bg-canvas transition-colors flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 flex-1">
-                    <h4 className="text-xs font-bold text-[#251E41] truncate">
+                    <h4 className="text-xs font-bold text-ink truncate">
                       {quiz.quizTitle || 'Generated Practice Paper'}
                     </h4>
-                    <div className="flex items-center gap-2 mt-0.5 text-[10px] text-[#675F7C]">
-                      <span className="text-[#5143A4] font-semibold">{quiz.difficulty || 'Custom'}</span>
+                    <div className="flex items-center gap-2 mt-0.5 text-[11px] text-body">
+                      <span className="text-brand font-semibold">{quiz.difficulty || 'Custom'}</span>
                       <span>•</span>
                       <span>{quiz.questions?.length || quiz.totalQuestions || 0} Qs</span>
                     </div>
@@ -240,7 +240,7 @@ export default function AIStudio({
                     <button
                       type="button"
                       onClick={() => onLaunchExam(quiz)}
-                      className="px-3 py-1 bg-[#5143A4] hover:bg-[#3D2E86] text-white rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                      className="px-3 py-1 bg-button hover:bg-hover text-white rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                       title="Launch exam"
                     >
                       <Play className="w-3 h-3 fill-current" />
@@ -249,7 +249,7 @@ export default function AIStudio({
                     <button
                       type="button"
                       onClick={() => onDeleteRecentQuiz(idx)}
-                      className="p-1 text-[#675F7C] hover:text-rose-500 rounded transition-colors cursor-pointer"
+                      className="p-1 text-body hover:text-error rounded transition-colors cursor-pointer"
                       title="Remove"
                     >
                       <Trash2 className="w-3 h-3" />

@@ -7,6 +7,7 @@ import LoginModal from './components/LoginModal';
 import CandidateMobileForm from './components/CandidateMobileForm';
 import { AdminPasswordConfirmation } from './components/admin/AdminPasswordConfirmation';
 import LandingPage from './components/LandingPage';
+import SidebarToggle from './components/SidebarToggle';
 import DashboardHeader from './components/DashboardHeader';
 import DashboardAccessGate from './components/DashboardAccessGate';
 import { examDashboardStatus, examPrepPath, examPrepRoute, examTracks, getExamTrack, isExamPrepTrack, loadExamTracks, profileExamTrack } from './data/examTracks';
@@ -192,6 +193,8 @@ export default function App() {
   }, []);
 
   const [isResizing, setIsResizing] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(true);
+  const [assessmentsOpen, setAssessmentsOpen] = useState(true);
   const [studioPanel, setStudioPanel] = useState('chat');
 
   // Draggable sidebar widths with localStorage persistence
@@ -1146,11 +1149,11 @@ export default function App() {
   }
 
   function routeMessage(title, message, label, onClick) {
-    return <main className="grid min-h-dvh place-items-center bg-cream-100 p-5 text-teal-900">
-      <section className="w-full max-w-md space-y-3 rounded-2xl border border-sand-300 bg-white p-6">
+    return <main className="grid min-h-dvh place-items-center bg-canvas p-5 text-ink">
+      <section className="w-full max-w-md space-y-3 ui-panel p-6">
         <h1 className="text-xl font-bold">{title}</h1>
-        <p className="text-sm text-slate-300">{message}</p>
-        <button type="button" onClick={onClick} className="min-h-10 rounded-lg bg-teal-800 px-3 text-sm font-semibold text-white">{label}</button>
+        <p className="text-sm text-body">{message}</p>
+        <button type="button" onClick={onClick} className="min-h-10 rounded-lg bg-button px-3 text-sm font-semibold text-white">{label}</button>
       </section>
     </main>;
   }
@@ -1168,7 +1171,7 @@ export default function App() {
 
   if (viewMode === 'not-found') {
     if (!catalogRevision && customPath) {
-      return <main className="grid min-h-dvh place-items-center bg-cream-100 text-teal-900" role="status">Loading exam dashboard…</main>;
+      return <main className="grid min-h-dvh place-items-center bg-canvas text-ink" role="status">Loading exam dashboard…</main>;
     }
     return routeMessage('Page not found', 'This address doesn’t match an EduMind page.', 'Back to home', openLanding);
   }
@@ -1376,7 +1379,7 @@ export default function App() {
       );
     }
     return (
-      <Suspense fallback={<main className="p-4 text-sm text-slate-300" role="status">Loading Admin…</main>}>
+      <Suspense fallback={<main className="p-4 text-sm text-body" role="status">Loading Admin…</main>}>
         <AdminPasswordConfirmation key={accountKey} account={currentUser}>
           <AdminPortal
             currentUser={currentUser}
@@ -1398,7 +1401,12 @@ export default function App() {
     <div className="studio-workspace h-dvh flex flex-col overflow-hidden font-sans">
       <DashboardHeader studio onHome={openLanding} user={currentUser} onAccount={openProfile} streak={studyStreak}
         switchPath={examPrepPath(studioExamId)} onSwitch={() => openExamPrep('overview', studioExamId)}
-        onSignIn={() => { setLoginPromptMessage(''); setIsLoginModalOpen(true); }} />
+        onSignIn={() => { setLoginPromptMessage(''); setIsLoginModalOpen(true); }}>
+        <div className="studio-toggles">
+          <SidebarToggle controls="studio-sources" label="sources" expanded={sourcesOpen} onToggle={() => setSourcesOpen(value => !value)} />
+          <SidebarToggle controls="studio-assessments" label="assessments" expanded={assessmentsOpen} right onToggle={() => setAssessmentsOpen(value => !value)} />
+        </div>
+      </DashboardHeader>
 
       {(workspaceError || studioError) && (
         <div role="alert" className="app-notice">
@@ -1420,7 +1428,7 @@ export default function App() {
         <aside aria-label="Studio sources"
           id="studio-sources"
           style={{ '--studio-panel-width': `${leftSidebarWidth}px` }}
-          className={`${studioPanel === 'sources' ? 'flex' : 'hidden'} studio-panel min-[1100px]:flex w-full min-[1100px]:w-[min(var(--studio-panel-width),30vw)] shrink-0 h-full rounded-2xl overflow-hidden bg-white border flex-col`}
+          className={`${studioPanel === 'sources' ? 'flex' : 'hidden'} studio-panel ${sourcesOpen ? 'min-[1100px]:flex' : 'min-[1100px]:hidden'} w-full min-[1100px]:w-[min(var(--studio-panel-width),30vw)] shrink-0 h-full rounded-2xl overflow-hidden bg-paper border flex-col`}
         >
           <SourcePanel
             workspaces={workspaces}
@@ -1451,7 +1459,7 @@ export default function App() {
         {/* Draggable Resize Handle between Left Sidebar and Main Content */}
         <ResizeHandle
           label="Sources panel width" controls="studio-sources" width={leftSidebarWidth} min={220}
-          className="!hidden min-[1100px]:!flex"
+          className={sourcesOpen ? '!hidden min-[1100px]:!flex' : '!hidden'}
           onResize={handleLeftSidebarResize}
           onReset={handleLeftSidebarReset}
           onDragStart={() => setIsResizing(true)}
@@ -1461,7 +1469,7 @@ export default function App() {
         {/* Center Panel: Central Chat Hub / Study Workspace */}
         <main aria-label="Studio tutor chat"
           id="studio-chat"
-          className={`${studioPanel === 'chat' ? 'flex' : 'hidden'} studio-panel min-[1100px]:flex flex-1 h-full min-w-0 rounded-2xl overflow-hidden bg-white border flex-col ${
+          className={`${studioPanel === 'chat' ? 'flex' : 'hidden'} studio-panel min-[1100px]:flex flex-1 h-full min-w-0 rounded-2xl overflow-hidden bg-paper border flex-col ${
             isResizing ? 'transition-none pointer-events-none' : ''
           }`}
         >
@@ -1483,7 +1491,7 @@ export default function App() {
         {/* Draggable Resize Handle between Main Content and Right AI Studio */}
         <ResizeHandle
           label="Assessments panel width" controls="studio-assessments" width={rightSidebarWidth} min={260} right
-          className="!hidden min-[1100px]:!flex"
+          className={assessmentsOpen ? '!hidden min-[1100px]:!flex' : '!hidden'}
           onResize={handleRightSidebarResize}
           onReset={handleRightSidebarReset}
           onDragStart={() => setIsResizing(true)}
@@ -1494,7 +1502,7 @@ export default function App() {
         <aside aria-label="Studio assessments"
           id="studio-assessments"
           style={{ '--studio-panel-width': `${rightSidebarWidth}px` }}
-          className={`${studioPanel === 'assessments' ? 'flex' : 'hidden'} studio-panel min-[1100px]:flex w-full min-[1100px]:w-[min(var(--studio-panel-width),30vw)] shrink-0 h-full rounded-2xl overflow-hidden bg-white border flex-col`}
+          className={`${studioPanel === 'assessments' ? 'flex' : 'hidden'} studio-panel ${assessmentsOpen ? 'min-[1100px]:flex' : 'min-[1100px]:hidden'} w-full min-[1100px]:w-[min(var(--studio-panel-width),30vw)] shrink-0 h-full rounded-2xl overflow-hidden bg-paper border flex-col`}
         >
           <AIStudio
             currentUser={currentUser}

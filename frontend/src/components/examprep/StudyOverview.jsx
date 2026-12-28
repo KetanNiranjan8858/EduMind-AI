@@ -16,7 +16,7 @@ function IconTile({ icon: Icon }) {
 
 function Metric({ icon, label, value, detail }) {
   return (
-    <div className="prep-surface overview-metric">
+    <div className="overview-metric">
       <IconTile icon={icon} />
       <div className="overview-metric-content">
         <dt>{label}</dt>
@@ -36,7 +36,7 @@ function PerformanceTrend({ days }) {
       <header className="overview-section-heading">
         <IconTile icon={TrendingUp} />
         <div>
-          <h2 id="overview-trend-title">Performance Trend <span>(Last 7 Days)</span></h2>
+          <h2 id="overview-trend-title">Performance trend <span>(last 7 days)</span></h2>
           <p>Questions attempted per day</p>
         </div>
       </header>
@@ -121,7 +121,7 @@ export default function StudyOverview({ exam, announcement, banner, questions, a
   return (
     <div className="prep-overview">
       <div className="overview-top">
-        <section className="prep-overview-hero overview-hero" aria-labelledby="study-overview-heading">
+        <section className="overview-hero" aria-labelledby="study-overview-heading">
           <div className="overview-hero-main">
             <p className="overview-eyebrow"><Target size={18} aria-hidden="true" />{exam.name}</p>
             <h2 id="study-overview-heading" className="[overflow-wrap:anywhere]">
@@ -144,12 +144,12 @@ export default function StudyOverview({ exam, announcement, banner, questions, a
           </div>
         </section>
 
-        <section className="prep-surface overview-important" aria-labelledby="overview-important-title">
+        <section className="overview-important" aria-labelledby="overview-important-title">
           <header className="overview-section-heading">
             <IconTile icon={Star} />
             <div>
               <h2 id="overview-important-title">Important questions</h2>
-              <p>A few focused questions today can make tomorrow’s mock feel easier.</p>
+              <p>Revisit questions marked for revision.</p>
             </div>
           </header>
           <a className="prep-secondary" href={examPrepPath(exam.id, 'practice') + '?questions=important'}
@@ -162,10 +162,10 @@ export default function StudyOverview({ exam, announcement, banner, questions, a
 
       {announcement && <p className="prep-surface whitespace-pre-wrap px-4 py-3 text-sm font-semibold">{announcement}</p>}
 
-      <dl className="overview-metrics" aria-label="Exam preparation summary">
-        <Metric icon={Layers} label="Total Questions Attempted" value={number.format(total)}
+      <dl className="metric-strip overview-metrics grid" aria-label="Exam preparation summary">
+        <Metric icon={Layers} label="Questions attempted" value={number.format(total)}
           detail={<span className="overview-pill">{weekTotal > 0 && <ArrowUpRight size={15} aria-hidden="true" />}{number.format(weekTotal)} in the last 7 days</span>} />
-        <Metric icon={Trophy} label="Mock Test Score" value={latest ? latest.overallPercentage + '%' : '—'}
+        <Metric icon={Trophy} label="Mock test score" value={latest ? latest.overallPercentage + '%' : '—'}
           detail={<span className="overview-pill">{scoreChange === null ? (latest ? 'Latest mock' : 'No mocks yet')
             : (scoreChange > 0 ? '+' : '') + scoreChange + ' pts vs. last mock'}</span>} />
       </dl>
@@ -174,7 +174,7 @@ export default function StudyOverview({ exam, announcement, banner, questions, a
         <section className="prep-surface overview-panel" aria-labelledby="overview-weak-title">
           <header className="overview-section-heading">
             <IconTile icon={Target} />
-            <div><h2 id="overview-weak-title">Weak Topics to Improve</h2><p>Ranked by recent mistakes and skipped answers per topic.</p></div>
+            <div><h2 id="overview-weak-title">Topics to revisit</h2><p>Ranked by recent mistakes and skipped answers per topic.</p></div>
           </header>
           {weakTopics.length ? (
             <ul className="overview-topic-list">

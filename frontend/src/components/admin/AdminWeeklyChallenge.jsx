@@ -3,8 +3,8 @@ import { Trophy } from 'lucide-react';
 import { fetchAdminQuestions, generateExamPrepTest } from '../../utils/api';
 import { useAdminPasswordConfirmation } from './AdminPasswordConfirmation';
 
-const input = 'min-h-10 rounded-lg border border-sand-300 bg-white px-3 text-sm';
-const button = 'min-h-9 rounded-lg border border-sand-300 bg-white px-3 text-xs font-semibold text-teal-800 disabled:opacity-50';
+const input = 'ui-field min-h-10 rounded-lg border border-line bg-paper px-3 text-sm';
+const button = 'min-h-9 rounded-lg border border-line bg-paper px-3 text-xs font-semibold text-brand disabled:opacity-50';
 
 export default function AdminWeeklyChallenge({ examId, onPublish }) {
   const confirmAdminChange = useAdminPasswordConfirmation();
@@ -61,35 +61,35 @@ export default function AdminWeeklyChallenge({ examId, onPublish }) {
   }
 
   return (
-    <details className="rounded-2xl border border-sand-300 bg-white p-4" onToggle={event => {
+    <details className="ui-panel p-4" onToggle={event => {
       setOpen(event.currentTarget.open);
       setLoadError(false);
     }}>
       <summary className="cursor-pointer text-sm font-bold">
-        <span className="ml-1 inline-flex items-center gap-2"><Trophy className="h-4 w-4 text-teal-800" /> Publish Weekly PYQ Challenge</span>
+        <span className="ml-1 inline-flex items-center gap-2"><Trophy className="h-4 w-4 text-brand" /> Publish Weekly PYQ Challenge</span>
       </summary>
       {open && (
         <form onSubmit={publishChallenge} className="mt-3 space-y-3">
-          <p className="text-xs text-slate-300">Select up to 10 verified past-paper questions from the bank. The latest set you publish is featured through Sunday (India time).</p>
+          <p className="text-xs text-body">Select up to 10 verified past-paper questions from the bank. The latest set you publish is featured through Sunday (India time).</p>
           <label className="block space-y-1 text-xs font-semibold">
             <span>Find questions</span>
             <input className={'block w-full ' + input} type="search" value={search} placeholder="Search question text or topic"
               onChange={event => { changePage(1); setSearch(event.target.value); }} />
           </label>
-          {loadError ? <p role="alert" className="text-sm text-rose-700">Could not load questions. Reopen the picker to retry.</p>
-            : !result ? <p role="status" className="text-sm text-slate-300">Loading questions…</p>
+          {loadError ? <p role="alert" className="text-sm text-error">Could not load questions. Reopen the picker to retry.</p>
+            : !result ? <p role="status" className="text-sm text-body">Loading questions…</p>
             : result.questions.length === 0 ? <p className="text-sm">No matching questions.</p>
             : (
               <div className="space-y-2">
                 {result.questions.map(question => {
                   const checked = selected.some(item => item.id === question.id);
                   return (
-                    <label key={question.id} className="flex cursor-pointer items-start gap-2 rounded-lg border border-sand-300 bg-cream-50 p-2.5 text-xs">
+                    <label key={question.id} className="flex cursor-pointer items-start gap-2 rounded-lg border border-line bg-canvas p-2.5 text-xs">
                       <input type="checkbox" checked={checked} disabled={!checked && selected.length >= 10}
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-teal-800" onChange={() => toggleQuestion(question)} />
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-brand" onChange={() => toggleQuestion(question)} />
                       <span className="min-w-0 break-words">
                         {question.question}
-                        <span className="mt-0.5 block text-slate-300">{[question.subjectName, question.topic, question.questionType].filter(Boolean).join(' · ')}</span>
+                        <span className="mt-0.5 block text-body">{[question.subjectName, question.topic, question.questionType].filter(Boolean).join(' · ')}</span>
                       </span>
                     </label>
                   );
@@ -118,10 +118,10 @@ export default function AdminWeeklyChallenge({ examId, onPublish }) {
               <span>Time limit (minutes)</span>
               <input className={'block w-32 ' + input} type="number" min="1" max="30" required value={minutes} onChange={event => setMinutes(event.target.value)} />
             </label>
-            <button className="min-h-10 rounded-lg bg-teal-800 px-4 text-xs font-bold text-white hover:bg-teal-900 disabled:opacity-50"
+            <button className="min-h-10 rounded-lg bg-button px-4 text-xs font-bold text-white hover:bg-hover disabled:opacity-50"
               type="submit" disabled={publishing || !selected.length}>{publishing ? 'Publishing…' : 'Publish challenge'}</button>
           </div>
-          {notice && <p role={notice.error ? 'alert' : 'status'} className={'text-sm ' + (notice.error ? 'text-rose-700' : 'text-teal-900')}>{notice.text}</p>}
+          {notice && <p role={notice.error ? 'alert' : 'status'} className={'text-sm ' + (notice.error ? 'text-error' : 'text-ink')}>{notice.text}</p>}
         </form>
       )}
     </details>

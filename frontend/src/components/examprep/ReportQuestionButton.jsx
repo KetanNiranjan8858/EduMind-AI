@@ -51,35 +51,35 @@ export default function ReportQuestionButton({ question }) {
   const sent = status && !status.error;
   return (
     <>
-      <label className="inline-flex min-h-10 w-fit cursor-pointer items-center gap-2 rounded-lg border border-sand-300 bg-white px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50">
-        <input type="checkbox" checked={checked} onChange={open} className="h-4 w-4 accent-teal-800" /> Report question
+      <label className="inline-flex min-h-10 w-fit cursor-pointer items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-xs font-semibold text-brand hover:bg-canvas">
+        <input type="checkbox" checked={checked} onChange={open} className="h-4 w-4 accent-brand" /> Report question
       </label>
       <dialog ref={dialog} aria-labelledby={id} onClose={() => setChecked(false)}
         onCancel={event => { if (busy.current) event.preventDefault(); }}
-        className="m-auto w-[calc(100%-1.5rem)] max-w-md rounded-2xl border border-sand-300 bg-white p-4 text-slate-100 shadow-lg backdrop:bg-black/50">
+        className="m-auto w-[calc(100%-1.5rem)] max-w-md ui-panel p-4 text-ink shadow-lg backdrop:bg-black/50">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 id={id} className="text-base font-bold">Report question</h2>
           <button type="button" disabled={sending} aria-label="Close report" onClick={() => dialog.current.close()}
-            className="grid h-9 w-9 place-items-center rounded-lg text-teal-800 hover:bg-cream-50 disabled:opacity-50"><X className="h-4 w-4" /></button>
+            className="grid h-9 w-9 place-items-center rounded-lg text-brand hover:bg-canvas disabled:opacity-50"><X className="h-4 w-4" /></button>
         </div>
-        {status && <p role={status.error ? 'alert' : 'status'} className={'mb-3 rounded-lg p-2.5 text-sm ' + (status.error ? 'bg-rose-50 text-rose-900' : 'bg-teal-50 text-teal-900')}>{status.text}</p>}
+        {status && <p role={status.error ? 'alert' : 'status'} className={'mb-3 rounded-lg p-2.5 text-sm ' + (status.error ? 'bg-error-wash text-error' : 'bg-wash text-ink')}>{status.text}</p>}
         {sent ? (
-          <button type="button" onClick={() => dialog.current.close()} className="min-h-9 rounded-lg bg-teal-800 px-3 text-xs font-semibold text-white hover:bg-teal-900">Done</button>
+          <button type="button" onClick={() => dialog.current.close()} className="min-h-9 rounded-lg bg-button px-3 text-xs font-semibold text-white hover:bg-hover">Done</button>
         ) : (
           <form onSubmit={submit} className="space-y-3">
-            <p className="line-clamp-2 break-words text-sm text-slate-300">{question.question}</p>
+            <p className="line-clamp-2 break-words text-sm text-body">{question.question}</p>
             <label className="block space-y-1 text-xs font-semibold">
               <span>What’s wrong?</span>
-              <select required value={reason} onChange={event => setReason(event.target.value)} className="block min-h-10 w-full rounded-lg border border-sand-300 bg-white px-2 text-sm">
+              <select required value={reason} onChange={event => setReason(event.target.value)} className="ui-field block min-h-10 w-full px-2 text-sm">
                 <option value="">Choose a reason</option>
                 {Object.entries(questionReportReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
             <label className="block space-y-1 text-xs font-semibold">
               <span>Explain the issue</span>
-              <textarea rows={4} required maxLength={500} value={details} onChange={event => setDetails(event.target.value)} className="block w-full rounded-lg border border-sand-300 bg-white p-2 text-sm" />
+              <textarea rows={4} required maxLength={500} value={details} onChange={event => setDetails(event.target.value)} className="ui-field block w-full p-2 text-sm" />
             </label>
-            <button type="submit" disabled={sending || !details.trim()} className="min-h-9 rounded-lg bg-teal-800 px-3 text-xs font-semibold text-white hover:bg-teal-900 disabled:opacity-50">
+            <button type="submit" disabled={sending || !details.trim()} className="min-h-9 rounded-lg bg-button px-3 text-xs font-semibold text-white hover:bg-hover disabled:opacity-50">
               {sending ? 'Sending…' : 'Send report'}
             </button>
           </form>

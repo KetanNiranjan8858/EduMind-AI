@@ -1,74 +1,10 @@
-/* Self-hosted variable fonts keep the first render independent of a third-party font request. */
-@font-face {
-  font-family: Inter;
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Plus Jakarta Sans';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 200 800;
-  src: url('@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2');
-}
-
-/* Keep these semantic colours local to the homepage and its controls. */
-:is(.landing-page, .landing-page + .app-dialog) {
-  --paper: #fff;
-  --canvas: #f8fafc;
-  --nav: rgb(255 255 255 / 88%);
-  --ink: #0f172a;
-  --body: #475569;
-  --muted: #64748b;
-  --line: #e2e8f0;
-  --brand: #4f46e5;
-  --button: #4f46e5;
-  --hover: #4338ca;
-  --wash: #eef2ff;
-  --mint: #10b981;
-  --mint-ink: #047857;
-  --mint-wash: #ecfdf5;
-  --error: #b42339;
-  --error-wash: #fff1f2;
-  --glow: #e0e5ff;
-  --grid: #b0b5f6;
-  --track-blue: #f5f6ff;
-  --track-mint: #f0fdfa;
-  --drop-shadow: 0 12px 36px -12px rgb(42 52 106 / 18%), 0 2px 6px rgb(42 52 106 / 4%);
-  --heading: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
-  --nav-height: 76px;
-  --focus-ink: var(--brand);
-}
 .landing-page {
+  --nav-height: 76px;
   min-height: 100dvh;
   background: var(--paper);
   color: var(--body);
   font: 400 1rem/1.55 Inter, system-ui, sans-serif;
   font-feature-settings: normal;
-}
-
-[data-theme="dark"] :is(.landing-page, .landing-page + .app-dialog) {
-  --paper: #111a2d;
-  --canvas: #0b1222;
-  --nav: rgb(17 26 45 / 92%);
-  --ink: #f1f5ff;
-  --body: #cbd5e1;
-  --muted: #a9b9d0;
-  --line: #303f5b;
-  --brand: #a5b4fc;
-  --wash: #232e50;
-  --mint-ink: #6ee7b7;
-  --mint-wash: #123535;
-  --error: #fda4af;
-  --error-wash: #3c1f30;
-  --glow: #2a3072;
-  --grid: #6366f1;
-  --track-blue: #192342;
-  --track-mint: #102d32;
-  --drop-shadow: 0 12px 36px -12px rgb(3 6 18 / 42%);
 }
 
 html:has(.landing-page), body:has(.landing-page) {

@@ -1,3 +1,4 @@
+import { useTheme } from './ThemeToggle';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { last30DaysActivity } from '../utils/dailyActivity';
 
@@ -8,9 +9,9 @@ const height = 240;
 const margin = { left: 33, right: 34, top: 19, bottom: 31 };
 const empty = [];
 const series = [
-  { key: 'attempted', label: 'Attempts', color: '#2563eb' },
-  { key: 'wrong', label: 'Wrong answers', color: '#dc2626', dash: [5, 3] },
-  { key: 'accuracy', label: 'Accuracy', color: '#15803d', percent: true }
+  { key: 'attempted', label: 'Attempts', color: '--brand' },
+  { key: 'wrong', label: 'Wrong answers', color: '--error', dash: [5, 3] },
+  { key: 'accuracy', label: 'Accuracy', color: '--mint-ink', percent: true }
 ];
 
 function valueFor(day, item) {
@@ -20,6 +21,7 @@ function valueFor(day, item) {
 }
 
 export default function ProfileActivityChart({ attempts = empty, activity = empty, progress }) {
+  const { theme } = useTheme();
   const canvas = useRef(null);
   const plot = useRef(null);
   const [now, setNow] = useState(() => new Date());
@@ -52,6 +54,8 @@ export default function ProfileActivityChart({ attempts = empty, activity = empt
     const context = element.getContext('2d');
     if (!context) return;
     context.scale(scale, scale);
+    const styles = getComputedStyle(element);
+    const color = token => styles.getPropertyValue(token).trim();
 
     const highCount = Math.max(...days.map(day => day.attempted));
     const steps = Math.max(1, Math.ceil(highCount / 4));
@@ -59,12 +63,12 @@ export default function ProfileActivityChart({ attempts = empty, activity = empt
     const chartHeight = bottom - margin.top;
     const yAt = (value, max) => bottom - value / max * chartHeight;
 
-    context.font = '10px system-ui, sans-serif';
+    context.font = '11px Inter, system-ui, sans-serif';
     context.textBaseline = 'middle';
-    context.fillStyle = '#62584e';
+    context.fillStyle = color('--body');
     for (let index = 0; index <= 4; index++) {
       const y = yAt(index, 4);
-      context.strokeStyle = '#e6dfd3';
+      context.strokeStyle = color('--line');
       context.beginPath();
       context.moveTo(margin.left, y);
       context.lineTo(width - margin.right, y);
@@ -81,7 +85,7 @@ export default function ProfileActivityChart({ attempts = empty, activity = empt
 
     if (selected !== null) {
       const x = xAt(selected);
-      context.strokeStyle = '#877a69';
+      context.strokeStyle = color('--muted');
       context.beginPath();
       context.moveTo(x, margin.top);
       context.lineTo(x, bottom);
@@ -90,8 +94,8 @@ export default function ProfileActivityChart({ attempts = empty, activity = empt
 
     for (const item of series) {
       const max = item.percent ? 100 : steps * 4;
-      context.strokeStyle = item.color;
-      context.fillStyle = item.color;
+      context.strokeStyle = color(item.color);
+      context.fillStyle = color(item.color);
       context.lineWidth = 2;
       context.lineJoin = 'round';
       context.setLineDash(item.dash || []);
@@ -119,7 +123,7 @@ export default function ProfileActivityChart({ attempts = empty, activity = empt
         context.fill();
       });
     }
-  }, [days, selected, width]);
+  }, [days, selected, width, theme]);
 
   function chooseDay(event) {
     const left = plot.current.getBoundingClientRect().left;
@@ -135,33 +139,33 @@ export default function ProfileActivityChart({ attempts = empty, activity = empt
   }
 
   return (
-    <section aria-labelledby="profile-activity-title" className="min-w-0 space-y-3 rounded-2xl border border-sand-300 bg-white p-3.5 sm:p-5">
-      <h2 id="profile-activity-title" className="text-sm font-bold">Question activity · Last 30 days</h2>
+    <section aria-labelledby="profile-activity-title" className="min-w-0 space-y-3 ui-panel p-3.5 sm:p-5">
+      <h2 id="profile-activity-title" className="text-lg font-bold">Question activity · Last 30 days</h2>
       <ul aria-label="Chart legend" className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold">
         {series.map(item => <li key={item.key} className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-0.5 w-4" style={{ backgroundColor: item.color }} />{item.label}
+          <span aria-hidden="true" className="h-0.5 w-4" style={{ backgroundColor: 'var(' + item.color + ')' }} />{item.label}
         </li>)}
       </ul>
       <div ref={plot} tabIndex={0} role="group" aria-label="Daily question activity chart" aria-describedby="profile-chart-help"
-        className="relative rounded-lg bg-cream-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-800"
+        className="relative rounded-lg bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         style={{ height }} onKeyDown={moveDay}
         onFocus={() => setSelected(current => current ?? days.length - 1)} onBlur={() => setSelected(null)}
         onPointerMove={event => { if (event.pointerType === 'mouse') chooseDay(event); }}
         onPointerDown={chooseDay} onPointerLeave={event => { if (event.pointerType === 'mouse' && document.activeElement !== plot.current) setSelected(null); }}>
         <canvas ref={canvas} aria-hidden="true" className="block h-full w-full" />
         {activeDay && (
-          <div className="pointer-events-none absolute top-2 z-10 w-40 rounded-lg border border-sand-300 bg-white p-2 text-xs shadow-sm"
+          <div className="pointer-events-none absolute top-2 z-10 w-40 rounded-lg border border-line bg-paper p-2 text-xs"
             style={{ left: Math.min(Math.max(4, xAt(selected) - 80), Math.max(4, width - 164)) }}>
             <p className="mb-1 font-bold">{longDate.format(activeDay.date)}</p>
             <dl className="space-y-0.5">
               {series.map(item => <div key={item.key} className="flex justify-between gap-1">
-                <dt>{item.label}</dt><dd className="font-semibold" style={{ color: item.color }}>{valueFor(activeDay, item)}</dd>
+                <dt>{item.label}</dt><dd className="font-semibold" style={{ color: 'var(' + item.color + ')' }}>{valueFor(activeDay, item)}</dd>
               </div>)}
             </dl>
           </div>
         )}
       </div>
-      <p id="profile-chart-help" className="text-xs text-slate-300">Hover or tap a day for details. Use the arrow keys when the chart is focused.</p>
+      <p id="profile-chart-help" className="text-xs text-body">Hover or tap a day for details. Use the arrow keys when the chart is focused.</p>
       <p role="status" className="sr-only">{activeDay ? [longDate.format(activeDay.date), ...series.map(item => item.label + ' ' + valueFor(activeDay, item))].join(', ') : ''}</p>
     </section>
   );

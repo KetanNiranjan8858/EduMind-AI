@@ -10,8 +10,8 @@ export default function PanelNavigation({ label, prefix, panels, activePanel, on
           aria-pressed={activePanel === id}
           aria-controls={prefix + '-' + id}
           onClick={() => onChange(id)}
-          className={'min-h-10 flex-1 rounded-lg px-1 text-xs sm:px-2 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800 ' +
-            (activePanel === id ? 'bg-teal-800 text-white' : 'border border-sand-300 bg-white text-slate-200 hover:bg-cream-50')}
+          className={'min-h-10 flex-1 rounded-lg px-1 text-xs sm:px-2 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ' +
+            (activePanel === id ? 'bg-button text-white' : 'border border-line bg-paper text-ink hover:bg-canvas')}
         >
           {name}
         </button>

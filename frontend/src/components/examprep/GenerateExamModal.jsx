@@ -218,18 +218,18 @@ export default function GenerateExamModal({
   if (!isOpen) return null;
 
   const content = (
-      <div className="bg-white border border-[#E6DFD3] rounded-2xl w-full max-w-xl max-h-[calc(100dvh_-_1.5rem)] flex flex-col shadow-2xl overflow-y-auto font-sans">
+      <div className="ui-panel w-full max-w-xl max-h-[calc(100dvh_-_1.5rem)] flex flex-col shadow-float overflow-y-auto font-sans">
         {/* Modal Header */}
-        <div className="shrink-0 p-3 sm:p-5 border-b border-[#E6DFD3] bg-[#FAF7F2] flex items-center justify-between gap-2">
+        <div className="shrink-0 p-3 sm:p-5 border-b border-line bg-canvas flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <div className="hidden sm:flex shrink-0 w-10 h-10 rounded-xl bg-[#173F3D] text-white items-center justify-center shadow-xs">
-              <Sparkles className="w-5 h-5 text-[#FAF7F2]" />
+            <div className="hidden sm:flex shrink-0 w-10 h-10 rounded-xl bg-button text-white items-center justify-center">
+              <Sparkles className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-[#1C1917] tracking-tight">
+              <h3 className="text-base font-extrabold text-ink tracking-tight">
                 Generate test
               </h3>
-              <p className="text-xs text-[#78716C] mt-0.5">
+              <p className="text-xs text-muted mt-0.5">
                 Choose your subjects, difficulty and test length.
               </p>
             </div>
@@ -240,7 +240,7 @@ export default function GenerateExamModal({
             onClick={onClose}
             disabled={generating || checkingPayment}
             aria-label="Close test generator"
-            className="p-2 text-[#78716C] hover:text-[#1C1917] hover:bg-white rounded-xl transition-colors cursor-pointer"
+            className="p-2 text-muted hover:text-ink hover:bg-paper rounded-xl transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -248,7 +248,7 @@ export default function GenerateExamModal({
 
         {checkout ? (
           <section aria-label="Review payment" className="space-y-4 p-4 sm:p-6">
-            <div className="rounded-xl border border-[#C9DCDA] bg-[#E5ECEB] p-4 text-[#173F3D]">
+            <div className="rounded-xl border border-line bg-wash p-4 text-brand">
               <h4 className="font-bold">Question package</h4>
               <div className="mt-2 flex items-center justify-between gap-3">
                 <p>{checkout.questionCount} questions</p>
@@ -257,8 +257,8 @@ export default function GenerateExamModal({
               <p className="mt-2 text-sm">₹1 per 3 questions. Retake saved mocks for free.</p>
               {checkout.testMode && <p className="mt-2 text-sm font-semibold">Razorpay test mode. Use test payment details.</p>}
             </div>
-            {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
-            {paymentStatus && <p role="status" className="text-sm text-[#173F3D]">{paymentStatus}</p>}
+            {error && <p role="alert" className="text-sm text-error">{error}</p>}
+            {paymentStatus && <p role="status" className="text-sm text-brand">{paymentStatus}</p>}
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={checkingPayment} className="prep-primary" onClick={() => handlePayment(true)}>
                 {checkingPayment ? 'Checking payment…' : 'Pay ₹' + checkout.amount / 100 + ' with Razorpay'}
@@ -269,9 +269,9 @@ export default function GenerateExamModal({
           </section>
         ) : buying && paymentInfo ? (
           <section aria-label="Buy question packages" className="max-h-[70vh] space-y-4 overflow-y-auto p-4 sm:p-6">
-            <h4 className="font-bold text-[#173F3D]">Buy question credits</h4>
+            <h4 className="font-bold text-brand">Buy question credits</h4>
             <p className="text-sm">₹1 per 3 questions. Use one credit for each question in a new mock and retake saved mocks for free.</p>
-            {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
+            {error && <p role="alert" className="text-sm text-error">{error}</p>}
             {!paymentInfo.available && <p role="status" className="text-sm">Package checkout is temporarily unavailable.</p>}
             <div className="grid grid-cols-2 gap-2">
               {paymentInfo.packages.map(pack => (
@@ -282,7 +282,7 @@ export default function GenerateExamModal({
               ))}
             </div>
             {paymentInfo.pending.length > 0 && (
-              <details className="rounded-xl border border-[#E6DFD3] p-3 text-sm">
+              <details className="rounded-xl border border-line p-3 text-sm">
                 <summary className="cursor-pointer font-semibold">Pending payments ({paymentInfo.pending.length})</summary>
                 <ul className="mt-2 max-h-40 space-y-2 overflow-y-auto">
                   {paymentInfo.pending.map(order => (
@@ -301,13 +301,13 @@ export default function GenerateExamModal({
           </section>
         ) : repeatReview ? (
           <div className="space-y-4 p-4 sm:p-6">
-            <section role={repeatPercent >= 50 ? 'alert' : 'status'} className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+            <section role={repeatPercent >= 50 ? 'alert' : 'status'} className="space-y-2 rounded-xl border border-amber-edge bg-amber-wash p-4 text-sm text-amber-ink">
               <h4 className="font-bold">{repeatReview.repeatCount === repeatReview.questionCount ? 'You’ve attempted every matching question' : repeatPercent >= 50 ? 'Spoiler alert: many questions would repeat' : 'New questions are running low'}</h4>
               <p>{repeatReview.repeatCount} of {repeatReview.questionCount} questions ({repeatPercent}%) in this test would be questions you’ve already attempted.</p>
               <p>Change the subjects or difficulty to look for more new questions.</p>
             </section>
-            {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
-            {paymentStatus && <p role="status" className="text-sm text-[#173F3D]">{paymentStatus}</p>}
+            {error && <p role="alert" className="text-sm text-error">{error}</p>}
+            {paymentStatus && <p role="status" className="text-sm text-brand">{paymentStatus}</p>}
             <div className="flex flex-wrap gap-2">
               {repeatReview.recommendedCount > 0 && <button type="button" disabled={generating} className="prep-primary"
                 onClick={() => handleGenerate(repeatReview.andLaunch, 'limited')}>Use {repeatReview.recommendedCount} questions</button>}
@@ -319,14 +319,14 @@ export default function GenerateExamModal({
         {/* Modal Form Body */}
         <div className="min-h-0 p-4 sm:p-6 space-y-5 overflow-y-auto overscroll-contain">
           {error && (
-            <div role="alert" ref={feedback} className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <div role="alert" ref={feedback} className="p-3 rounded-xl bg-error-wash border border-error-edge text-error text-sm flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-error" />
               <span>{error}</span>
             </div>
           )}
-          {paymentStatus && <p role="status" ref={feedback} className="text-sm text-[#173F3D]">{paymentStatus}</p>}
+          {paymentStatus && <p role="status" ref={feedback} className="text-sm text-brand">{paymentStatus}</p>}
           {(paidGeneration || paymentInfo?.pending.length > 0) && (
-            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C9DCDA] bg-[#E5ECEB] p-3 text-sm text-[#173F3D]">
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-wash p-3 text-sm text-brand">
               <div>
                 <p className="font-bold">{paymentInfo.remainingQuestions === null
                   ? 'Question balance unavailable' : paymentInfo.remainingQuestions + ' questions available'}</p>
@@ -339,8 +339,8 @@ export default function GenerateExamModal({
 
           {/* 1. Syllabus Scope */}
           <div className="space-y-2">
-            <label className="text-xs font-bold text-[#1C1917] flex items-center gap-1.5 uppercase tracking-wider">
-              <Layers className="w-3.5 h-3.5 text-[#173F3D]" />
+            <label className="text-xs font-bold text-ink flex items-center gap-1.5 uppercase tracking-wider">
+              <Layers className="w-3.5 h-3.5 text-brand" />
               Syllabus Scope
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -348,14 +348,14 @@ export default function GenerateExamModal({
                 type="button"
                 aria-pressed={syllabusScope === 'selected'}
                 onClick={() => setSyllabusScope('selected')}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                   syllabusScope === 'selected'
-                    ? 'bg-[#173F3D] text-white border-[#173F3D] shadow-xs'
-                    : 'bg-[#FAF7F2] border-[#E6DFD3] text-[#1C1917] hover:bg-[#F2EAE0]'
+                    ? 'bg-button text-white border-brand'
+                    : 'bg-canvas border-line text-ink hover:bg-wash'
                 }`}
               >
                 <div className="text-xs font-bold">Your selection</div>
-                <div className={`text-[10px] mt-0.5 truncate ${syllabusScope === 'selected' ? 'text-[#FAF7F2]' : 'text-[#78716C]'}`}>
+                <div className={`text-[11px] mt-0.5 truncate ${syllabusScope === 'selected' ? 'text-white' : 'text-muted'}`}>
                   {activeSubjectNames}
                 </div>
               </button>
@@ -364,21 +364,21 @@ export default function GenerateExamModal({
                 type="button"
                 aria-pressed={syllabusScope === 'all'}
                 onClick={() => setSyllabusScope('all')}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                   syllabusScope === 'all'
-                    ? 'bg-[#173F3D] text-white border-[#173F3D] shadow-xs'
-                    : 'bg-[#FAF7F2] border-[#E6DFD3] text-[#1C1917] hover:bg-[#F2EAE0]'
+                    ? 'bg-button text-white border-brand'
+                    : 'bg-canvas border-line text-ink hover:bg-wash'
                 }`}
               >
                 <div className="text-xs font-bold">All {subjects.filter(subject => subject.id !== 'all').length} subjects</div>
-                <div className={`text-[10px] mt-0.5 ${syllabusScope === 'all' ? 'text-[#FAF7F2]' : 'text-[#78716C]'}`}>
+                <div className={`text-[11px] mt-0.5 ${syllabusScope === 'all' ? 'text-white' : 'text-muted'}`}>
                   Full syllabus benchmark
                 </div>
               </button>
             </div>
           </div>
 
-          <fieldset className="rounded-xl border border-sand-300 px-3 pb-3">
+          <fieldset className="rounded-xl border border-line px-3 pb-3">
             <legend className="px-1 text-sm font-semibold">Question selection</legend>
             <div className="flex flex-wrap gap-x-5 gap-y-2 py-1 text-sm">
               <label className="inline-flex items-center gap-2">
@@ -390,7 +390,7 @@ export default function GenerateExamModal({
                   onChange={() => setSelectionMode('analytics')} disabled={!analyticsReady} /> Analytics-based
               </label>
             </div>
-            <p className="mt-1 text-xs text-slate-300">
+            <p className="mt-1 text-xs text-body">
               {analyticsReady ? 'Prioritizes topics where your recent answers need more work.' :
                 readiness?.unavailable ? 'Topic analytics are temporarily unavailable.' : readiness ?
                   'Answer 15 different questions in a topic in this selection to unlock.' : 'Checking your topic history…'}
@@ -399,11 +399,11 @@ export default function GenerateExamModal({
           {/* 2. Question Difficulty (Crucial: "ask for question and difficulty") */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-[#1C1917] flex items-center gap-1.5 uppercase tracking-wider">
-                <Flame className="w-3.5 h-3.5 text-[#173F3D]" />
+              <label className="text-xs font-bold text-ink flex items-center gap-1.5 uppercase tracking-wider">
+                <Flame className="w-3.5 h-3.5 text-brand" />
                 Select Difficulty Level
               </label>
-              <span className="text-[10px] text-[#173F3D] font-bold">
+              <span className="text-[11px] text-brand font-bold">
                 Target: {difficulty}
               </span>
             </div>
@@ -418,16 +418,16 @@ export default function GenerateExamModal({
                     aria-pressed={isSelected}
                     title={lvl.desc}
                     onClick={() => setDifficulty(lvl.id)}
-                    className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
+                    className={`p-3 rounded-xl border text-center transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[#173F3D] text-white border-[#173F3D] shadow-xs'
-                        : 'bg-[#FAF7F2] border-[#E6DFD3] text-[#1C1917] hover:bg-[#F2EAE0]'
+                        ? 'bg-button text-white border-brand'
+                        : 'bg-canvas border-line text-ink hover:bg-wash'
                     }`}
                   >
                     <div className="text-xs font-bold flex items-center justify-center gap-1">
                       <span>{lvl.label}</span>
                     </div>
-                    <div className={`text-[10px] mt-0.5 truncate ${isSelected ? 'text-[#FAF7F2]' : 'text-[#78716C]'}`}>
+                    <div className={`text-[11px] mt-0.5 truncate ${isSelected ? 'text-white' : 'text-muted'}`}>
                       {lvl.desc}
                     </div>
                   </button>
@@ -436,7 +436,7 @@ export default function GenerateExamModal({
             </div>
 
             {difficulty === 'Hard' && (
-              <div className="p-2.5 rounded-xl bg-[#E5ECEB] border border-[#C9DCDA] text-[11px] text-[#173F3D]">
+              <div className="p-2.5 rounded-xl bg-wash border border-line text-[11px] text-brand">
                 Only Hard questions are included at this level.
               </div>
             )}
@@ -453,12 +453,12 @@ export default function GenerateExamModal({
                 <legend className="flex items-center gap-2 text-sm font-semibold"><Icon size={16} />{label}</legend>
                 <input type="number" min="1" max={max} step="1" aria-label={label} value={value || ''}
                   onChange={event => set(Number(event.target.value))} aria-invalid={!valid}
-                  className="block min-h-11 w-full rounded-xl border border-sand-300 bg-white px-3 font-bold" />
+                  className="ui-field block min-h-11 w-full px-3 font-bold" />
                 <div className="grid grid-cols-5 gap-1">
                   {options.map(n => <button key={n} type="button" aria-pressed={value === n}
                     aria-label={n + (max === 100 ? ' questions' : ' minutes')} onClick={() => set(n)}
                     className={'min-h-10 rounded-lg border text-xs font-bold ' + (value === n
-                      ? 'border-teal-800 bg-teal-800 text-white' : 'border-sand-300 bg-white text-teal-900')}>{n}</button>)}
+                      ? 'border-brand bg-button text-white' : 'border-line bg-paper text-ink')}>{n}</button>)}
                 </div>
                 {!valid && <p role="alert" className="text-sm">Enter a whole number from 1 to {max}.</p>}
               </fieldset>
@@ -469,12 +469,12 @@ export default function GenerateExamModal({
         </div>
 
         {/* Modal Footer with Action Buttons */}
-        <div className="shrink-0 p-3 sm:p-5 border-t border-[#E6DFD3] bg-[#FAF7F2] flex items-center justify-between gap-2">
+        <div className="shrink-0 p-3 sm:p-5 border-t border-line bg-canvas flex items-center justify-between gap-2">
           <button
             type="button"
             disabled={generating || checkingPayment}
             onClick={onClose}
-            className="hidden sm:block px-4 py-2 bg-white hover:bg-[#F2EAE0] text-[#1C1917] border border-[#DCD2C0] rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-2xs"
+            className="hidden sm:block px-4 py-2 bg-paper hover:bg-wash text-ink border border-line rounded-xl text-xs font-semibold transition-colors cursor-pointer"
           >
             Cancel
           </button>
@@ -484,7 +484,7 @@ export default function GenerateExamModal({
               type="button"
               disabled={generating || !validCount || !validTime}
               onClick={() => handleGenerate(false)}
-              className="px-2 sm:px-4 py-2 bg-white hover:bg-[#F2EAE0] text-[#173F3D] border border-[#173F3D] rounded-xl text-xs font-bold disabled:opacity-50"
+              className="px-2 sm:px-4 py-2 bg-paper hover:bg-wash text-brand border border-brand rounded-xl text-xs font-bold disabled:opacity-50"
             >
               Save for later
             </button>
@@ -493,7 +493,7 @@ export default function GenerateExamModal({
               type="button"
               disabled={generating || !validCount || !validTime}
               onClick={() => handleGenerate(true)}
-              className="px-2 sm:px-4 py-2 bg-[#173F3D] hover:bg-[#102B2A] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50"
+              className="px-2 sm:px-4 py-2 bg-button hover:bg-hover text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {generating ? (
                 <>

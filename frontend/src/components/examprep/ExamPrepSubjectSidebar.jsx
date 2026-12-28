@@ -21,39 +21,39 @@ export default function ExamPrepSubjectSidebar({
   return (
     <aside
       style={style}
-      className={`shrink-0 rounded-2xl border border-[#E6DFD3] bg-white shadow-[0_2px_12px_rgba(40,30,20,0.04)] flex flex-col overflow-hidden ${
+      className={`shrink-0 ui-panel flex flex-col overflow-hidden ${
         style?.width || className ? '' : 'w-72'
       } ${className}`}
     >
       {/* Sidebar Header with Selection Counter */}
-      <div className="p-3.5 border-b border-[#E6DFD3] flex items-center justify-between bg-[#FAF7F2]">
+      <div className="p-3.5 border-b border-line flex items-center justify-between bg-canvas">
         <div className="flex items-center gap-2">
-          <Filter className="w-3.5 h-3.5 text-[#173F3D]" />
-          <span className="text-xs font-bold text-[#1C1917] uppercase tracking-wider">
+          <Filter className="w-3.5 h-3.5 text-brand" />
+          <span className="text-xs font-bold text-ink uppercase tracking-wider">
             Select Subject
           </span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#E8DFCF] text-[#173F3D] border border-[#DCD2C0] font-bold">
+          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-wash text-brand border border-line font-bold">
             {isAllSelected ? 'All' : selectedSubjectIds.length}/{allSubjectIds.length} Selected
           </span>
         </div>
       </div>
 
       {/* Quick Select All / Clear All Row */}
-      <div className="px-3 py-2 border-b border-[#E6DFD3] bg-white flex items-center justify-between text-[11px]">
+      <div className="px-3 py-2 border-b border-line bg-paper flex items-center justify-between text-[11px]">
         <button
           type="button"
           onClick={onSelectAll}
-          className="text-[#173F3D] hover:underline font-semibold cursor-pointer transition-colors"
+          className="text-brand hover:underline font-semibold cursor-pointer transition-colors"
         >
           Select All
         </button>
-        <span className="text-[#DCD2C0]">•</span>
+        <span className="text-muted">•</span>
         <button
           type="button"
           onClick={onClearAll}
-          className="text-[#78716C] hover:text-[#1C1917] font-semibold cursor-pointer transition-colors"
+          className="text-muted hover:text-ink font-semibold cursor-pointer transition-colors"
         >
           Clear All
         </button>
@@ -73,13 +73,13 @@ export default function ExamPrepSubjectSidebar({
                 type="checkbox"
                 checked={isChecked}
                 onChange={() => onToggleSubject(subject.id)}
-                className="w-4 h-4 rounded border-[#DCD2C0] text-[#173F3D] focus:ring-0 focus:ring-offset-0 cursor-pointer accent-[#173F3D] shrink-0"
+                className="w-4 h-4 rounded border-line text-brand focus:ring-0 focus:ring-offset-0 cursor-pointer accent-brand shrink-0"
               />
               <span
                 className={`text-sm leading-snug transition-colors ${
                   isChecked
-                    ? 'text-[#173F3D] font-bold'
-                    : 'text-[#1C1917] group-hover:text-[#173F3D] font-medium'
+                    ? 'text-brand font-bold'
+                    : 'text-ink group-hover:text-brand font-medium'
                 }`}
               >
                 {subject.name}

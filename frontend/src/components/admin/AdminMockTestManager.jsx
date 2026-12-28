@@ -23,7 +23,7 @@ function PublishedTestEditor({ test, exam, onClose, onSaved }) {
   const confirm = useAdminPasswordConfirmation();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const field = 'mt-1 block min-h-10 w-full rounded-lg border border-sand-300 bg-white px-3';
+  const field = 'ui-field mt-1 block min-h-10 w-full rounded-lg border border-line bg-paper px-3';
   async function save(event) {
     event.preventDefault();
     if (saving) return;
@@ -43,8 +43,8 @@ function PublishedTestEditor({ test, exam, onClose, onSaved }) {
     } finally { setSaving(false); }
   }
   return <ModalDialog labelledBy="published-test-heading" onClose={saving ? undefined : onClose} className="max-w-md">
-    <form onSubmit={save} className="max-h-[90dvh] space-y-4 overflow-y-auto bg-white p-5 text-sm">
-      <h2 id="published-test-heading" className="text-lg font-bold text-teal-900">Edit {exam.name} {test.weeklyChallenge ? 'weekly challenge' : 'mock test'}</h2>
+    <form onSubmit={save} className="max-h-[90dvh] space-y-4 overflow-y-auto bg-paper p-5 text-sm">
+      <h2 id="published-test-heading" className="text-lg font-bold text-ink">Edit {exam.name} {test.weeklyChallenge ? 'weekly challenge' : 'mock test'}</h2>
       <label className="block font-semibold">Test title
         <input name="title" required maxLength={255} className={field} defaultValue={test.title} />
       </label>
@@ -52,11 +52,11 @@ function PublishedTestEditor({ test, exam, onClose, onSaved }) {
         <input name="duration" type="number" required min={1} max={test.weeklyChallenge ? 30 : 300} className={field} defaultValue={test.timeLimitMinutes} />
       </label>
       <label className="flex items-start gap-2">
-        <input type="checkbox" name="refresh" className="mt-1 h-4 w-4 shrink-0 accent-teal-800" />
+        <input type="checkbox" name="refresh" className="mt-1 h-4 w-4 shrink-0 accent-brand" />
         Apply the latest edits from the question bank to the same {test.totalQuestions} questions.
       </label>
-      <p className="text-xs text-slate-300">Changes apply to future attempts. Saved results stay unchanged.</p>
-      {error && <p role="alert" className="text-rose-800">{error}</p>}
+      <p className="text-xs text-body">Changes apply to future attempts. Saved results stay unchanged.</p>
+      {error && <p role="alert" className="text-error">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" disabled={saving} onClick={onClose} className="prep-secondary">Cancel</button>
         <button type="submit" disabled={saving} className="prep-primary">{saving ? 'Saving…' : 'Save changes'}</button>
@@ -185,30 +185,30 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
       {/* Header Banner */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="w-10 h-10 shrink-0 rounded-xl bg-[#173F3D] text-white flex items-center justify-center shadow-xs">
-            <Sparkles className="w-5 h-5 text-[#FAF7F2]" />
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-button text-white flex items-center justify-center">
+            <Sparkles className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-[#1C1917]">
+            <h2 className="text-base font-bold text-ink">
               {exam.name} mock tests
             </h2>
-            <p className="text-xs text-[#78716C] mt-0.5">
+            <p className="text-xs text-muted mt-0.5">
               Build a timed test and publish it to Exam Prep.
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="px-3.5 py-1.5 rounded-xl bg-[#FAF7F2] border border-[#E6DFD3] text-xs">
-            <span className="text-slate-300">Questions in bank: </span>
-            <strong className="text-[#173F3D] font-bold">{totalBankQuestions ?? '…'}</strong>
+          <div className="px-3.5 py-1.5 rounded-xl bg-canvas border border-line text-xs">
+            <span className="text-body">Questions in bank: </span>
+            <strong className="text-brand font-bold">{totalBankQuestions ?? '…'}</strong>
           </div>
           <button
             type="button"
             onClick={refresh}
             disabled={loadingTests}
             aria-label="Refresh tests and question count"
-            className="p-2 bg-white hover:bg-[#FAF7F2] text-[#173F3D] border border-[#DCD2C0] rounded-xl transition-all shadow-2xs cursor-pointer"
+            className="p-2 bg-paper hover:bg-canvas text-brand border border-line rounded-xl transition-colors cursor-pointer"
             title="Refresh tests"
           >
             <RefreshCw className="w-4 h-4" />
@@ -219,16 +219,16 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
       {message && (
         <div
           role={message.type === 'success' ? 'status' : 'alert'}
-          className={`p-4 rounded-xl text-xs font-semibold flex items-center gap-2.5 border shadow-2xs ${
+          className={`p-4 rounded-xl text-xs font-semibold flex items-center gap-2.5 border ${
             message.type === 'success'
-              ? 'bg-[#E5ECEB] text-[#173F3D] border-[#C9DCDA]'
-              : 'bg-rose-50 text-rose-700 border-rose-200'
+              ? 'bg-wash text-brand border-line'
+              : 'bg-error-wash text-error border-error-edge'
           }`}
         >
           {message.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#173F3D]" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-brand" />
           ) : (
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <AlertCircle className="w-4 h-4 shrink-0 text-error" />
           )}
           <span>{message.text}</span>
         </div>
@@ -239,10 +239,10 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
       {/* Grid: Left = Generator Form, Right = Published Tests */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Test Configuration Form (5 cols) */}
-        <div className="min-w-0 lg:col-span-5 bg-white rounded-2xl border border-[#E6DFD3] p-3 sm:p-5 shadow-xs space-y-4">
-          <div className="flex items-center gap-2 pb-3 border-b border-[#E6DFD3]">
-            <Plus className="w-4 h-4 text-[#173F3D]" />
-            <h3 className="text-xs font-extrabold text-[#1C1917] uppercase tracking-wider">
+        <div className="min-w-0 lg:col-span-5 bg-paper rounded-2xl border border-line p-3 sm:p-5 space-y-4">
+          <div className="flex items-center gap-2 pb-3 border-b border-line">
+            <Plus className="w-4 h-4 text-brand" />
+            <h3 className="text-xs font-extrabold text-ink uppercase tracking-wider">
               Configure New Mock Test
             </h3>
           </div>
@@ -250,7 +250,7 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
           <form onSubmit={handleGenerate} className="space-y-4 text-xs">
             {/* Test Title */}
             <div>
-              <label htmlFor="mock-test-title" className="block text-xs font-bold text-[#1C1917] mb-1">
+              <label htmlFor="mock-test-title" className="block text-xs font-bold text-ink mb-1">
                 Mock Test Title
               </label>
               <input
@@ -262,7 +262,7 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
                 value={testTitle}
                 onChange={(e) => setTestTitle(e.target.value)}
                 placeholder="e.g. GATE CS/IT Benchmark Mock Test #1"
-                className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#E6DFD3] rounded-xl text-[#1C1917] focus:outline-none focus:border-[#173F3D] transition-colors"
+                className="ui-field w-full px-3 py-2 focus:outline-none transition-colors"
                 required
               />
             </div>
@@ -270,22 +270,22 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
             {/* Target Subjects Multi-Select */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold text-[#1C1917]">
+                <label className="block text-xs font-bold text-ink">
                   Target Subjects
                 </label>
-                <span className="text-[11px] text-[#78716C]">
+                <span className="text-[11px] text-muted">
                   {selectedSubjects.includes('all') ? 'Full Syllabus' : `${selectedSubjects.length} Selected`}
                 </span>
               </div>
-              <div role="group" aria-label="Target subjects" className="max-h-40 overflow-y-auto p-2 bg-[#FAF7F2] border border-[#E6DFD3] rounded-xl space-y-1">
+              <div role="group" aria-label="Target subjects" className="max-h-40 overflow-y-auto p-2 bg-canvas border border-line rounded-xl space-y-1">
                 <button
                   type="button"
                   onClick={() => handleToggleSubject('all')}
                   aria-pressed={selectedSubjects.includes('all')}
                   className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-between ${
                     selectedSubjects.includes('all')
-                      ? 'bg-[#173F3D] text-white'
-                      : 'text-[#1C1917] hover:bg-white'
+                      ? 'bg-button text-white'
+                      : 'text-ink hover:bg-paper'
                   }`}
                 >
                   <span>All subjects ({subjects.length})</span>
@@ -301,8 +301,8 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
                       onClick={() => handleToggleSubject(sub.id)}
                       className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-between ${
                         isChecked
-                          ? 'bg-[#173F3D] text-white'
-                          : 'text-[#1C1917] hover:bg-white'
+                          ? 'bg-button text-white'
+                          : 'text-ink hover:bg-paper'
                       }`}
                     >
                       <span>{sub.name}</span>
@@ -316,10 +316,10 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
             {/* Question Count Pills */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold text-[#1C1917]">
+                <label className="block text-xs font-bold text-ink">
                   Number of Questions
                 </label>
-                <span className="text-xs font-bold text-[#173F3D]">
+                <span className="text-xs font-bold text-brand">
                   {questionCount} Questions
                 </span>
               </div>
@@ -330,10 +330,10 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
                     type="button"
                     onClick={() => handleQuestionCountChange(cnt)}
                     aria-pressed={questionCount === cnt}
-                    className={`py-1.5 rounded-lg font-bold text-xs transition-all cursor-pointer ${
+                    className={`py-1.5 rounded-lg font-bold text-xs transition-colors cursor-pointer ${
                       questionCount === cnt
-                        ? 'bg-[#173F3D] text-white shadow-2xs'
-                        : 'bg-[#FAF7F2] hover:bg-[#F2EAE0] text-[#1C1917] border border-[#E6DFD3]'
+                        ? 'bg-button text-white'
+                        : 'bg-canvas hover:bg-wash text-ink border border-line'
                     }`}
                   >
                     {cnt} Qs
@@ -344,7 +344,7 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
 
             {/* Difficulty Level */}
             <div>
-              <label className="block text-xs font-bold text-[#1C1917] mb-1.5">
+              <label className="block text-xs font-bold text-ink mb-1.5">
                 Assessment Difficulty
               </label>
               <div role="group" aria-label="Assessment difficulty" className="grid grid-cols-2 min-[400px]:grid-cols-4 gap-1.5">
@@ -354,10 +354,10 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
                     type="button"
                     onClick={() => setDifficulty(lvl)}
                     aria-pressed={difficulty === lvl}
-                    className={`py-1.5 rounded-lg font-semibold text-xs transition-all cursor-pointer ${
+                    className={`py-1.5 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
                       difficulty === lvl
-                        ? 'bg-[#173F3D] text-white shadow-2xs'
-                        : 'bg-[#FAF7F2] hover:bg-[#F2EAE0] text-[#1C1917] border border-[#E6DFD3]'
+                        ? 'bg-button text-white'
+                        : 'bg-canvas hover:bg-wash text-ink border border-line'
                     }`}
                   >
                     {lvl}
@@ -369,10 +369,10 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
             {/* Time Limit */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="mock-test-time" className="block text-xs font-bold text-[#1C1917]">
+                <label htmlFor="mock-test-time" className="block text-xs font-bold text-ink">
                   Time Limit (Minutes)
                 </label>
-                <span className="text-xs font-bold text-[#173F3D]">
+                <span className="text-xs font-bold text-brand">
                   5–180 minutes
                 </span>
               </div>
@@ -383,7 +383,7 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
                 max="180"
                 value={timeLimitMinutes}
                 onChange={(e) => setTimeLimitMinutes(e.target.value)}
-                className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#E6DFD3] rounded-xl text-[#1C1917] focus:outline-none focus:border-[#173F3D]"
+                className="ui-field w-full px-3 py-2 focus:outline-none"
                 required
               />
             </div>
@@ -392,7 +392,7 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
             <button
               type="submit"
               disabled={generating}
-              className="w-full py-3 px-4 bg-[#173F3D] hover:bg-[#102B2A] disabled:opacity-50 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+              className="w-full py-3 px-4 bg-button hover:bg-hover disabled:opacity-50 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               {generating ? (
                 <>
@@ -401,7 +401,7 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4 text-[#FAF7F2]" />
+                  <Sparkles className="w-4 h-4 text-white" />
                   <span>Generate & Publish to Exam Prep</span>
                 </>
               )}
@@ -410,34 +410,34 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
         </div>
 
         {/* Right Column: Published Mock Tests List (7 cols) */}
-        <div className="min-w-0 lg:col-span-7 bg-white rounded-2xl border border-[#E6DFD3] p-3 sm:p-5 shadow-xs flex flex-col">
-          <div className="flex flex-wrap gap-2 items-center justify-between pb-3 border-b border-[#E6DFD3] mb-4">
+        <div className="min-w-0 lg:col-span-7 bg-paper rounded-2xl border border-line p-3 sm:p-5 flex flex-col">
+          <div className="flex flex-wrap gap-2 items-center justify-between pb-3 border-b border-line mb-4">
             <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#173F3D]" />
-              <h3 className="text-xs font-extrabold text-[#1C1917] uppercase tracking-wider">
+              <Layers className="w-4 h-4 text-brand" />
+              <h3 className="text-xs font-extrabold text-ink uppercase tracking-wider">
                 Published mock tests
               </h3>
             </div>
-            {!loadingTests && !loadError && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[#E8DFCF] text-[#173F3D]">
+            {!loadingTests && !loadError && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-wash text-brand">
               {tests.length} Active Tests
             </span>}
           </div>
 
           {loadingTests ? (
-            <div role="status" className="py-16 text-center text-[#78716C] text-xs flex flex-col items-center gap-2">
-              <Loader2 className="w-6 h-6 animate-spin text-[#173F3D]" />
+            <div role="status" className="py-16 text-center text-muted text-xs flex flex-col items-center gap-2">
+              <Loader2 className="w-6 h-6 animate-spin text-brand" />
               <span>Loading published mock tests...</span>
             </div>
           ) : loadError ? (
-            <p role="alert" className="text-sm text-rose-800">
+            <p role="alert" className="text-sm text-error">
               {loadError} <button type="button" onClick={refresh} className="underline">Retry</button>
             </p>
           ) : tests.length === 0 ? (
-            <div className="py-16 text-center text-[#78716C] text-xs flex flex-col items-center gap-3">
-              <div className="p-3 bg-[#FAF7F2] rounded-2xl border border-[#E6DFD3] text-[#78716C]">
-                <BookOpen className="w-8 h-8 text-[#173F3D]" />
+            <div className="py-16 text-center text-muted text-xs flex flex-col items-center gap-3">
+              <div className="p-3 bg-canvas rounded-2xl border border-line text-muted">
+                <BookOpen className="w-8 h-8 text-brand" />
               </div>
-              <p className="font-semibold text-[#1C1917]">No Mock Tests Generated Yet</p>
+              <p className="font-semibold text-ink">No Mock Tests Generated Yet</p>
               <p className="text-[11px] max-w-sm">
                 Choose subjects and difficulty in the form to publish your first test.
               </p>
@@ -449,26 +449,26 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
                 return (
                   <div
                     key={test.id}
-                    className="p-4 rounded-xl bg-[#FAF7F2] hover:bg-[#F2EAE0] border border-[#E6DFD3] transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
+                    className="px-1 py-4 hover:bg-canvas border-b border-line transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="text-xs font-bold text-[#1C1917]">
+                        <h4 className="text-xs font-bold text-ink">
                           {test.title}
                         </h4>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E8DFCF] text-[#173F3D] border border-[#DCD2C0]">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-wash text-brand border border-line">
                           {test.difficulty || 'Hard'}
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-body">
                         <span className="flex items-center gap-1">
-                          <BookOpen className="w-3 h-3 text-[#173F3D]" />
+                          <BookOpen className="w-3 h-3 text-brand" />
                           {test.totalQuestions || qList.length} Questions
                         </span>
                         <span>•</span>
                         <span className="flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-[#173F3D]" />
+                          <Clock className="w-3 h-3 text-brand" />
                           {test.timeLimitMinutes || 25} Mins
                         </span>
                         <span>•</span>
@@ -500,7 +500,7 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
                             };
                             onLaunchExam(quizPayload);
                           }}
-                          className="px-3 py-1.5 bg-[#173F3D] hover:bg-[#102B2A] text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
+                          className="px-3 py-1.5 bg-button hover:bg-hover text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                           title="Preview taking this CBT test"
                         >
                           <Play className="w-3 h-3 fill-white" />
@@ -512,7 +512,7 @@ export default function AdminMockTestManager({ onLaunchExam, examId = 'gate_cs' 
                         type="button"
                         onClick={() => handleDelete(test.id, test.title)}
                         aria-label={`Delete test ${test.title}`}
-                        className="p-1.5 text-[#78716C] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 text-muted hover:text-error hover:bg-error-wash rounded-lg transition-colors cursor-pointer"
                         title="Delete test"
                       >
                         <Trash2 className="w-4 h-4" />

@@ -6,6 +6,8 @@ import ErrorBoundary from './components/ErrorBoundary';
 import ThemeToggle, { ThemeProvider } from './components/ThemeToggle';
 import './index.css';
 import './components/examprep/ExamPrepLayout.css';
+import './components/Study.css';
+import './components/Workspace.css';
 
 function stripUrlDetails(event) {
   const url = new URL(event.url);

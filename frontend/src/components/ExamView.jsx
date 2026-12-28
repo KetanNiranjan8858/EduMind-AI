@@ -25,16 +25,16 @@ export default function ExamView(props) {
   const { quiz, onExit } = props;
   if (!quiz || !quiz.questions || quiz.questions.length === 0) {
     return (
-      <div className="min-h-screen bg-[#F4EFE6] flex items-center justify-center p-6 text-center font-sans">
-        <div className="bg-white border border-[#E6DFD3] p-8 rounded-2xl max-w-md shadow-sm">
-          <AlertCircle className="w-12 h-12 text-[#173F3D] mx-auto mb-4" />
-          <h2 className="text-lg font-bold text-[#1C1917] mb-2">No Active Exam Data</h2>
-          <p className="text-xs text-[#78716C] mb-6 leading-relaxed">
+      <div className="min-h-screen bg-canvas flex items-center justify-center p-6 text-center font-sans">
+        <div className="ui-panel p-8 max-w-md">
+          <AlertCircle className="w-12 h-12 text-brand mx-auto mb-4" />
+          <h2 className="text-lg font-bold text-ink mb-2">No Active Exam Data</h2>
+          <p className="text-xs text-muted mb-6 leading-relaxed">
             This exam has no available questions. Return to your dashboard to choose another paper.
           </p>
           <button
             onClick={onExit}
-            className="px-4 py-2 bg-[#173F3D] hover:bg-[#102B2A] text-white text-xs font-semibold rounded-xl transition-colors shadow-sm"
+            className="px-4 py-2 bg-button hover:bg-hover text-white text-xs font-semibold rounded-xl transition-colors"
           >
             Return to Dashboard
           </button>
@@ -203,30 +203,30 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
   });
 
   return (
-    <div className="bg-dark-950 text-slate-100 flex h-dvh flex-col overflow-hidden">
-      <header className="shrink-0 border-b border-sand-300 bg-white px-3 py-2.5 sm:px-5">
+    <div className="timed-exam text-ink flex h-dvh flex-col overflow-hidden">
+      <header className="shrink-0 border-b border-line bg-paper px-3 py-2.5 sm:px-5">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 md:flex-nowrap">
           <div className="flex min-w-0 flex-auto items-center gap-2 sm:gap-3 md:flex-1">
-            <div className="hidden shrink-0 rounded-lg bg-teal-800 p-2 text-white sm:block">
+            <div className="hidden shrink-0 rounded-lg bg-button p-2 text-white sm:block">
               <Award className="h-5 w-5" />
             </div>
-            <h1 title={quiz.quizTitle} className="mr-auto min-w-0 line-clamp-2 break-words text-sm font-bold leading-snug text-slate-100">
+            <h1 title={quiz.quizTitle} className="mr-auto min-w-0 line-clamp-2 break-words text-base font-bold leading-snug text-ink">
               {quiz.quizTitle || 'CBT Examination Portal'}
             </h1>
-            <span className="shrink-0 rounded-full border border-sand-300 bg-cream-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+            <span className="shrink-0 rounded-full border border-line bg-canvas px-2 py-0.5 text-[11px] font-semibold text-brand">
               {quiz.difficulty || 'Medium'}
             </span>
             <ThemeToggle />
           </div>
 
           <div className="grid w-full grid-cols-2 items-center gap-1.5 min-[480px]:flex min-[480px]:justify-between md:w-auto md:shrink-0">
-            <div className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-2 text-teal-900">
+            <div className="exam-clock" role="timer" aria-label="Time remaining" data-urgent={remaining <= 60}>
               <Clock className="h-4 w-4 shrink-0" />
               <span className="sr-only text-xs font-medium sm:not-sr-only">Time left</span>
               <span className="font-mono text-sm font-bold tabular-nums">{formatTime(remaining)}</span>
             </div>
             <button type="button" onClick={onExit} title="The countdown continues while you are away"
-              className="min-h-9 rounded-lg border border-sand-300 px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50">
+              className="min-h-9 rounded-lg border border-line px-2.5 text-xs font-semibold text-brand hover:bg-canvas">
               Leave exam
             </button>
             <button
@@ -234,14 +234,14 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
               aria-expanded={showQuestionPalette}
               aria-controls="exam-question-palette"
               onClick={() => setShowQuestionPalette(open => !open)}
-              className="min-h-9 rounded-lg border border-sand-300 px-2.5 text-xs font-semibold text-teal-800 hover:bg-cream-50 md:hidden"
+              className="min-h-9 rounded-lg border border-line px-2.5 text-xs font-semibold text-brand hover:bg-canvas md:hidden"
             >
               {showQuestionPalette ? 'Close questions' : 'Questions'}
             </button>
             <button
               type="button"
               onClick={() => setShowSubmitModal(true)}
-              className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-teal-800 px-2.5 text-xs font-semibold text-white hover:bg-teal-900"
+              className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-button px-2.5 text-xs font-semibold text-white hover:bg-hover"
             >
               <Send className="hidden h-4 w-4 sm:block" />
               <span>Submit exam</span>
@@ -252,27 +252,27 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
       {temporary && <p className="app-notice" role="status">Browser storage is unavailable. Keep this tab open and avoid refreshing until you submit.</p>}
 
       <div className="relative flex min-h-0 flex-1">
-        <main className={`${showQuestionPalette ? 'hidden' : 'flex'} min-w-0 flex-1 flex-col md:flex md:border-r md:border-sand-300`}>
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-sand-300 bg-cream-50 px-4 py-2.5 text-xs sm:px-6">
-            <h2 aria-live="polite" aria-atomic="true" className="text-sm font-bold text-slate-100">Question {currentIndex + 1} of {totalQuestions}</h2>
-            <span className="text-slate-300">
-              {rules.type} · Marks <strong className="text-emerald-800">+{rules.marks}</strong>
+        <main className={`${showQuestionPalette ? 'hidden' : 'flex'} min-w-0 flex-1 flex-col md:flex md:border-r md:border-line`}>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line bg-canvas px-4 py-2.5 text-xs sm:px-6">
+            <h2 aria-live="polite" aria-atomic="true" className="text-sm font-bold text-ink">Question {currentIndex + 1} of {totalQuestions}</h2>
+            <span className="text-body">
+              {rules.type} · Marks <strong className="text-mint-ink">+{rules.marks}</strong>
               <span className="mx-1.5" aria-hidden="true">·</span>
-              Penalty <strong className="text-rose-800">−{rules.negativeMarks}</strong>
+              Penalty <strong className="text-error">−{rules.negativeMarks}</strong>
             </span>
           </div>
 
           <div key={activeQuestionId} role="region" aria-label="Question and answer options" tabIndex={0}
             className="min-h-0 flex-1 overflow-y-auto">
-            <div className="max-w-3xl space-y-5 p-4 sm:p-7">
-              {activeQuestion.important && <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800"><Star size={15} aria-hidden="true" /> Important question</p>}
-              {activeQuestion.questionCode && <p className="break-all font-mono text-xs text-slate-300">Question ID {activeQuestion.questionCode}</p>}
-              <p className="whitespace-pre-wrap break-words text-base font-medium leading-relaxed text-slate-100">
+            <div className="question-body mx-auto max-w-3xl space-y-5">
+              {activeQuestion.important && <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-ink"><Star size={15} aria-hidden="true" /> Important question</p>}
+              {activeQuestion.questionCode && <p className="break-all font-mono text-xs text-body">Question ID {activeQuestion.questionCode}</p>}
+              <p className="question-stem">
                 {cleanQuestionStatement(activeQuestion.question, quiz?.sourceFiles)}
               </p>
               <QuestionImage url={activeQuestion.imageUrl} />
               <QuestionAnswerInput question={activeQuestion} value={userAnswers[activeQuestionId]} onChange={handleSelectOption} disabled={remaining === 0} />
-              {onToggleBookmark && <label className="flex w-fit items-center gap-2 text-sm font-semibold text-teal-800">
+              {onToggleBookmark && <label className="flex w-fit items-center gap-2 text-sm font-semibold text-brand">
                 <input type="checkbox" checked={Boolean(bookmarked?.[studyQuestionKey(activeQuestion)]?.bookmarked)}
                   onChange={() => onToggleBookmark(activeQuestion)} /> Mark as important
               </label>}
@@ -281,22 +281,22 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
           </div>
 
           {/* Bottom Controls Bar */}
-          <footer className="grid shrink-0 grid-cols-2 gap-2 border-t border-sand-300 bg-white p-2.5 sm:max-md:grid-cols-4 lg:flex lg:items-center lg:justify-between">
+          <footer className="grid shrink-0 grid-cols-2 gap-2 border-t border-line bg-paper p-2.5 sm:max-md:grid-cols-4 lg:flex lg:items-center lg:justify-between">
             <div className="contents lg:flex lg:items-center lg:gap-2">
               <button
                 type="button"
                 onClick={handleClearResponse}
                 disabled={userAnswers[activeQuestionId] === undefined}
-                className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-sand-300 px-2.5 text-xs font-semibold text-slate-200 hover:bg-cream-50 disabled:opacity-45"
+                className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-45"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+                <RotateCcw className="w-3.5 h-3.5 text-body" />
                 <span>Clear Response</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleMarkForReviewAndNext}
-                className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
+                className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-wash px-2.5 text-xs font-semibold text-brand hover:bg-wash"
               >
                 <Bookmark className="h-3.5 w-3.5 shrink-0" />
                 <span>{lastQuestion ? 'Mark for review' : 'Mark & next'}</span>
@@ -308,7 +308,7 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
                 type="button"
                 onClick={() => goToQuestion(currentIndex - 1)}
                 disabled={currentIndex === 0}
-                className="flex min-h-10 items-center justify-center gap-1 rounded-lg border border-sand-300 px-2.5 text-xs font-semibold text-slate-200 hover:bg-cream-50 disabled:opacity-45"
+                className="flex min-h-10 items-center justify-center gap-1 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-45"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Previous</span>
@@ -317,7 +317,7 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
               <button
                 type="button"
                 onClick={handleSaveAndNext}
-                className="flex min-h-10 items-center justify-center gap-1 rounded-lg bg-teal-800 px-3 text-xs font-semibold text-white hover:bg-teal-900"
+                className="flex min-h-10 items-center justify-center gap-1 rounded-lg bg-button px-3 text-xs font-semibold text-white hover:bg-hover"
               >
                 <span>{lastQuestion ? 'Save & review' : 'Save & next'}</span>
                 <ChevronRight className="w-4 h-4" />
@@ -329,61 +329,61 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
         <aside
           id="exam-question-palette"
           aria-label="Question navigation"
-          className={`${showQuestionPalette ? 'flex' : 'hidden'} min-w-0 flex-1 flex-col overflow-y-auto bg-white md:flex md:w-72 md:flex-none lg:w-80`}
+          className={`${showQuestionPalette ? 'flex' : 'hidden'} min-w-0 flex-1 flex-col overflow-y-auto bg-paper md:flex md:w-72 md:flex-none lg:w-80`}
         >
           {/* Color-Coded Status Legend */}
-          <div className="p-4 border-b border-slate-800 space-y-2 text-xs">
-            <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-              Question Palette Legend
+          <div className="p-4 border-b border-line space-y-2 text-xs">
+            <h4 className="text-xs font-semibold text-body mb-2">
+              Question status
             </h4>
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-md bg-cyan-600 text-white font-bold flex items-center justify-center text-[10px] shadow-sm shadow-cyan-600/20">
+                <span className="w-6 h-6 rounded-md bg-mint-wash text-mint-ink font-bold flex items-center justify-center text-xs">
                   {statusCounts.answered}
                 </span>
-                <span className="text-slate-300">Answered</span>
+                <span className="text-body">Answered</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-md bg-indigo-600 text-white font-bold flex items-center justify-center text-[10px] shadow-sm shadow-indigo-600/20">
+                <span className="w-6 h-6 rounded-md bg-amber-wash text-amber-ink font-bold flex items-center justify-center text-xs">
                   {statusCounts.marked}
                 </span>
-                <span className="text-slate-300">Marked for Review</span>
+                <span className="text-body">Marked for Review</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-md bg-slate-700 text-slate-200 font-bold flex items-center justify-center text-[10px]">
+                <span className="w-6 h-6 rounded-md bg-line text-ink font-bold flex items-center justify-center text-[11px]">
                   {statusCounts.not_answered}
                 </span>
-                <span className="text-slate-300">Not Answered</span>
+                <span className="text-body">Not Answered</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-md bg-dark-950 text-slate-500 border border-slate-800 font-bold flex items-center justify-center text-[10px]">
+                <span className="w-6 h-6 rounded-md bg-canvas text-muted border border-line font-bold flex items-center justify-center text-[11px]">
                   {statusCounts.not_visited}
                 </span>
-                <span className="text-slate-400">Not Visited</span>
+                <span className="text-body">Not Visited</span>
               </div>
             </div>
           </div>
 
           {/* Question Grid Buttons */}
           <div className="flex-1 p-4">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3">
-              Navigate to Question
+            <div className="text-xs font-semibold text-body mb-3">
+              Go to question
             </div>
-            <div className="grid grid-cols-5 gap-2.5">
+            <div className="question-grid">
               {questions.map((q, idx) => {
                 const qId = q.id ?? idx + 1;
                 const status = questionStatus[qId] || 'not_visited';
                 const isCurrent = idx === currentIndex;
 
-                let colorClass = 'bg-dark-950 text-slate-400 border-slate-800 hover:border-slate-700';
+                let colorClass = 'bg-canvas text-body border-line hover:border-line';
                 if (status === 'answered') {
-                  colorClass = 'bg-cyan-600 text-white border-cyan-500 shadow-sm shadow-cyan-600/20';
+                  colorClass = 'bg-mint-wash text-mint-ink border-mint-edge';
                 } else if (status === 'marked') {
-                  colorClass = 'bg-indigo-600 text-white border-indigo-500 shadow-sm shadow-indigo-600/20';
+                  colorClass = 'bg-amber-wash text-amber-ink border-amber-edge';
                 } else if (status === 'not_answered') {
-                  colorClass = 'bg-slate-700 text-slate-200 border-slate-600 shadow-sm';
+                  colorClass = 'bg-line text-ink border-line';
                 } else if (status === 'not_visited') {
-                  colorClass = 'bg-dark-950 text-slate-500 border-slate-800 hover:bg-dark-850';
+                  colorClass = 'bg-canvas text-muted border-line hover:bg-wash';
                 }
 
                 return (
@@ -393,8 +393,8 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
                     onClick={() => goToQuestion(idx)}
                     aria-current={isCurrent ? 'step' : undefined}
                     aria-label={'Question ' + (idx + 1) + ', ' + status.replaceAll('_', ' ')}
-                    className={`h-9 rounded-lg font-mono text-xs font-bold border transition-all flex items-center justify-center relative cursor-pointer ${colorClass} ${
-                      isCurrent ? 'ring-2 ring-teal-800 ring-offset-2 ring-offset-white' : ''
+                    className={`h-10 rounded-lg tabular-nums text-sm font-semibold border transition-colors flex items-center justify-center relative cursor-pointer ${colorClass} ${
+                      isCurrent ? 'ring-2 ring-brand ring-offset-2 ring-offset-paper' : ''
                     }`}
                   >
                     {idx + 1}
@@ -410,38 +410,38 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
       {/* Submit Confirmation Modal */}
       {showSubmitModal && (
         <ModalDialog label="Submit examination" onClose={() => setShowSubmitModal(false)} className="max-w-md">
-          <div className="bg-dark-900 border border-slate-700 rounded-2xl w-full shadow-2xl p-4 sm:p-6 space-y-4">
+          <div className="ui-panel w-full shadow-float p-4 sm:p-6 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-brand-500/10 text-brand-400 rounded-xl border border-brand-500/20">
+              <div className="p-2.5 bg-wash text-brand rounded-xl border border-brand/20">
                 <Shield className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="font-bold text-slate-100 text-base">Submit Examination?</h3>
-                <p className="text-xs text-slate-400">Review your attempt summary before final submission.</p>
+                <h3 className="font-bold text-ink text-base">Submit Examination?</h3>
+                <p className="text-xs text-body">Review your attempt summary before final submission.</p>
               </div>
             </div>
 
             {/* Summary Grid */}
-            <div className="grid gap-1 rounded-xl bg-dark-950 p-2 text-sm min-[430px]:grid-cols-2">
-              <div className="flex items-center justify-between p-2 rounded bg-dark-900">
-                <span className="text-slate-400">Total Questions:</span>
-                <strong className="text-slate-100 font-mono">{totalQuestions}</strong>
+            <div className="grid gap-1 rounded-xl bg-canvas p-2 text-sm min-[430px]:grid-cols-2">
+              <div className="flex items-center justify-between p-2 rounded bg-paper">
+                <span className="text-body">Total Questions:</span>
+                <strong className="text-ink font-mono">{totalQuestions}</strong>
               </div>
-              <div className="flex items-center justify-between p-2 rounded bg-dark-900">
-                <span className="text-emerald-800">Answered:</span>
-                <strong className="text-emerald-800 font-mono">{submittedAnswerCount}</strong>
+              <div className="flex items-center justify-between p-2 rounded bg-paper">
+                <span className="text-mint-ink">Answered:</span>
+                <strong className="text-mint-ink font-mono">{submittedAnswerCount}</strong>
               </div>
-              <div className="flex items-center justify-between p-2 rounded bg-dark-900">
-                <span className="text-rose-800">Unanswered:</span>
-                <strong className="text-rose-800 font-mono">{totalQuestions - submittedAnswerCount}</strong>
+              <div className="flex items-center justify-between p-2 rounded bg-paper">
+                <span className="text-error">Unanswered:</span>
+                <strong className="text-error font-mono">{totalQuestions - submittedAnswerCount}</strong>
               </div>
-              <div className="flex items-center justify-between p-2 rounded bg-dark-900">
-                <span className="text-blue-800">Marked for Review:</span>
-                <strong className="text-blue-800 font-mono">{statusCounts.marked}</strong>
+              <div className="flex items-center justify-between p-2 rounded bg-paper">
+                <span className="text-brand">Marked for Review:</span>
+                <strong className="text-brand font-mono">{statusCounts.marked}</strong>
               </div>
             </div>
 
-            <div className="text-xs text-amber-900 bg-amber-500/10 p-3 rounded-xl border border-amber-500/20">
+            <div className="text-xs text-amber-ink bg-amber-wash p-3 rounded-xl border border-amber-edge/20">
               Answers marked for review still count. You can’t change any answers after submission.
             </div>
 
@@ -450,14 +450,14 @@ function TimedExam({ quiz, onSubmitExam, onExit, accountKey, bookmarked, onToggl
                 type="button"
                 data-initial-focus
                 onClick={() => setShowSubmitModal(false)}
-                className="px-3 py-2 text-sm font-semibold text-teal-800 hover:bg-cream-50 rounded-xl"
+                className="px-3 py-2 text-sm font-semibold text-brand hover:bg-canvas rounded-xl"
               >
                 Resume Test
               </button>
               <button
                 type="button"
                 onClick={handleFinalSubmit}
-                className="px-4 py-2.5 bg-teal-800 hover:bg-teal-900 text-white text-sm font-semibold rounded-xl"
+                className="px-4 py-2.5 bg-button hover:bg-hover text-white text-sm font-semibold rounded-xl"
               >
                 Submit paper
               </button>

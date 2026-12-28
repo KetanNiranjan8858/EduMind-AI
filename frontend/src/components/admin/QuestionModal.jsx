@@ -347,18 +347,18 @@ export default function QuestionModal({
 
   return (
     <ModalDialog labelledBy="question-editor-title" onClose={saving ? undefined : onClose} className="max-w-3xl">
-      <div className="flex max-h-[calc(100dvh-1.5rem)] flex-col bg-white text-slate-100">
+      <div className="flex max-h-[calc(100dvh-1.5rem)] flex-col bg-paper text-ink">
         {/* Modal Header */}
-        <div className="shrink-0 p-3 sm:p-5 border-b border-[#E6DFD3] flex items-center justify-between gap-2 bg-[#FAF7F2]">
+        <div className="shrink-0 p-3 sm:p-5 border-b border-line flex items-center justify-between gap-2 bg-canvas">
           <div className="flex items-center gap-3">
-            <div className="shrink-0 w-9 h-9 rounded-xl bg-[#173F3D] text-white flex items-center justify-center shadow-xs">
-              <BookOpen className="w-5 h-5 text-[#FAF7F2]" />
+            <div className="shrink-0 w-9 h-9 rounded-xl bg-button text-white flex items-center justify-center">
+              <BookOpen className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h3 id="question-editor-title" className="text-sm font-bold text-[#1C1917]">
+              <h3 id="question-editor-title" className="text-sm font-bold text-ink">
                 {isEditing ? 'Edit question' : 'Add question'}
               </h3>
-              <p className="text-xs text-slate-300 mt-0.5 [overflow-wrap:anywhere]">
+              <p className="text-xs text-body mt-0.5 [overflow-wrap:anywhere]">
                 {exam.name} question bank
               </p>
             </div>
@@ -369,7 +369,7 @@ export default function QuestionModal({
             onClick={onClose}
             disabled={saving}
             aria-label="Close question editor"
-            className="p-1.5 text-[#78716C] hover:text-[#1C1917] hover:bg-[#E6DFD3]/40 rounded-xl transition-colors cursor-pointer"
+            className="p-1.5 text-muted hover:text-ink hover:bg-wash/40 rounded-xl transition-colors cursor-pointer"
             title="Close"
           >
             <X className="w-5 h-5" />
@@ -379,51 +379,51 @@ export default function QuestionModal({
         {/* Modal Body / Form */}
         <form onSubmit={handleSubmit} className="min-h-0 overflow-y-auto p-3 sm:p-6 space-y-5 [overflow-wrap:anywhere]">
           <fieldset disabled={extracting || isGeneratingAI || saving} className="min-w-0 space-y-5">
-          <section aria-label="Question image" className="space-y-3 rounded-xl border border-sand-300 bg-cream-50 p-3">
+          <section aria-label="Question image" className="space-y-3 rounded-xl border border-line bg-canvas p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 className="text-sm font-bold text-slate-100">Question image</h4>
-                <p className="text-xs text-slate-300">Attach a diagram or extract a text draft from a photo. PNG, JPEG, or WebP up to 8 MB.</p>
+                <h4 className="text-sm font-bold text-ink">Question image</h4>
+                <p className="text-xs text-body">Attach a diagram or extract a text draft from a photo. PNG, JPEG, or WebP up to 8 MB.</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <label className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-sand-300 bg-white px-2.5 text-xs font-semibold text-teal-800 focus-within:ring-2 focus-within:ring-teal-800">
+              <label className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 text-xs font-semibold text-brand focus-within:ring-2 focus-within:ring-brand">
                 <ImagePlus className="h-4 w-4" /> Choose image
                 <input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={choosePhoto} autoFocus={startWithPhoto} />
               </label>
-              <label className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-sand-300 bg-white px-2.5 text-xs font-semibold text-teal-800 focus-within:ring-2 focus-within:ring-teal-800">
+              <label className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 text-xs font-semibold text-brand focus-within:ring-2 focus-within:ring-brand">
                 <Camera className="h-4 w-4" /> Take photo
                 <input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" capture="environment" onChange={choosePhoto} />
               </label>
-              <button type="button" disabled={!photo || extracting || saving || dictating} onClick={extractPhoto} className="min-h-9 rounded-lg bg-teal-800 px-3 text-xs font-semibold text-white disabled:opacity-50">
+              <button type="button" disabled={!photo || extracting || saving || dictating} onClick={extractPhoto} className="min-h-9 rounded-lg bg-button px-3 text-xs font-semibold text-white disabled:opacity-50">
                 {extracting ? 'Extracting…' : 'Extract text with Gemini'}
               </button>
             </div>
             {(previewUrl || savedImage) && (
               <>
-                <img src={previewUrl || savedImage} alt="Question image preview" className="max-h-40 max-w-full rounded-lg border border-sand-300 bg-white object-contain" />
-                <label className="flex w-fit items-center gap-2 text-xs text-slate-200">
-                  <input type="checkbox" checked={keepImage} onChange={event => setKeepImage(event.target.checked)} className="accent-teal-800" />
+                <img src={previewUrl || savedImage} alt="Question image preview" className="max-h-40 max-w-full rounded-lg border border-line bg-paper object-contain" />
+                <label className="flex w-fit items-center gap-2 text-xs text-ink">
+                  <input type="checkbox" checked={keepImage} onChange={event => setKeepImage(event.target.checked)} className="accent-brand" />
                   Keep this image on the saved question
                 </label>
               </>
             )}
-            {draftNotice && <p role="status" className="text-xs font-semibold text-teal-900">{draftNotice}</p>}
+            {draftNotice && <p role="status" className="text-xs font-semibold text-ink">{draftNotice}</p>}
           </section>
           {errorMsg && (
-            <div role="alert" ref={errorNotice} className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+            <div role="alert" ref={errorNotice} className="p-3.5 rounded-xl bg-error-wash border border-error-edge text-error text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {/* Question Type: MCQ, MSQ, NAT */}
-          <div className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#E6DFD3] space-y-2">
+          <div className="p-3.5 rounded-2xl bg-canvas border border-line space-y-2">
             <div className="flex flex-wrap gap-1 items-center justify-between">
-              <label className="text-xs font-bold text-[#1C1917]">
+              <label className="text-xs font-bold text-ink">
                 Question Type & Exam Format
               </label>
-              <span className="text-[10px] text-[#78716C]">
+              <span className="text-[11px] text-muted">
                 {questionType === 'MCQ'
                   ? 'Single Choice • Standard Negative Marking'
                   : questionType === 'MSQ'
@@ -442,14 +442,14 @@ export default function QuestionModal({
                   type="button"
                   onClick={() => handleTypeSwitch(item.type)}
                   aria-pressed={questionType === item.type}
-                  className={`py-2 px-1 sm:px-3 rounded-xl transition-all cursor-pointer border text-center flex flex-col items-center justify-center gap-0.5 ${
+                  className={`py-2 px-1 sm:px-3 rounded-xl transition-colors cursor-pointer border text-center flex flex-col items-center justify-center gap-0.5 ${
                     questionType === item.type
-                      ? 'bg-[#173F3D] border-[#173F3D] text-white shadow-2xs'
-                      : 'bg-white border-[#E6DFD3] text-[#78716C] hover:text-[#1C1917]'
+                      ? 'bg-button border-brand text-white'
+                      : 'bg-paper border-line text-muted hover:text-ink'
                   }`}
                 >
                   <span className="text-xs font-bold">{item.title}</span>
-                  <span className={`text-[10px] ${questionType === item.type ? 'text-[#FAF7F2]/80' : 'text-[#78716C]'}`}>
+                  <span className={`text-[11px] ${questionType === item.type ? 'text-white/80' : 'text-muted'}`}>
                     {item.desc}
                   </span>
                 </button>
@@ -460,20 +460,20 @@ export default function QuestionModal({
           {/* Row 1: Exam & Subject Selection */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-bold text-[#1C1917] mb-1.5 block">
+              <label className="text-xs font-bold text-ink mb-1.5 block">
                 Target Exam Track
               </label>
-              <p className="rounded-xl border border-sand-300 bg-cream-50 px-3.5 py-2.5 text-xs font-semibold">{exam.name}</p>
+              <p className="rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-xs font-semibold">{exam.name}</p>
             </div>
 
             <div>
-              <label htmlFor={questionFieldId + '-subject'} className="text-xs font-bold text-[#1C1917] mb-1.5 block">
+              <label htmlFor={questionFieldId + '-subject'} className="text-xs font-bold text-ink mb-1.5 block">
                 Subject
               </label>
               <select id={questionFieldId + '-subject'} aria-label="Question subject"
                 value={subjectId}
                 onChange={event => { setSubjectId(event.target.value); setTopic(''); setCustomTopic(false); }}
-                className="w-full bg-[#FAF7F2] border border-[#E6DFD3] rounded-xl px-3.5 py-2.5 text-xs text-[#1C1917] focus:outline-none focus:border-[#173F3D]"
+                className="ui-field w-full px-3.5 py-2.5 text-xs focus:outline-none"
               >
                 {subjectsList.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -484,20 +484,20 @@ export default function QuestionModal({
             </div>
           </div>
 
-          <div className="rounded-xl border border-sand-300 bg-cream-50 p-3 text-xs">
-            <label className="inline-flex items-center gap-2 font-bold text-teal-900">
-              <input type="checkbox" className="h-4 w-4 accent-teal-800" checked={isPyq}
+          <div className="rounded-xl border border-line bg-canvas p-3 text-xs">
+            <label className="inline-flex items-center gap-2 font-bold text-ink">
+              <input type="checkbox" className="h-4 w-4 accent-brand" checked={isPyq}
                 onChange={event => setIsPyq(event.target.checked)} />
               Previous-year question (PYQ)
             </label>
             {isPyq && <>
               <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_2fr_1fr]">
                 <label className="font-semibold">Year
-                  <input className="mt-1 block min-h-10 w-full rounded-lg border border-sand-300 bg-white px-2"
+                  <input className="ui-field mt-1 block min-h-10 w-full px-2"
                     type="number" min="1900" max="2099" required placeholder="2026" value={year} onChange={event => setYear(event.target.value)} />
                 </label>
                 <label className="font-semibold">{isSsc ? 'Exam date / shift' : 'Paper / set'}
-                  <input className="mt-1 block min-h-10 w-full rounded-lg border border-sand-300 bg-white px-2"
+                  <input className="ui-field mt-1 block min-h-10 w-full px-2"
                     list={questionFieldId + '-sets'} maxLength={50} placeholder={isSsc ? '15 July, Shift 1' : 'CS1 or CS2'}
                     required value={paper} onChange={event => setPaper(event.target.value)} />
                   <datalist id={questionFieldId + '-sets'}>
@@ -505,19 +505,19 @@ export default function QuestionModal({
                   </datalist>
                 </label>
                 <label className="font-semibold">Question no.
-                  <input className="mt-1 block min-h-10 w-full rounded-lg border border-sand-300 bg-white px-2"
+                  <input className="ui-field mt-1 block min-h-10 w-full px-2"
                     type="number" min="1" max="100" required value={paperNumber} onChange={event => setPaperNumber(event.target.value)} />
                 </label>
               </div>
-              <p className="mt-2 text-slate-300">Use the original question number. This question will appear in the shared bank and its PYQ set.</p>
+              <p className="mt-2 text-body">Use the original question number. This question will appear in the shared bank and its PYQ set.</p>
             </>}
           </div>
 
           {/* Row 2: Topic & Difficulty */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor={questionFieldId + (topicChoices.length ? '-saved-topic' : '-topic')} className="text-xs font-bold text-[#1C1917] mb-1.5 block">Specific Topic</label>
-              {topicsUnavailable && <p role="status" className="text-xs text-slate-300">Saved topics could not load. Type a topic below.</p>}
+              <label htmlFor={questionFieldId + (topicChoices.length ? '-saved-topic' : '-topic')} className="text-xs font-bold text-ink mb-1.5 block">Specific Topic</label>
+              {topicsUnavailable && <p role="status" className="text-xs text-body">Saved topics could not load. Type a topic below.</p>}
               {topicChoices.length > 0 && (
                 <select id={questionFieldId + '-saved-topic'} value={typingTopic ? 'custom' : matchedTopic < 0 ? '' : String(matchedTopic)}
                   onChange={event => {
@@ -525,7 +525,7 @@ export default function QuestionModal({
                     setCustomTopic(value === 'custom');
                     setTopic(value === '' || value === 'custom' ? '' : topicChoices[Number(value)]);
                   }}
-                  className="w-full bg-[#FAF7F2] border border-[#E6DFD3] rounded-xl px-3.5 py-2.5 text-xs text-[#1C1917] focus:outline-none focus:border-[#173F3D]">
+                  className="ui-field w-full px-3.5 py-2.5 text-xs focus:outline-none">
                   <option value="">Choose a saved topic</option>
                   {topicChoices.map((name, index) => <option value={index} key={name}>{name}</option>)}
                   <option value="custom">Type a new topic</option>
@@ -536,12 +536,12 @@ export default function QuestionModal({
                 placeholder="e.g. Multi-level Paging, Graph Theory, B-Trees"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                className="mt-1 w-full bg-[#FAF7F2] border border-[#E6DFD3] rounded-xl px-3.5 py-2.5 text-xs text-[#1C1917] focus:outline-none focus:border-[#173F3D]"
+                className="ui-field mt-1 w-full px-3.5 py-2.5 text-xs focus:outline-none"
               />}
             </div>
 
             <div>
-              <label className="text-xs font-bold text-[#1C1917] mb-1.5 block">
+              <label className="text-xs font-bold text-ink mb-1.5 block">
                 Difficulty Level
               </label>
               <div role="group" aria-label="Difficulty level" className="grid grid-cols-3 gap-2">
@@ -551,10 +551,10 @@ export default function QuestionModal({
                     type="button"
                     onClick={() => setDifficulty(diff)}
                     aria-pressed={difficulty === diff}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer border ${
                       difficulty === diff
-                        ? 'bg-[#173F3D] border-[#173F3D] text-white shadow-2xs'
-                        : 'bg-[#FAF7F2] border-[#E6DFD3] text-[#78716C] hover:text-[#1C1917]'
+                        ? 'bg-button border-brand text-white'
+                        : 'bg-canvas border-line text-muted hover:text-ink'
                     }`}
                   >
                     {diff}
@@ -565,12 +565,12 @@ export default function QuestionModal({
           </div>
 
           {/* Row 3: Question Marks & Negative Marking Scheme */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-[#FAF7F2] border border-[#E6DFD3]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-canvas border border-line">
             {/* Positive Marks */}
             <div>
-              <label className="text-xs font-bold text-[#1C1917] mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-bold text-ink mb-1.5 flex items-center justify-between">
                 <span>Awarded Marks (+Score)</span>
-                <span className="text-[10px] text-[#78716C]">Score for correct response</span>
+                <span className="text-[11px] text-muted">Score for correct response</span>
               </label>
               <div role="group" aria-label="Awarded marks" className="grid grid-cols-2 gap-2">
                 {[1, 2].map((m) => (
@@ -586,10 +586,10 @@ export default function QuestionModal({
                         setNegativeMarks(0.66);
                       }
                     }}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer border flex items-center justify-center gap-1.5 ${
+                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer border flex items-center justify-center gap-1.5 ${
                       Number(marks) === m
-                        ? 'bg-[#173F3D] border-[#173F3D] text-white shadow-2xs'
-                        : 'bg-white border-[#E6DFD3] text-[#78716C] hover:text-[#1C1917]'
+                        ? 'bg-button border-brand text-white'
+                        : 'bg-paper border-line text-muted hover:text-ink'
                     }`}
                   >
                     <span>+{m} Mark{m > 1 ? 's' : ''}</span>
@@ -600,9 +600,9 @@ export default function QuestionModal({
 
             {/* Negative Marking Deduction */}
             <div>
-              <label className="text-xs font-bold text-[#1C1917] mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-bold text-ink mb-1.5 flex items-center justify-between">
                 <span>Negative Marking Penalty</span>
-                <span className="text-[10px] text-rose-600 font-semibold">Deduction on wrong choice</span>
+                <span className="text-[11px] text-error font-semibold">Deduction on wrong choice</span>
               </label>
               <div role="group" aria-label="Negative marking penalty" className="flex flex-wrap items-center gap-2">
                 <div className="grid grid-cols-3 gap-1.5 flex-1 basis-44">
@@ -616,10 +616,10 @@ export default function QuestionModal({
                       type="button"
                       onClick={() => setNegativeMarks(val)}
                       aria-pressed={Number(negativeMarks) === val}
-                      className={`py-2 px-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer border text-center ${
+                      className={`py-2 px-1 rounded-xl text-[11px] font-bold transition-colors cursor-pointer border text-center ${
                         Number(negativeMarks) === val
-                          ? 'bg-rose-50 border-rose-300 text-rose-700 shadow-2xs font-extrabold'
-                          : 'bg-white border-[#E6DFD3] text-[#78716C] hover:text-[#1C1917]'
+                          ? 'bg-error-wash border-error-edge text-error font-extrabold'
+                          : 'bg-paper border-line text-muted hover:text-ink'
                       }`}
                     >
                       {label}
@@ -636,7 +636,7 @@ export default function QuestionModal({
                     aria-label="Exact negative mark penalty"
                     value={negativeMarks}
                     onChange={(e) => setNegativeMarks(e.target.value)}
-                    className="w-full bg-white border border-[#E6DFD3] rounded-xl px-2.5 py-2 text-xs text-[#1C1917] font-mono font-bold text-center focus:outline-none focus:border-[#173F3D]"
+                    className="ui-field w-full px-2.5 py-2 text-xs font-mono font-bold text-center focus:outline-none"
                     title="Exact negative mark penalty (e.g. 0.33, 0.66, 0)"
                   />
                 </div>
@@ -647,11 +647,11 @@ export default function QuestionModal({
           {/* Question Text */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor={questionFieldId} className="text-sm font-bold text-[#1C1917]">Question Statement</label>
+              <label htmlFor={questionFieldId} className="text-sm font-bold text-ink">Question Statement</label>
               {dictation.supported && <div className="flex flex-wrap items-center gap-2">
                 <select aria-label="Dictation language" value={dictationLanguage} disabled={dictating || saving}
                   onChange={event => setDictationLanguage(event.target.value)}
-                  className="min-h-9 rounded-lg border border-sand-300 bg-white px-2 text-xs text-teal-900 disabled:opacity-60">
+                  className="ui-field min-h-9 px-2 text-xs disabled:opacity-60">
                   <option value="en-IN">English (India)</option>
                   <option value="hi-IN">Hindi</option>
                 </select>
@@ -659,14 +659,14 @@ export default function QuestionModal({
                   aria-describedby={questionFieldId + '-dictation-help'}
                   onClick={dictating ? dictation.stop : () => dictation.start(dictationLanguage)}
                   className={'inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold disabled:opacity-60 ' +
-                    (dictating ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-teal-200 bg-teal-50 text-teal-900 hover:bg-teal-100')}>
+                    (dictating ? 'border-error-edge bg-error-wash text-error' : 'border-line bg-wash text-ink hover:bg-wash')}>
                   {dictating ? <Square size={14} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
                   {dictation.status === 'stopping' ? 'Finishing…' : dictation.status === 'starting' ? 'Cancel dictation' : dictating ? 'Stop dictation' : 'Dictate question'}
                 </button>
               </div>}
             </div>
-            {initialQuestion?.questionCode && <p className="break-all font-mono text-xs text-teal-900">Question ID {initialQuestion.questionCode}</p>}
-            <p id={questionFieldId + '-dictation-help'} className="text-xs text-slate-300">
+            {initialQuestion?.questionCode && <p className="break-all font-mono text-xs text-ink">Question ID {initialQuestion.questionCode}</p>}
+            <p id={questionFieldId + '-dictation-help'} className="text-xs text-body">
               {dictation.supported ? 'Dictation adds text at the end of your question. Your browser may send audio to its speech service.'
                 : 'In-app dictation is unavailable in this browser. Type here or use your keyboard’s dictation.'}
             </p>
@@ -676,24 +676,24 @@ export default function QuestionModal({
               placeholder="Enter complete technical question, numerical problem, or conceptual query..."
               value={questionText}
               onChange={(e) => setQuestionText(e.target.value)}
-              className="w-full bg-[#FAF7F2] border border-[#E6DFD3] rounded-xl p-3.5 text-xs text-[#1C1917] focus:outline-none focus:border-[#173F3D] leading-relaxed font-sans"
+              className="ui-field w-full p-3.5 text-xs focus:outline-none leading-relaxed font-sans"
               required
             />
-            {dictation.error && <p role="alert" className="text-xs font-semibold text-rose-800">{dictation.error}</p>}
-            <p role="status" className={dictating ? 'text-xs font-semibold text-teal-900' : 'sr-only'}>
+            {dictation.error && <p role="alert" className="text-xs font-semibold text-error">{dictation.error}</p>}
+            <p role="status" className={dictating ? 'text-xs font-semibold text-ink' : 'sr-only'}>
               {dictation.status === 'starting' ? 'Waiting for microphone access…' : dictation.status === 'listening' ? 'Listening… Speak your question, then stop dictation.'
                 : dictation.status === 'stopping' ? 'Finishing dictation…' : ''}
             </p>
-            {dictation.interim && <p className="break-words text-xs text-slate-300">{dictation.interim}</p>}
+            {dictation.interim && <p className="break-words text-xs text-body">{dictation.interim}</p>}
           </div>
 
           {/* Options / Answer Input based on Question Type */}
           {questionType === 'NAT' ? (
             /* Numerical Answer Input for NAT */
-            <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#E6DFD3] space-y-2">
-              <label htmlFor={questionFieldId + '-nat'} className="text-xs font-bold text-[#1C1917] flex flex-wrap gap-1 items-center justify-between">
+            <div className="p-4 rounded-2xl bg-canvas border border-line space-y-2">
+              <label htmlFor={questionFieldId + '-nat'} className="text-xs font-bold text-ink flex flex-wrap gap-1 items-center justify-between">
                 <span>Numerical Correct Answer Key (NAT)</span>
-                <span className="text-[10px] text-emerald-700 font-semibold">Candidates input via on-screen keypad</span>
+                <span className="text-[11px] text-mint-ink font-semibold">Candidates input via on-screen keypad</span>
               </label>
               <input
                 id={questionFieldId + '-nat'}
@@ -701,10 +701,10 @@ export default function QuestionModal({
                 placeholder="e.g. 42 or 3.14 or -0.5"
                 value={natAnswer}
                 onChange={(e) => setNatAnswer(e.target.value)}
-                className="w-full bg-white border border-[#E6DFD3] rounded-xl px-4 py-2.5 text-sm font-mono font-bold text-[#173F3D] focus:outline-none focus:border-[#173F3D]"
+                className="ui-field w-full px-4 py-2.5 text-sm font-mono font-bold text-brand focus:outline-none"
                 required
               />
-              <p className="text-[11px] text-[#78716C] leading-relaxed">
+              <p className="text-[11px] text-muted leading-relaxed">
                 Enter a number, a range like 2.1 to 2.3, or alternatives like 2 OR 4.
               </p>
             </div>
@@ -712,12 +712,12 @@ export default function QuestionModal({
             /* Multiple Choice Options A, B, C, D (MCQ single select or MSQ multi select) */
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-1">
-                <label className="text-xs font-bold text-[#1C1917]">
+                <label className="text-xs font-bold text-ink">
                   {questionType === 'MSQ'
                     ? 'Select all correct answers'
                     : 'Multiple Choice Options (Select 1 correct option)'}
                 </label>
-                <span className="text-[11px] text-[#78716C]">
+                <span className="text-[11px] text-muted">
                   {questionType === 'MSQ'
                     ? `${msqAnswers.length} option(s) marked correct (${msqAnswers.join(', ')})`
                     : correctAnswer ? `Option ${correctAnswer} is marked correct` : 'Select the correct answer'}
@@ -726,7 +726,7 @@ export default function QuestionModal({
 
               {(isPyq || specialKey) && <label className="block text-xs font-semibold">
                 Alternative answer key (optional)
-                <input type="text" className="mt-1 block min-h-10 w-full rounded-lg border border-sand-300 bg-white px-2"
+                <input type="text" className="ui-field mt-1 block min-h-10 w-full px-2"
                   placeholder="C OR D, A,C,D OR C,D, or MTA for marks to all" value={specialKey}
                   onChange={event => setSpecialKey(event.target.value)} />
                 <span className="block mt-1">Overrides the selected options. Clear this field to use the choices below.</span>
@@ -744,8 +744,8 @@ export default function QuestionModal({
                       key={key}
                       className={`min-w-0 px-2 py-1 rounded-xl border flex items-center gap-2 ${
                         isCorrect
-                          ? 'bg-[#E5ECEB] border-[#173F3D] text-[#173F3D] shadow-2xs'
-                          : 'bg-[#FAF7F2] border-[#E6DFD3] hover:border-[#DCD2C0]'
+                          ? 'bg-wash border-brand text-brand'
+                          : 'bg-canvas border-line hover:border-line'
                       }`}
                     >
                       <label className="flex min-h-10 cursor-pointer items-center gap-2 px-1 text-sm font-bold">
@@ -757,7 +757,7 @@ export default function QuestionModal({
                           aria-label={`Mark option ${key} correct`}
                           value={key}
                           onChange={() => questionType === 'MSQ' ? toggleMsqOption(key) : setCorrectAnswer(key)}
-                          className="h-4 w-4 accent-teal-800"
+                          className="h-4 w-4 accent-brand"
                         />
                         {key}
                       </label>
@@ -767,12 +767,12 @@ export default function QuestionModal({
                         placeholder={`Option ${key} text...`}
                         value={value}
                         onChange={(e) => setter(e.target.value)}
-                        className="min-h-10 min-w-0 flex-1 rounded bg-transparent px-1 text-xs text-[#1C1917] focus-visible:outline-teal-800 font-medium"
+                        className="min-h-10 min-w-0 flex-1 rounded bg-transparent px-1 text-xs text-ink focus-visible:outline-brand font-medium"
                         required={questionType !== 'NAT'}
                       />
                       {isCorrect && (
-                        <span aria-hidden="true" className="text-[10px] font-bold text-[#173F3D] shrink-0 flex items-center gap-1">
-                          <CheckCircle2 className="w-4 h-4 text-[#173F3D]" />
+                        <span aria-hidden="true" className="text-[11px] font-bold text-brand shrink-0 flex items-center gap-1">
+                          <CheckCircle2 className="w-4 h-4 text-brand" />
                           <span className="hidden md:inline">Correct</span>
                         </span>
                       )}
@@ -786,24 +786,24 @@ export default function QuestionModal({
           {/* Explanation & Solution */}
           <div>
             <div className="flex items-center justify-between mb-1.5 flex-wrap gap-2">
-              <label htmlFor={questionFieldId + '-solution'} className="text-xs font-bold text-[#1C1917] block">
+              <label htmlFor={questionFieldId + '-solution'} className="text-xs font-bold text-ink block">
                 Detailed solution {isEditing && !initialQuestion.explanation && '(optional)'}
               </label>
               <button
                 type="button"
                 onClick={handleAIGenerateExplanation}
                 disabled={isGeneratingAI || dictating || !questionText.trim()}
-                className="px-2.5 py-1 bg-[#173F3D] hover:bg-[#102B2A] text-white disabled:opacity-40 rounded-lg text-[11px] font-bold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                className="px-2.5 py-1 bg-button hover:bg-hover text-white disabled:opacity-40 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 title="Generate concise 5-10 line step-by-step solution using Gemini AI"
               >
                 {isGeneratingAI ? (
                   <>
-                    <Loader2 className="w-3 h-3 animate-spin text-amber-300" />
+                    <Loader2 className="w-3 h-3 animate-spin text-amber-ink" />
                     <span>AI Generating (5-10 lines)...</span>
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-3 h-3 text-amber-300" />
+                    <Sparkles className="w-3 h-3 text-amber-ink" />
                     <span>✨ AI Generate (5-10 lines max)</span>
                   </>
                 )}
@@ -815,26 +815,26 @@ export default function QuestionModal({
               placeholder="Enter solution derivation (or click '✨ AI Generate (5-10 lines max)' for a concise 5 to 10 line explanation)..."
               value={explanation}
               onChange={(e) => setExplanation(e.target.value)}
-              className="w-full bg-[#FAF7F2] border border-[#E6DFD3] rounded-xl p-3.5 text-xs text-[#1C1917] focus:outline-none focus:border-[#173F3D] leading-relaxed font-sans"
+              className="ui-field w-full p-3.5 text-xs focus:outline-none leading-relaxed font-sans"
               required={!isEditing || Boolean(initialQuestion.explanation)}
             />
           </div>
 
           </fieldset>
           {/* Modal Footer */}
-          <div className="pt-3 border-t border-[#E6DFD3] flex flex-wrap items-center justify-end gap-3">
+          <div className="pt-3 border-t border-line flex flex-wrap items-center justify-end gap-3">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="px-4 py-2 bg-[#FAF7F2] hover:bg-[#F2EAE0] text-[#1C1917] border border-[#E6DFD3] rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+              className="px-4 py-2 bg-canvas hover:bg-wash text-ink border border-line rounded-xl text-xs font-semibold transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving || extracting || isGeneratingAI || dictating}
-              className="px-5 py-2.5 bg-[#173F3D] hover:bg-[#102B2A] disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs cursor-pointer transition-all"
+              className="px-5 py-2.5 bg-button hover:bg-hover disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors"
             >
               {saving ? (
                 <>

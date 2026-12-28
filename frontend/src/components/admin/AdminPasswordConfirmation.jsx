@@ -75,23 +75,23 @@ export function AdminPasswordConfirmation({ account, children }) {
       {children}
       <dialog ref={dialog} aria-labelledby="admin-password-title" aria-describedby="admin-password-description"
         onCancel={event => { event.preventDefault(); cancel(); }}
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-sand-300 bg-white p-5 text-slate-100 shadow-xl backdrop:bg-black/55">
+        className="m-auto w-[calc(100%-2rem)] max-w-sm ui-panel p-5 text-ink shadow-xl backdrop:bg-black/55">
         <form onSubmit={submit} className="space-y-4">
           <div>
             <h2 id="admin-password-title" className="text-lg font-bold">Confirm with your password</h2>
             <p id="admin-password-description" className="mt-1 text-sm">{description}</p>
-            <p className="mt-1 break-all text-xs text-slate-300">{account.email}</p>
+            <p className="mt-1 break-all text-xs text-body">{account.email}</p>
           </div>
           <label className="block space-y-1 text-sm font-semibold">
             <span>Current password</span>
             <input type="password" autoComplete="current-password" value={password} required maxLength={256}
               onChange={event => setPassword(event.target.value)} readOnly={busy}
-              className="block w-full rounded-lg border border-sand-300 bg-white px-3 py-2 focus-visible:outline-teal-800" />
+              className="ui-field block w-full px-3 py-2 focus-visible:outline-brand" />
           </label>
-          {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
+          {error && <p role="alert" className="text-sm text-error">{error}</p>}
           <div className="flex justify-end gap-2">
-            <button type="button" disabled={busy} onClick={cancel} className="rounded-lg border border-sand-300 px-3 py-2 text-sm font-semibold">Cancel</button>
-            <button type="submit" disabled={busy} className="rounded-lg bg-teal-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Confirming…' : 'Confirm change'}</button>
+            <button type="button" disabled={busy} onClick={cancel} className="rounded-lg border border-line px-3 py-2 text-sm font-semibold">Cancel</button>
+            <button type="submit" disabled={busy} className="rounded-lg bg-button px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Confirming…' : 'Confirm change'}</button>
           </div>
         </form>
       </dialog>

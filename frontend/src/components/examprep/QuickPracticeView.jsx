@@ -9,8 +9,8 @@ import QuestionImage from '../QuestionImage';
 import ThemeToggle from '../ThemeToggle';
 import ReportQuestionButton from './ReportQuestionButton';
 
-const primary = 'min-h-10 rounded-xl bg-teal-800 px-4 text-sm font-semibold text-white hover:bg-teal-900 disabled:opacity-50';
-const secondary = 'min-h-10 rounded-xl border border-sand-300 bg-white px-4 text-sm font-semibold text-teal-800 hover:bg-cream-50';
+const primary = 'ui-primary';
+const secondary = 'ui-secondary';
 
 export default function QuickPracticeView({ quiz, initialDraft, onSaveDraft, onExit, onFinish, bookmarked, onToggleBookmark }) {
   const [index, setIndex] = useState(initialDraft?.index ?? 0);
@@ -48,35 +48,35 @@ export default function QuickPracticeView({ quiz, initialDraft, onSaveDraft, onE
   }
 
   return (
-    <main className="min-h-dvh bg-cream-50 px-3 py-4 text-slate-100 sm:px-6 sm:py-8">
+    <main className="min-h-dvh bg-canvas px-3 py-4 text-ink sm:px-6 sm:py-8">
       <div className="mx-auto max-w-3xl space-y-4">
         <header className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 break-words">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-teal-900">{quiz.quizTitle}</h1>
-            <p aria-live="polite" aria-atomic="true" className="text-sm text-slate-300">Question {index + 1} of {quiz.questions.length}{subject ? ' · ' + subject : ''}</p>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-ink">{quiz.quizTitle}</h1>
+            <p aria-live="polite" aria-atomic="true" className="text-sm text-body">Question {index + 1} of {quiz.questions.length}{subject ? ' · ' + subject : ''}</p>
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <button type="button" className={secondary} onClick={onExit}>Exit practice</button>
           </div>
         </header>
-        <progress className="block h-2 w-full accent-teal-800" aria-label="Practice progress" value={index + Number(checked)} max={quiz.questions.length} />
-        <section className="space-y-5 rounded-2xl border border-sand-300 bg-white p-4 shadow-sm sm:p-6">
-          {question.important && <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800"><Star size={15} aria-hidden="true" /> Important question</p>}
-          {question.questionCode && <p className="break-all font-mono text-xs text-slate-300">Question ID {question.questionCode}</p>}
-          <p className="min-w-0 whitespace-pre-wrap break-words text-lg font-semibold leading-relaxed sm:text-xl">{cleanQuestionStatement(question.question)}</p>
+        <progress className="study-bar" aria-label="Practice progress" value={index + Number(checked)} max={quiz.questions.length} />
+        <section className="space-y-5 ui-panel p-4 sm:p-6">
+          {question.important && <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-ink"><Star size={15} aria-hidden="true" /> Important question</p>}
+          {question.questionCode && <p className="break-all font-mono text-xs text-body">Question ID {question.questionCode}</p>}
+          <p className="question-stem">{cleanQuestionStatement(question.question)}</p>
           <QuestionImage url={question.imageUrl} />
           <QuestionAnswerInput question={question} value={answer} disabled={checked}
             onChange={value => setAnswers(previous => ({ ...previous, [id]: value }))} />
-          <label className="flex w-fit items-center gap-2 text-sm font-semibold text-teal-800">
+          <label className="flex w-fit items-center gap-2 text-sm font-semibold text-brand">
             <input type="checkbox" checked={saved} onChange={() => onToggleBookmark(question)} /> Mark as important
           </label>
           {feedback && (
-            <div aria-live="polite" className="space-y-2 rounded-xl border border-sand-300 bg-cream-50 p-4 text-sm">
-              <p className="font-bold text-teal-800">{feedback.isCorrect ? 'Correct' : feedback.isAttempted ? 'Incorrect' : 'Skipped'}</p>
+            <div aria-live="polite" className="space-y-2 rounded-xl border border-line bg-canvas p-4 text-sm">
+              <p className="font-bold" data-feedback={feedback.isCorrect ? "success" : feedback.isAttempted ? "error" : "skip"}>{feedback.isCorrect ? 'Correct' : feedback.isAttempted ? 'Incorrect' : 'Skipped'}</p>
               <p>Correct answer <strong>{feedback.correctAnswer}</strong></p>
               <FormattedChatMessage content={feedback.explanation} />
-              <a className="inline-block font-semibold text-teal-800 underline" href={examPrepPath(quiz.track, 'library') + (subject ? '?subject=' + encodeURIComponent(subject) : '')}
+              <a className="inline-block font-semibold text-brand underline" href={examPrepPath(quiz.track, 'library') + (subject ? '?subject=' + encodeURIComponent(subject) : '')}
                 target="_blank" rel="noreferrer">Related notes and PYQ books (new tab)</a>
             </div>
           )}

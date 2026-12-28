@@ -34,7 +34,7 @@ const PdfPagePreview = memo(function PdfPagePreview({ page, title, preview, rati
   }, [image]);
 
   return (
-    <li className="relative bg-white shadow-sm" style={{ aspectRatio: ratio }} aria-label={'Page ' + page}>
+    <li className="relative bg-paper" style={{ aspectRatio: ratio }} aria-label={'Page ' + page}>
       {preview?.error || (imageUrl && failedUrl === imageUrl) ? (
         <div className="absolute inset-0 flex flex-wrap content-start items-center gap-2 overflow-auto p-4 text-sm">
           <p role="alert">{preview?.error || 'This page couldn’t be displayed.'}</p>
@@ -213,11 +213,11 @@ export default function LibraryPdfReader({ resource, onClose }) {
 
   return (
     <dialog ref={dialog} onClose={onClose} onCancel={handleCancel} aria-labelledby="library-reader-title"
-      className={'fixed inset-0 m-auto overflow-hidden bg-white p-0 text-teal-900 backdrop:bg-black/60 print:hidden ' + (screenMode === 'expanded'
+      className={'fixed inset-0 m-auto overflow-hidden bg-paper p-0 text-ink backdrop:bg-black/60 print:hidden ' + (screenMode === 'expanded'
         ? 'h-dvh w-full max-h-none max-w-none border-0'
-        : 'h-[92dvh] w-[calc(100%_-_1rem)] max-w-5xl rounded-2xl border border-sand-300 shadow-xl')}>
-      <div ref={reader} className="flex h-full flex-col bg-white">
-        <div className="shrink-0 max-h-[50dvh] overflow-y-auto space-y-2 border-b border-sand-300 bg-cream-50 px-3 py-2 sm:px-4">
+        : 'h-[92dvh] w-[calc(100%_-_1rem)] max-w-5xl rounded-2xl border border-line shadow-xl')}>
+      <div ref={reader} className="flex h-full flex-col bg-paper">
+        <div className="shrink-0 max-h-[50dvh] overflow-y-auto space-y-2 border-b border-line bg-canvas px-3 py-2 sm:px-4">
           <div className="flex items-center justify-between gap-2">
             <h2 id="library-reader-title" title={resource.title} className="line-clamp-2 min-w-0 break-words text-base font-bold">{resource.title}</h2>
             <div className="flex shrink-0 items-center gap-2">
@@ -236,7 +236,7 @@ export default function LibraryPdfReader({ resource, onClose }) {
             <label className="inline-flex items-center gap-1.5 text-sm">
               Page
               <input type="number" required min="1" max={pageCount || 1} disabled={!pageCount} value={pageInput ?? current} onChange={event => setPageInput(event.target.value)}
-                className="w-[4.25rem] rounded-lg border border-sand-300 bg-white px-2 py-1" />
+                className="ui-field w-[4.25rem] px-2 py-1" />
             </label>
             <span className="text-sm" aria-live="polite">of {pageCount || '…'}</span>
             <button type="submit" className="prep-secondary disabled:opacity-50" disabled={!pageCount}>Go</button>
@@ -257,7 +257,7 @@ export default function LibraryPdfReader({ resource, onClose }) {
           </form>
         </div>
         <div ref={pageArea} role="region" aria-label="PDF pages" tabIndex={0} onScroll={updateVisiblePages}
-          className={'min-h-0 flex-1 overflow-y-scroll overscroll-contain bg-[#eeeae2] p-2 [scrollbar-gutter:stable] sm:p-4 ' +
+          className={'min-h-0 flex-1 overflow-y-scroll overscroll-contain bg-line p-2 [scrollbar-gutter:stable] sm:p-4 ' +
             (zoom > 100 ? 'overflow-x-auto' : 'overflow-x-hidden')}>
           <ol ref={pageList} className="mx-auto grid gap-4" style={{ width: `calc(min(100%, 70rem) * ${zoom / 100})` }}>
             {Array.from({ length: pageCount || 1 }, (_, index) => {

@@ -20,15 +20,15 @@ export default function CandidateMobileForm({ onSaved, onSignOut }) {
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-cream-100 p-5 text-teal-900">
-      <form onSubmit={save} className="w-full max-w-md space-y-4 rounded-2xl border border-sand-300 bg-white p-6">
+    <main className="grid min-h-dvh place-items-center bg-canvas p-5 text-ink">
+      <form onSubmit={save} className="w-full max-w-md space-y-4 ui-panel p-6">
         <h1 className="flex items-center gap-2 text-xl font-bold"><Phone size={19} aria-hidden="true" /> Add your mobile number</h1>
         <p className="text-sm">Save a contact number to continue. You can update it in My Profile.</p>
         <label className="block text-sm font-semibold">Mobile number (10 digits)
           <input type="tel" name="mobileNumber" autoComplete="tel-national" inputMode="numeric" pattern="[0-9]{10}" required
-            className="mt-1 block w-full rounded-lg border border-sand-300 bg-white px-3 py-2" />
+            className="ui-field mt-1 block w-full px-3 py-2" />
         </label>
-        {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
+        {error && <p role="alert" className="text-sm text-error">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="submit" className="prep-primary" disabled={busy}>{busy ? 'Saving…' : 'Save and continue'}</button>
           <button type="button" className="prep-secondary" onClick={onSignOut} disabled={busy}>Sign out</button>

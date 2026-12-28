@@ -3,11 +3,11 @@ import React, { useState } from 'react';
 import { X, Layers, Sparkles, Loader2, BookOpen, Code, Cpu, Database, Compass } from 'lucide-react';
 
 const COLORS = [
-  { id: 'indigo', label: 'Indigo', bg: 'bg-indigo-500', ring: 'ring-indigo-400' },
-  { id: 'emerald', label: 'Emerald', bg: 'bg-emerald-500', ring: 'ring-emerald-400' },
-  { id: 'amber', label: 'Amber', bg: 'bg-amber-500', ring: 'ring-amber-400' },
-  { id: 'rose', label: 'Rose', bg: 'bg-rose-500', ring: 'ring-rose-400' },
-  { id: 'cyan', label: 'Cyan', bg: 'bg-cyan-500', ring: 'ring-cyan-400' }
+  { id: 'indigo', label: 'Indigo', bg: 'bg-button', ring: 'ring-brand' },
+  { id: 'emerald', label: 'Emerald', bg: 'bg-mint', ring: 'ring-mint-edge' },
+  { id: 'amber', label: 'Amber', bg: 'bg-amber', ring: 'ring-amber-edge' },
+  { id: 'rose', label: 'Rose', bg: 'bg-rose', ring: 'ring-error-edge' },
+  { id: 'cyan', label: 'Cyan', bg: 'bg-button', ring: 'ring-brand' }
 ];
 
 export default function WorkspaceModal({ isOpen, onClose, onCreated }) {
@@ -47,16 +47,16 @@ export default function WorkspaceModal({ isOpen, onClose, onCreated }) {
 
   return (
     <ModalDialog label="Create workspace" className="max-w-md" onClose={loading ? undefined : onClose}>
-      <div className="bg-dark-900 border border-slate-700/80 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
+      <div className="bg-paper border border-line/80 rounded-2xl w-full max-w-md shadow-float overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-dark-850">
+        <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-canvas">
           <div className="flex items-center gap-3">
-            <div className="p-2 duo-gradient text-white rounded-lg shadow-sm shadow-indigo-500/20">
-              <Layers className="w-5 h-5 text-cyan-200" />
+            <div className="p-2 bg-wash text-brand rounded-lg">
+              <Layers className="w-5 h-5 text-brand" />
             </div>
             <div>
-              <h3 className="font-semibold text-slate-100 text-sm">Create New Workspace</h3>
-              <p className="text-[11px] text-slate-400">
+              <h3 className="font-semibold text-ink text-sm">Create New Workspace</h3>
+              <p className="text-[11px] text-body">
                 Organize your subjects, notes, and exam histories
               </p>
             </div>
@@ -64,7 +64,7 @@ export default function WorkspaceModal({ isOpen, onClose, onCreated }) {
           <button
             aria-label="Close create workspace" disabled={loading}
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-body hover:text-ink hover:bg-wash transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -73,14 +73,14 @@ export default function WorkspaceModal({ isOpen, onClose, onCreated }) {
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
-            <div role="alert" className="p-3 text-xs bg-rose-500/10 border border-rose-500/30 text-rose-300 rounded-xl">
+            <div role="alert" className="p-3 text-xs bg-error-wash border border-error-edge/30 text-error rounded-xl">
               {error}
             </div>
           )}
 
           <div>
-            <label htmlFor="workspace-name" className="block text-xs font-medium text-slate-300 mb-1.5">
-              Subject / Workspace Name <span className="text-rose-400">*</span>
+            <label htmlFor="workspace-name" className="block text-xs font-medium text-body mb-1.5">
+              Subject / Workspace Name <span className="text-error">*</span>
             </label>
             <input
               id="workspace-name" maxLength={150} required
@@ -88,14 +88,14 @@ export default function WorkspaceModal({ isOpen, onClose, onCreated }) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Operating Systems, Computer Networks"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs transition-colors"
+              className="ui-field w-full px-3.5 py-2.5 placeholder:text-muted focus:outline-none text-xs transition-colors"
               data-initial-focus autoFocus
             />
           </div>
 
           <div>
-            <label htmlFor="workspace-description" className="block text-xs font-medium text-slate-300 mb-1.5">
-              Description <span className="text-slate-500 text-[10px]">(Optional)</span>
+            <label htmlFor="workspace-description" className="block text-xs font-medium text-body mb-1.5">
+              Description <span className="text-muted text-[11px]">(Optional)</span>
             </label>
             <textarea
               id="workspace-description"
@@ -103,12 +103,12 @@ export default function WorkspaceModal({ isOpen, onClose, onCreated }) {
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
               placeholder="e.g. Virtual memory, thread scheduling, synchronization notes"
-              className="w-full px-3.5 py-2 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs transition-colors resize-none"
+              className="ui-field w-full px-3.5 py-2 placeholder:text-muted focus:outline-none text-xs transition-colors resize-none"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-body mb-1.5">
               Theme Accent
             </label>
             <div className="flex items-center gap-2.5">
@@ -117,7 +117,7 @@ export default function WorkspaceModal({ isOpen, onClose, onCreated }) {
                   key={c.id}
                   type="button"
                   onClick={() => setColor(c.id)}
-                  className={`w-8 h-8 rounded-full ${c.bg} transition-all ${
+                  className={`w-8 h-8 rounded-full ${c.bg} transition-colors ${
                     color === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-dark-900 scale-110` : 'opacity-70 hover:opacity-100'
                   }`}
                   aria-label={c.label} aria-pressed={color === c.id}
@@ -132,14 +132,14 @@ export default function WorkspaceModal({ isOpen, onClose, onCreated }) {
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="px-4 py-2 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 rounded-xl transition-colors"
+              className="px-4 py-2 text-xs font-medium text-body hover:text-ink hover:bg-wash rounded-xl transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading || !name.trim()}
-              className="px-5 py-2.5 duo-gradient duo-gradient-hover disabled:opacity-50 text-white text-xs font-medium rounded-xl flex items-center gap-2 shadow-lg shadow-indigo-500/20 transition-all cursor-pointer"
+              className="px-5 py-2.5 ui-primary disabled:opacity-50 text-white text-xs font-medium rounded-xl flex items-center gap-2 shadow-lg transition-colors cursor-pointer"
             >
               {loading ? (
                 <>
@@ -148,7 +148,7 @@ export default function WorkspaceModal({ isOpen, onClose, onCreated }) {
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4 text-cyan-200" />
+                  <Sparkles className="w-4 h-4" />
                   <span>Create Workspace</span>
                 </>
               )}

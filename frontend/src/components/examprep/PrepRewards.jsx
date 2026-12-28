@@ -12,7 +12,7 @@ export function QuestionCoverageRing({ covered, total, accuracy }) {
         <h3 className="font-bold">Question bank coverage</h3>
         <p className="text-sm"><strong>{covered.toLocaleString()} / {total.toLocaleString()}</strong> unique questions attempted</p>
         <span className="sr-only">{Math.round(percent)}% of the question bank</span>
-        <p className="text-xs text-slate-300">Answer accuracy {accuracy === null ? '—' : accuracy + '%'}</p>
+        <p className="text-xs text-body">Answer accuracy {accuracy === null ? '—' : accuracy + '%'}</p>
       </div>
     </section>
   );
@@ -53,7 +53,7 @@ export default function PrepRewards({ examName, data, error, onRefresh, onClose 
       {error ? <p className="text-sm" role="alert">{error} <button type="button" className="underline" onClick={onRefresh}>Retry</button></p> :
         !data ? <p className="text-sm" role="status">Loading leaderboard…</p> :
           !data.entries.length ? <p className="text-sm">The first coin earners will appear here.</p> :
-            <ol className="divide-y divide-sand-300">
+            <ol className="divide-y divide-line">
               {data.entries.map(entry => (
                 <li key={entry.rank}>
                   <CoinRank entry={entry} />

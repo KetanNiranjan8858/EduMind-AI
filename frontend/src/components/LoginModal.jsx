@@ -338,21 +338,21 @@ function LoginDialog({
 
   return (
     <ModalDialog label="Account access" className="max-w-md" onClose={loading ? undefined : onClose}>
-      <div className="bg-dark-900 border border-slate-700/80 rounded-2xl w-full max-w-md max-h-[calc(100dvh-2rem)] shadow-2xl overflow-y-auto overscroll-contain flex flex-col">
+      <div className="auth-dialog bg-paper w-full">
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-dark-850">
+        <div className="px-6 py-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="p-2 duo-gradient text-white rounded-xl shadow-sm shadow-indigo-500/20">
+            <div className="p-2 bg-wash text-brand rounded-xl">
               {currentUser ? (
-                <ShieldCheck className="w-5 h-5 text-cyan-200" />
+                <ShieldCheck className="w-5 h-5 text-brand" />
               ) : isForgotPassword ? (
-                <KeyRound className="w-5 h-5 text-cyan-200" />
+                <KeyRound className="w-5 h-5 text-brand" />
               ) : (
-                <User className="w-5 h-5 text-cyan-200" />
+                <User className="w-5 h-5 text-brand" />
               )}
             </div>
             <div>
-              <h3 className="font-bold text-slate-100 text-sm">
+              <h3 className="font-bold text-ink text-lg">
                 {currentUser
                   ? 'Candidate Profile'
                   : isForgotPassword
@@ -361,19 +361,19 @@ function LoginDialog({
                   ? 'Candidate Sign In'
                   : 'Create Candidate Account'}
               </h3>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-body">
                 {currentUser
                   ? 'Manage your credentials and preparation track'
                   : isForgotPassword
                   ? 'Enter the six-digit code sent to your registered email'
-                  : 'Grounded Computer-Based Testing & Study Workspace'}
+                  : 'Access your exams, study materials and progress.'}
               </p>
             </div>
           </div>
           <button
             aria-label="Close account access" disabled={loading}
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-body hover:text-ink hover:bg-wash transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -384,41 +384,41 @@ function LoginDialog({
         {/* ============================================================ */}
         {currentUser ? (
           <div className="p-6 space-y-4">
-            <div className="p-4 rounded-xl bg-dark-950 border border-slate-800 space-y-2.5 text-xs">
+            <div className="p-4 rounded-xl bg-canvas border border-line space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Candidate Name:</span>
-                <strong className="text-slate-100 font-medium">{currentUser.name}</strong>
+                <span className="text-body">Candidate Name:</span>
+                <strong className="text-ink font-medium">{currentUser.name}</strong>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Account email:</span>
-                <span className="text-slate-200 font-mono flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="text-body">Account email:</span>
+                <span className="text-ink font-mono flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-mint-ink" />
                   {currentUser.email}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Roll / Candidate ID:</span>
-                <span className="text-brand-300 font-mono font-bold">{currentUser.candidateId}</span>
+                <span className="text-body">Roll / Candidate ID:</span>
+                <span className="text-brand font-mono font-bold">{currentUser.candidateId}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="shrink-0 text-slate-300">Account ID</span>
-                <code className="ml-3 select-all break-all text-right font-mono text-teal-900">{currentUser.id}</code>
+                <span className="shrink-0 text-body">Account ID</span>
+                <code className="ml-3 select-all break-all text-right font-mono text-ink">{currentUser.id}</code>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Target Track:</span>
-                <span className="text-cyan-400 font-semibold">{currentUser.targetExam || 'GATE CS / IT'}</span>
+                <span className="text-body">Target Track:</span>
+                <span className="text-brand font-semibold">{currentUser.targetExam || 'GATE CS / IT'}</span>
               </div>
               {currentUser.role === 'admin' && (
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">System Role:</span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold uppercase tracking-wider">
+                  <span className="text-body">System Role:</span>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber/20 text-amber-ink border border-amber-edge/30 font-bold uppercase tracking-wider">
                     Administrator
                   </span>
                 </div>
               )}
-              <div className="flex items-center justify-between pt-1 border-t border-slate-800/60">
-                <span className="text-slate-400">Sign-In Method:</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-medium">
+              <div className="flex items-center justify-between pt-1 border-t border-line/60">
+                <span className="text-body">Sign-In Method:</span>
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-line text-body font-medium">
                   {currentUser.authProvider === 'google' ? 'Google Account' : 'Email & Password'}
                 </span>
               </div>
@@ -435,7 +435,7 @@ function LoginDialog({
                     setErrorMessage(err.message);
                   }
                 }}
-                className="px-4 py-2 text-xs font-semibold text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 rounded-xl flex items-center gap-1.5 transition-colors"
+                className="px-4 py-2 text-xs font-semibold text-error hover:text-error bg-error-wash hover:bg-rose/20 border border-error-edge/30 rounded-xl flex items-center gap-1.5 transition-colors"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign Out</span>
@@ -444,7 +444,7 @@ function LoginDialog({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-2 text-xs font-semibold text-white duo-gradient duo-gradient-hover rounded-xl transition-all shadow-sm cursor-pointer"
+                className="px-5 py-2 text-xs font-semibold text-white ui-primary rounded-xl transition-colors cursor-pointer"
               >
                 Close
               </button>
@@ -457,7 +457,7 @@ function LoginDialog({
           <div className="p-6 space-y-4">
             {/* Global Error Banner */}
             {errorMessage && (
-              <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+              <div role="alert" className="p-3 rounded-xl bg-error-wash border border-error-edge/30 text-error text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{errorMessage}</span>
               </div>
@@ -465,7 +465,7 @@ function LoginDialog({
 
             {/* Global Success Banner */}
             {successMessage && (
-              <div role="status" className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+              <div role="status" className="p-3 rounded-xl bg-mint-wash border border-mint-edge/30 text-mint-ink text-xs flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{successMessage}</span>
               </div>
@@ -474,16 +474,16 @@ function LoginDialog({
             {/* STEP 1: Enter Registered Email */}
             {forgotStep === 1 && (
               <form onSubmit={handleSendOtp} className="space-y-4">
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <p className="text-xs text-body leading-relaxed">
                   Enter your registered email address to receive a <strong>six-digit reset code</strong>.
                 </p>
 
                 <div>
-                  <label htmlFor="reset-email" className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Registered email address <span className="text-rose-400">*</span>
+                  <label htmlFor="reset-email" className="block text-sm font-semibold text-ink mb-1.5">
+                    Registered email address <span className="text-error">*</span>
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                    <Mail className="w-4 h-4 text-muted absolute left-3.5 top-3" />
                     <input
                       id="reset-email" autoComplete="email"
                       type="email"
@@ -494,7 +494,7 @@ function LoginDialog({
                       }}
                       placeholder="you@example.com"
                       required
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs transition-colors"
+                      className="ui-field w-full pl-10 pr-3.5 py-2.5 placeholder:text-muted text-sm transition-colors"
                       data-initial-focus autoFocus
                     />
                   </div>
@@ -504,7 +504,7 @@ function LoginDialog({
                   <button
                     type="button"
                     onClick={handleBackToSignIn}
-                    className="text-xs text-slate-400 hover:text-slate-200 flex items-center gap-1 transition-colors"
+                    className="text-xs text-body hover:text-ink flex items-center gap-1 transition-colors"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>Back to Sign In</span>
@@ -513,7 +513,7 @@ function LoginDialog({
                   <button
                     type="submit"
                     disabled={loading || !(forgotEmail || email).trim()}
-                    className="px-5 py-2.5 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 disabled:opacity-50 text-white text-xs font-semibold rounded-xl flex items-center gap-2 shadow-md shadow-brand-500/20 transition-all cursor-pointer"
+                    className="px-5 py-2.5 bg-button hover:bg-hover disabled:opacity-50 text-white text-sm font-semibold rounded-xl flex items-center gap-2 transition-colors cursor-pointer"
                   >
                     {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
                     <span>Send 6-Digit OTP</span>
@@ -525,31 +525,31 @@ function LoginDialog({
             {/* STEP 2: Enter 6-digit OTP & New Password */}
             {forgotStep === 2 && (
               <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
-                <div className="p-3 bg-dark-950 border border-slate-800 rounded-xl space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-slate-300">
+                <div className="p-3 bg-canvas border border-line rounded-xl space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-body">
                     <span>Check your inbox:</span>
-                    <strong className="text-slate-100 font-mono">{forgotEmail}</strong>
+                    <strong className="text-ink font-mono">{forgotEmail}</strong>
                   </div>
                 </div>
 
                 {/* OTP Input */}
                 <div>
-                  <div className="block text-xs font-medium text-slate-300 mb-1.5 flex items-center justify-between">
-                    <label htmlFor="otp">6-Digit Verification OTP <span className="text-rose-400">*</span></label>
+                  <div className="text-sm font-semibold text-ink mb-1.5 flex items-center justify-between">
+                    <label htmlFor="otp">6-Digit Verification OTP <span className="text-error">*</span></label>
                     {resendCooldown > 0 ? (
-                      <span className="text-[11px] text-slate-500 font-mono">Resend in {resendCooldown}s</span>
+                      <span className="text-[11px] text-muted font-mono">Resend in {resendCooldown}s</span>
                     ) : (
                       <button
                         type="button"
                         onClick={handleSendOtp} disabled={loading}
-                        className="text-[11px] text-brand-400 hover:underline"
+                        className="text-[11px] text-brand hover:underline"
                       >
                         Resend OTP
                       </button>
                     )}
                   </div>
                   <div className="relative">
-                    <KeyRound className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                    <KeyRound className="w-4 h-4 text-muted absolute left-3.5 top-3" />
                     <input
                       id="otp" autoComplete="one-time-code" inputMode="numeric"
                       type="text"
@@ -558,7 +558,7 @@ function LoginDialog({
                       onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
                       placeholder="e.g. 749201"
                       required
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-sm font-mono tracking-widest transition-colors"
+                      className="ui-field w-full pl-10 pr-3.5 py-2.5 placeholder:text-muted focus:outline-none text-sm font-mono tracking-widest transition-colors"
                       data-initial-focus autoFocus
                     />
                   </div>
@@ -566,11 +566,11 @@ function LoginDialog({
 
                 {/* New Password */}
                 <div>
-                  <label htmlFor="new-password" className="block text-xs font-medium text-slate-300 mb-1.5">
-                    New Password (min 6 chars) <span className="text-rose-400">*</span>
+                  <label htmlFor="new-password" className="block text-sm font-semibold text-ink mb-1.5">
+                    New Password (min 6 chars) <span className="text-error">*</span>
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                    <Lock className="w-4 h-4 text-muted absolute left-3.5 top-3" />
                     <input
                       id="new-password" autoComplete="new-password"
                       type={showNewPassword ? 'text' : 'password'}
@@ -579,13 +579,13 @@ function LoginDialog({
                       placeholder="••••••••"
                       required
                       minLength={6}
-                      className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs transition-colors"
+                      className="ui-field w-full pl-10 pr-10 py-2.5 placeholder:text-muted text-sm transition-colors"
                     />
                     <button
                       type="button"
                       aria-label={showNewPassword ? 'Hide password' : 'Show password'}
                       onClick={() => setShowNewPassword(!showNewPassword)}
-                      className="absolute right-3.5 top-2.5 text-slate-500 hover:text-slate-300 transition-colors"
+                      className="absolute right-3.5 top-2.5 text-muted hover:text-body transition-colors"
                     >
                       {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -594,11 +594,11 @@ function LoginDialog({
 
                 {/* Confirm New Password */}
                 <div>
-                  <label htmlFor="confirm-new-password" className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Confirm New Password <span className="text-rose-400">*</span>
+                  <label htmlFor="confirm-new-password" className="block text-sm font-semibold text-ink mb-1.5">
+                    Confirm New Password <span className="text-error">*</span>
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                    <Lock className="w-4 h-4 text-muted absolute left-3.5 top-3" />
                     <input
                       id="confirm-new-password" autoComplete="new-password"
                       type={showNewPassword ? 'text' : 'password'}
@@ -607,7 +607,7 @@ function LoginDialog({
                       placeholder="••••••••"
                       required
                       minLength={6}
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs transition-colors"
+                      className="ui-field w-full pl-10 pr-3.5 py-2.5 placeholder:text-muted text-sm transition-colors"
                     />
                   </div>
                 </div>
@@ -616,7 +616,7 @@ function LoginDialog({
                   <button
                     type="button"
                     onClick={() => setForgotStep(1)}
-                    className="text-xs text-slate-400 hover:text-slate-200 flex items-center gap-1 transition-colors"
+                    className="text-xs text-body hover:text-ink flex items-center gap-1 transition-colors"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>Change Email</span>
@@ -625,7 +625,7 @@ function LoginDialog({
                   <button
                     type="submit"
                     disabled={loading || otp.length < 6 || !newPassword}
-                    className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white text-xs font-semibold rounded-xl flex items-center gap-2 shadow-md shadow-emerald-500/20 transition-all cursor-pointer"
+                    className="px-5 py-2.5 bg-button hover:bg-hover disabled:opacity-50 text-white text-sm font-semibold rounded-xl flex items-center gap-2 transition-colors cursor-pointer"
                   >
                     {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                     <span>Reset Password</span>
@@ -637,19 +637,19 @@ function LoginDialog({
             {/* STEP 3: Password Reset Success */}
             {forgotStep === 3 && (
               <div className="text-center py-4 space-y-4">
-                <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto border border-emerald-500/30">
+                <div className="w-12 h-12 rounded-full bg-mint/20 text-mint-ink flex items-center justify-center mx-auto border border-mint-edge/30">
                   <CheckCircle2 className="w-6 h-6" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-white text-sm">Password Reset Complete!</h4>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <h4 className="font-bold text-ink text-sm">Password Reset Complete!</h4>
+                  <p className="text-xs text-body mt-1">
                     Your password has been successfully updated. You can now sign in with your new credentials.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={handleBackToSignIn}
-                  className="w-full py-2.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-xl transition-all shadow-md shadow-brand-500/20"
+                  className="w-full py-2.5 bg-button hover:bg-hover text-white text-sm font-semibold rounded-xl transition-colors"
                 >
                   Sign In with New Password
                 </button>
@@ -662,15 +662,15 @@ function LoginDialog({
           /* ============================================================ */
           <div className="flex flex-col">
             {/* Tab Switcher */}
-            <div className="grid grid-cols-2 p-1.5 bg-dark-950/70 border-b border-slate-800 text-xs font-semibold">
+            <div className="auth-tabs grid grid-cols-2 mx-4 p-1 bg-canvas rounded-2xl text-sm font-semibold">
               <button
                 type="button"
                 onClick={() => setAuthTab('signin')}
                 disabled={loading} aria-pressed={authTab === 'signin'}
-                className={`py-2 text-center rounded-xl transition-all cursor-pointer ${
+                className={`py-2.5 text-center rounded-xl transition-colors cursor-pointer ${
                   authTab === 'signin'
-                    ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-button text-white'
+                    : 'text-body hover:text-ink'
                 }`}
               >
                 Sign In
@@ -679,28 +679,28 @@ function LoginDialog({
                 type="button"
                 onClick={() => setAuthTab('signup')}
                 disabled={loading} aria-pressed={authTab === 'signup'}
-                className={`py-2 text-center rounded-xl transition-all cursor-pointer ${
+                className={`py-2.5 text-center rounded-xl transition-colors cursor-pointer ${
                   authTab === 'signup'
-                    ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-button text-white'
+                    : 'text-body hover:text-ink'
                 }`}
               >
-                Sign Up (Create Account)
+                Sign Up
               </button>
             </div>
 
-            <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+            <div className="p-6 space-y-5">
               {/* Reason For Login Banner */}
               {loginPromptMessage && !errorMessage && !successMessage && (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center gap-2 animate-in fade-in">
-                  <Lock className="w-4 h-4 shrink-0 text-amber-400" />
+                <div className="p-3 rounded-xl bg-amber-wash border border-amber-edge/30 text-amber-ink text-xs flex items-center gap-2 animate-in fade-in">
+                  <Lock className="w-4 h-4 shrink-0 text-amber-ink" />
                   <span>{loginPromptMessage}</span>
                 </div>
               )}
 
               {/* Error Banner */}
               {errorMessage && (
-                <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2 animate-in fade-in">
+                <div role="alert" className="p-3 rounded-xl bg-error-wash border border-error-edge/30 text-error text-xs flex items-center gap-2 animate-in fade-in">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{errorMessage}</span>
                 </div>
@@ -708,7 +708,7 @@ function LoginDialog({
 
               {/* Success Banner */}
               {successMessage && (
-                <div role="status" className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-in fade-in">
+                <div role="status" className="p-3 rounded-xl bg-mint-wash border border-mint-edge/30 text-mint-ink text-xs flex items-center gap-2 animate-in fade-in">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{successMessage}</span>
                 </div>
@@ -719,11 +719,11 @@ function LoginDialog({
                 <form onSubmit={handleSignInSubmit} className="space-y-4">
                   {/* Email Field */}
                   <div>
-                    <label htmlFor="signin-email" className="block text-xs font-medium text-slate-300 mb-1.5 flex items-center justify-between">
-                      <span>Email address <span className="text-rose-400">*</span></span>
+                    <label htmlFor="signin-email" className="text-sm font-semibold text-ink mb-1.5 flex items-center justify-between">
+                      <span>Email address <span className="text-error">*</span></span>
                     </label>
                     <div className="relative">
-                      <Mail className={`w-4 h-4 absolute left-3.5 top-3 transition-colors ${emailError ? 'text-rose-400' : 'text-slate-500'}`} />
+                      <Mail className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors ${emailError ? 'text-error' : 'text-muted'}`} />
                       <input
                         id="signin-email" autoComplete="username"
                         type="email"
@@ -731,14 +731,14 @@ function LoginDialog({
                         onChange={handleEmailChange}
                         placeholder="Enter your email address"
                         required
-                        className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-dark-950 border text-slate-100 placeholder:text-slate-600 focus:outline-none text-xs transition-colors ${
-                          emailError ? 'border-rose-500 focus:border-rose-400' : 'border-slate-800 focus:border-brand-500'
+                        className={`ui-field w-full pl-10 pr-3.5 py-2.5 placeholder:text-muted text-sm transition-colors ${
+                          emailError ? 'border-error-edge focus:border-error-edge' : 'border-line focus:border-brand'
                         }`}
                         data-initial-focus autoFocus
                       />
                     </div>
                     {emailError && (
-                      <p className="mt-1 text-[11px] text-rose-400 flex items-center gap-1">
+                      <p className="mt-1 text-[11px] text-error flex items-center gap-1">
                         <span>⚠️</span>
                         <span>{emailError}</span>
                       </p>
@@ -748,8 +748,8 @@ function LoginDialog({
                   {/* Password Field */}
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label htmlFor="signin-password" className="text-xs font-medium text-slate-300">
-                        Password <span className="text-rose-400">*</span>
+                      <label htmlFor="signin-password" className="text-sm font-semibold text-ink">
+                        Password <span className="text-error">*</span>
                       </label>
                       <button
                         type="button"
@@ -757,13 +757,13 @@ function LoginDialog({
                           setIsForgotPassword(true);
                           setForgotEmail(email);
                         }}
-                        className="text-[11px] text-brand-400 hover:text-brand-300 hover:underline transition-colors cursor-pointer"
+                        className="text-[11px] text-brand hover:text-brand hover:underline transition-colors cursor-pointer"
                       >
                         Forgot Password?
                       </button>
                     </div>
                     <div className="relative">
-                      <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                      <Lock className="w-4 h-4 text-muted absolute left-3.5 top-3" />
                       <input
                         id="signin-password" autoComplete="current-password"
                         type={showPassword ? 'text' : 'password'}
@@ -771,13 +771,13 @@ function LoginDialog({
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="••••••••"
                         required
-                        className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs transition-colors"
+                        className="ui-field w-full pl-10 pr-10 py-2.5 placeholder:text-muted text-sm transition-colors"
                       />
                       <button
                         type="button"
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3.5 top-2.5 text-slate-500 hover:text-slate-300 transition-colors"
+                        className="absolute right-3.5 top-2.5 text-muted hover:text-body transition-colors"
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -788,7 +788,7 @@ function LoginDialog({
                   <button
                     type="submit"
                     disabled={loading || !email.trim() || !password || Boolean(emailError)}
-                    className="w-full py-2.5 duo-gradient duo-gradient-hover disabled:opacity-50 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 shadow-md shadow-indigo-500/20 transition-all cursor-pointer disabled:cursor-not-allowed"
+                    className="w-full py-2.5 ui-primary disabled:opacity-50 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed"
                   >
                     {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
                     <span>Sign In as Candidate</span>
@@ -796,8 +796,8 @@ function LoginDialog({
 
                   {/* Divider */}
                   {googleReady && <div className="relative my-3 flex items-center justify-center">
-                    <div className="border-t border-slate-800 w-full" />
-                    <span className="bg-dark-900 px-3 text-[10px] text-slate-500 uppercase font-bold tracking-wider">
+                    <div className="border-t border-line w-full" />
+                    <span className="bg-paper px-3 text-[11px] text-muted uppercase font-bold tracking-wider">
                       OR
                     </span>
                   </div>}
@@ -811,11 +811,11 @@ function LoginDialog({
                 <form onSubmit={handleSignUpSubmit} className="space-y-3.5">
                   {/* Full Name */}
                   <div>
-                    <label htmlFor="signup-name" className="block text-xs font-medium text-slate-300 mb-1">
-                      Full Name <span className="text-rose-400">*</span>
+                    <label htmlFor="signup-name" className="block text-sm font-semibold text-ink mb-1">
+                      Full Name <span className="text-error">*</span>
                     </label>
                     <div className="relative">
-                      <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                      <User className="w-4 h-4 text-muted absolute left-3.5 top-3" />
                       <input
                         id="signup-name" autoComplete="name"
                         type="text"
@@ -823,7 +823,7 @@ function LoginDialog({
                         onChange={(e) => setName(e.target.value)}
                         placeholder="e.g. Ketan Verma"
                         required
-                        className="w-full pl-10 pr-3.5 py-2 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs transition-colors"
+                        className="ui-field w-full pl-10 pr-3.5 py-2 placeholder:text-muted text-sm transition-colors"
                         data-initial-focus autoFocus
                       />
                     </div>
@@ -831,11 +831,11 @@ function LoginDialog({
 
                   {/* Email Address */}
                   <div>
-                    <label htmlFor="signup-email" className="block text-xs font-medium text-slate-300 mb-1 flex items-center justify-between">
-                      <span>Email address <span className="text-rose-400">*</span></span>
+                    <label htmlFor="signup-email" className="block text-sm font-semibold text-ink mb-1 flex items-center justify-between">
+                      <span>Email address <span className="text-error">*</span></span>
                     </label>
                     <div className="relative">
-                      <Mail className={`w-4 h-4 absolute left-3.5 top-3 transition-colors ${emailError ? 'text-rose-400' : 'text-slate-500'}`} />
+                      <Mail className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors ${emailError ? 'text-error' : 'text-muted'}`} />
                       <input
                         id="signup-email" autoComplete="email"
                         type="email"
@@ -843,13 +843,13 @@ function LoginDialog({
                         onChange={handleEmailChange}
                         placeholder="you@example.com"
                         required
-                        className={`w-full pl-10 pr-3.5 py-2 rounded-xl bg-dark-950 border text-slate-100 placeholder:text-slate-600 focus:outline-none text-xs transition-colors ${
-                          emailError ? 'border-rose-500 focus:border-rose-400' : 'border-slate-800 focus:border-brand-500'
+                        className={`ui-field w-full pl-10 pr-3.5 py-2 placeholder:text-muted text-sm transition-colors ${
+                          emailError ? 'border-error-edge focus:border-error-edge' : 'border-line focus:border-brand'
                         }`}
                       />
                     </div>
                     {emailError && (
-                      <p className="mt-1 text-[11px] text-rose-400 flex items-center gap-1">
+                      <p className="mt-1 text-[11px] text-error flex items-center gap-1">
                         <span>⚠️</span>
                         <span>{emailError}</span>
                       </p>
@@ -859,11 +859,11 @@ function LoginDialog({
                   {/* Password & Confirm Password side by side */}
                   <div className="grid gap-2.5 min-[420px]:grid-cols-2">
                     <div>
-                      <label htmlFor="signup-password" className="block text-xs font-medium text-slate-300 mb-1">
-                        Password <span className="text-rose-400">*</span>
+                      <label htmlFor="signup-password" className="block text-sm font-semibold text-ink mb-1">
+                        Password <span className="text-error">*</span>
                       </label>
                       <div className="relative">
-                        <Lock className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" />
+                        <Lock className="w-3.5 h-3.5 text-muted absolute left-3 top-3" />
                         <input
                           id="signup-password" autoComplete="new-password"
                           type={showPassword ? 'text' : 'password'}
@@ -872,13 +872,13 @@ function LoginDialog({
                           placeholder="min 6 chars"
                           required
                           minLength={6}
-                          className="w-full pl-8 pr-7 py-2 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs transition-colors"
+                          className="ui-field w-full pl-8 pr-7 py-2 placeholder:text-muted text-sm transition-colors"
                         />
                         <button
                           type="button"
                           aria-label={showPassword ? 'Hide password' : 'Show password'}
                           onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-2 top-2.5 text-slate-500 hover:text-slate-300"
+                          className="absolute right-2 top-2.5 text-muted hover:text-body"
                         >
                           {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         </button>
@@ -886,11 +886,11 @@ function LoginDialog({
                     </div>
 
                     <div>
-                      <label htmlFor="confirm-password" className="block text-xs font-medium text-slate-300 mb-1">
-                        Confirm <span className="text-rose-400">*</span>
+                      <label htmlFor="confirm-password" className="block text-sm font-semibold text-ink mb-1">
+                        Confirm <span className="text-error">*</span>
                       </label>
                       <div className="relative">
-                        <Lock className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" />
+                        <Lock className="w-3.5 h-3.5 text-muted absolute left-3 top-3" />
                         <input
                           id="confirm-password" autoComplete="new-password"
                           type={showPassword ? 'text' : 'password'}
@@ -899,10 +899,10 @@ function LoginDialog({
                           placeholder="repeat"
                           required
                           minLength={6}
-                          className={`w-full pl-8 pr-7 py-2 rounded-xl bg-dark-950 border text-slate-100 placeholder:text-slate-600 focus:outline-none text-xs transition-colors ${
+                          className={`ui-field w-full pl-8 pr-7 py-2 placeholder:text-muted text-sm transition-colors ${
                             confirmPassword && confirmPassword !== password
-                              ? 'border-rose-500'
-                              : 'border-slate-800 focus:border-brand-500'
+                              ? 'border-error-edge'
+                              : 'border-line focus:border-brand'
                           }`}
                         />
                       </div>
@@ -911,11 +911,11 @@ function LoginDialog({
 
                   <div className="grid gap-2.5 min-[420px]:grid-cols-2">
                     <div>
-                      <label htmlFor="signup-phone" className="block text-xs font-medium text-slate-300 mb-1">
+                      <label htmlFor="signup-phone" className="block text-sm font-semibold text-ink mb-1">
                         Mobile number (10 digits)
                       </label>
                       <div className="relative">
-                        <Phone className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" aria-hidden="true" />
+                        <Phone className="w-3.5 h-3.5 text-muted absolute left-3 top-3" aria-hidden="true" />
                         <input
                           id="signup-phone"
                           type="tel"
@@ -927,22 +927,22 @@ function LoginDialog({
                           value={mobileNumber}
                           onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, ''))}
                           placeholder="Mobile number"
-                          className="w-full pl-8 pr-3 py-2 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs font-mono transition-colors"
+                          className="ui-field w-full pl-8 pr-3 py-2 placeholder:text-muted text-sm font-mono transition-colors"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label htmlFor="signup-exam" className="block text-xs font-medium text-slate-300 mb-1">
+                      <label htmlFor="signup-exam" className="block text-sm font-semibold text-ink mb-1">
                         Target Exam
                       </label>
                       <div className="relative">
-                        <Award className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" />
+                        <Award className="w-3.5 h-3.5 text-muted absolute left-3 top-3" />
                         <select
                           id="signup-exam"
                           value={selectedSignupExam}
                           onChange={(e) => setTargetExam(e.target.value)}
-                          className="w-full pl-8 pr-2 py-2 rounded-xl bg-dark-950 border border-slate-800 text-slate-100 focus:outline-none focus:border-brand-500 text-xs transition-colors"
+                          className="ui-field w-full pl-8 pr-2 py-2 focus:outline-none text-xs transition-colors"
                         >
                           {signupExams.map(exam => <option key={exam.id} value={exam.name}>{exam.name}{examDashboardStatus(exam.id) === 'coming-soon' ? ' (coming soon)' : ''}</option>)}
                           {legacyExams.map(name => <option key={name} value={name}>{name === 'TCS NQT Prep' ? 'TCS NQT' : name === 'Campus Placement' ? 'Placements' : 'Semester Finals'}</option>)}
@@ -962,7 +962,7 @@ function LoginDialog({
                       password !== confirmPassword ||
                       Boolean(emailError)
                     }
-                    className="w-full py-2.5 duo-gradient duo-gradient-hover disabled:opacity-50 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 shadow-md shadow-indigo-500/20 transition-all cursor-pointer disabled:cursor-not-allowed"
+                    className="w-full py-2.5 ui-primary disabled:opacity-50 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed"
                   >
                     {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                     <span>Create Account & Sign In</span>
@@ -970,8 +970,8 @@ function LoginDialog({
 
                   {/* Divider */}
                   {googleReady && <div className="relative my-2 flex items-center justify-center">
-                    <div className="border-t border-slate-800 w-full" />
-                    <span className="bg-dark-900 px-3 text-[10px] text-slate-500 uppercase font-bold tracking-wider">
+                    <div className="border-t border-line w-full" />
+                    <span className="bg-paper px-3 text-[11px] text-muted uppercase font-bold tracking-wider">
                       OR
                     </span>
                   </div>}

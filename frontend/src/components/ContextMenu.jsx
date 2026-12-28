@@ -35,9 +35,9 @@ export default function ContextMenu({
     <div
       ref={menuRef}
       style={{ top: `${adjustedY}px`, left: `${adjustedX}px` }}
-      className="fixed z-50 w-52 bg-dark-900 border border-slate-700/80 rounded-xl shadow-2xl py-1.5 backdrop-blur-md animate-in fade-in zoom-in-95 duration-100"
+      className="fixed z-50 w-52 bg-paper border border-line/80 rounded-xl shadow-float py-1.5 backdrop-blur-md animate-in fade-in zoom-in-95 duration-100"
     >
-      <div className="px-3 py-1.5 border-b border-slate-800 text-[11px] font-semibold text-slate-400 uppercase tracking-wider truncate">
+      <div className="px-3 py-1.5 border-b border-line text-[11px] font-semibold text-body uppercase tracking-wider truncate">
         {source.original_name}
       </div>
 
@@ -46,16 +46,16 @@ export default function ContextMenu({
           onToggleSelect(source.id);
           onClose();
         }}
-        className="w-full text-left px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition-colors"
+        className="w-full text-left px-3 py-2 text-xs text-ink hover:bg-wash flex items-center gap-2.5 transition-colors"
       >
         {isSelected ? (
           <>
-            <Square className="w-4 h-4 text-brand-500" />
+            <Square className="w-4 h-4 text-brand" />
             <span>Deselect from AI Studio</span>
           </>
         ) : (
           <>
-            <CheckSquare className="w-4 h-4 text-slate-400" />
+            <CheckSquare className="w-4 h-4 text-body" />
             <span>Select for AI Studio</span>
           </>
         )}
@@ -66,22 +66,22 @@ export default function ContextMenu({
           onPreview(source);
           onClose();
         }}
-        className="w-full text-left px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition-colors"
+        className="w-full text-left px-3 py-2 text-xs text-ink hover:bg-wash flex items-center gap-2.5 transition-colors"
       >
-        <Eye className="w-4 h-4 text-cyan-400" />
+        <Eye className="w-4 h-4 text-brand" />
         <span>Preview / Inspect</span>
       </button>
 
-      <div className="my-1 border-t border-slate-800" />
+      <div className="my-1 border-t border-line" />
 
       <button
         onClick={() => {
           onDelete(source);
           onClose();
         }}
-        className="w-full text-left px-3 py-2 text-xs text-rose-400 hover:bg-rose-500/10 flex items-center gap-2.5 transition-colors"
+        className="w-full text-left px-3 py-2 text-xs text-error hover:bg-error-wash flex items-center gap-2.5 transition-colors"
       >
-        <Trash2 className="w-4 h-4 text-rose-400" />
+        <Trash2 className="w-4 h-4 text-error" />
         <span>Delete Source</span>
       </button>
     </div>

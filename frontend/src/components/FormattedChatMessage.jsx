@@ -33,7 +33,7 @@ function renderInline(str) {
       return (
         <code
           key={idx}
-          className="px-1.5 py-0.5 rounded bg-[#FAF7F2] border border-[#E6DFD3] text-[11px] font-mono text-[#173F3D] font-bold"
+          className="px-1.5 py-0.5 rounded bg-canvas border border-line text-[11px] font-mono text-brand font-bold"
         >
           {part.slice(1, -1)}
         </code>
@@ -41,7 +41,7 @@ function renderInline(str) {
     }
     if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
       return (
-        <strong key={idx} className="font-bold text-[#1C1917]">
+        <strong key={idx} className="font-bold text-ink">
           {part.slice(2, -2)}
         </strong>
       );
@@ -88,17 +88,17 @@ export default function FormattedChatMessage({ content }) {
   }
 
   return (
-    <div className="space-y-2 leading-relaxed text-xs sm:text-sm font-sans text-[#1C1917]">
+    <div className="space-y-2 leading-relaxed text-xs sm:text-sm font-sans text-ink">
       {segments.map((seg, sIdx) => {
         if (seg.type === 'code') {
           return (
-            <div key={sIdx} className="my-2.5 rounded-xl overflow-hidden border border-[#E6DFD3] bg-[#FAF7F2]">
+            <div key={sIdx} className="my-2.5 rounded-xl overflow-hidden border border-line bg-canvas">
               {seg.lang && (
-                <div className="px-3 py-1 bg-[#EAE2D5]/70 border-b border-[#E6DFD3] text-[10px] uppercase font-mono text-[#78716C]">
+                <div className="px-3 py-1 bg-line/70 border-b border-line text-[11px] uppercase font-mono text-muted">
                   {seg.lang}
                 </div>
               )}
-              <pre className="p-3 text-xs font-mono text-[#173F3D] overflow-x-auto whitespace-pre font-semibold">
+              <pre className="p-3 text-xs font-mono text-brand overflow-x-auto whitespace-pre font-semibold">
                 {seg.data}
               </pre>
             </div>
@@ -122,8 +122,8 @@ export default function FormattedChatMessage({ content }) {
                 const headingText = headingMatch[2].replace(/\*\*/g, '').trim();
                 const headingClass =
                   level <= 2
-                    ? 'text-sm font-extrabold text-[#1C1917] mt-3 mb-1 border-b border-[#E6DFD3] pb-1'
-                    : 'text-xs font-bold text-[#1C1917] mt-2 mb-0.5';
+                    ? 'text-sm font-extrabold text-ink mt-3 mb-1 border-b border-line pb-1'
+                    : 'text-xs font-bold text-ink mt-2 mb-0.5';
                 return (
                   <h4 key={lIdx} className={headingClass}>
                     {headingText}
@@ -135,7 +135,7 @@ export default function FormattedChatMessage({ content }) {
               const sectionTitleMatch = line.match(/^[A-Z][A-Za-z0-9\s—–-]{1,45}:$/);
               if (sectionTitleMatch) {
                 return (
-                  <h5 key={lIdx} className="text-xs font-bold text-[#1C1917] mt-2.5 mb-0.5 tracking-wide">
+                  <h5 key={lIdx} className="text-xs font-bold text-ink mt-2.5 mb-0.5 tracking-wide">
                     {line}
                   </h5>
                 );
@@ -146,8 +146,8 @@ export default function FormattedChatMessage({ content }) {
               if (bulletMatch) {
                 return (
                   <div key={lIdx} className="flex items-start gap-2 pl-1 py-0.5">
-                    <span className="text-[#173F3D] font-bold text-xs shrink-0 mt-0.5">•</span>
-                    <span className="text-[#1C1917] leading-snug">{renderInline(bulletMatch[1])}</span>
+                    <span className="text-brand font-bold text-xs shrink-0 mt-0.5">•</span>
+                    <span className="text-ink leading-snug">{renderInline(bulletMatch[1])}</span>
                   </div>
                 );
               }
@@ -157,17 +157,17 @@ export default function FormattedChatMessage({ content }) {
               if (numberMatch) {
                 return (
                   <div key={lIdx} className="flex items-start gap-2 pl-1 py-0.5">
-                    <span className="text-[#173F3D] font-mono font-bold text-xs shrink-0 mt-0.5">
+                    <span className="text-brand font-mono font-bold text-xs shrink-0 mt-0.5">
                       {numberMatch[1]}
                     </span>
-                    <span className="text-[#1C1917] leading-snug">{renderInline(numberMatch[2])}</span>
+                    <span className="text-ink leading-snug">{renderInline(numberMatch[2])}</span>
                   </div>
                 );
               }
 
               // Standard line
               return (
-                <p key={lIdx} className="text-[#1C1917] leading-relaxed">
+                <p key={lIdx} className="text-ink leading-relaxed">
                   {renderInline(line)}
                 </p>
               );
