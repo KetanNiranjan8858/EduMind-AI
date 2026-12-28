@@ -16,6 +16,7 @@ import { chslSet } from '../src/utils/chslPapers.js';
 import { getExamPrepTests } from '../src/controllers/examPrepController.js';
 
 const mysqlPort = Number(process.env.EDUMIND_TEST_MYSQL_PORT);
+const mysqlPassword = process.env.EDUMIND_TEST_MYSQL_PASSWORD || '';
 const userId = 'fixture-admin';
 const email = 'fixture-owner@gmail.com';
 const studentEmail = 'fixture-student@gmail.com';
@@ -49,15 +50,18 @@ function libraryPdfFixture() {
 }
 
 async function prepareMySQL(port, passwordHash) {
-  const db = await mysql.createConnection({ host: '127.0.0.1', port, user: 'root' });
+  const db = await mysql.createConnection({ host: '127.0.0.1', port, user: 'root', password: mysqlPassword });
   const name = 'edumind_test_' + randomUUID().replaceAll('-', '');
   await db.query('CREATE DATABASE ??', [name]);
-  await db.changeUser({ database: name });
+  await db.query('USE ??', [name]);
   const schema = await readFile(new URL('../schema.sql', import.meta.url), 'utf8');
   const oldQuestionTable = schema.match(/CREATE TABLE IF NOT EXISTS exam_prep_questions [\s\S]*?;/)[0]
     .replace(/^.*(?:question_type|image_name|negative_marks|\bmarks DECIMAL).*\r?\n/gm, '')
     .replace('VARCHAR(255) NOT NULL', 'VARCHAR(10) NOT NULL');
   const userTable = schema.match(/CREATE TABLE IF NOT EXISTS users [\s\S]*?;/)[0];
+  const oldPracticeTable = schema.match(/CREATE TABLE IF NOT EXISTS practice_activity [\s\S]*?;/)[0]
+    .replace(/^.*(?:skipped|question_seconds).*\r?\n/gm, '');
+  await db.query(oldPracticeTable);
   await db.query(oldQuestionTable);
   await db.query(userTable);
   await db.query('INSERT INTO exam_prep_questions SET ?', [legacyQuestion]);
@@ -150,7 +154,7 @@ async function exercisePersistence(t, mode) {
       cwd: new URL('../', import.meta.url),
       env: {
         ...process.env, NODE_ENV: 'test', PORT: String(port), DB_MODE: mode, DB_HOST: '127.0.0.1',
-        DB_NAME: database, DB_USER: 'root', DB_PASSWORD: '',
+        DB_NAME: database, DB_USER: 'root', DB_PASSWORD: mysqlPassword,
         DB_PORT: mysqlFixture ? String(mysqlPort) : '1', EDUMIND_DATA_DIR: dataDir,
         UPLOAD_DIR: path.join(dataDir, 'uploads'), ADMIN_USER_IDS: userId, GEMINI_API_KEY: '',
         EXAM_PREP_PAYMENTS_ENABLED: String(Boolean(mysqlFixture)), RAZORPAY_KEY_ID: 'rzp_test_Fixture1',
@@ -399,11 +403,21 @@ async function exercisePersistence(t, mode) {
     method: 'POST', payload: { id: 'practice-persistence', attempted: 2, correct: 3 }, expected: 400
   });
   await request('/api/examprep/practice-activity', {
-    method: 'POST', payload: { id: 'practice-persistence', attempted: 2, correct: 1 }
+    method: 'POST', payload: { id: 'practice-persistence', attempted: 2, correct: 1, skipped: 3, questionSeconds: 70 }
   });
   await request('/api/examprep/practice-activity', {
-    method: 'POST', payload: { id: 'practice-persistence', attempted: 2, correct: 2 }
+    method: 'POST', payload: { id: 'practice-persistence', attempted: 2, correct: 2, skipped: 3, questionSeconds: 999 }
   });
+
+  const skippedRun = { id: 'practice-skips', examId: 'ssc_chsl', attempted: 0, skipped: 4, questionSeconds: 21 };
+  await request('/api/examprep/practice-activity', { method: 'POST', payload: skippedRun, expected: 201 });
+  await request('/api/examprep/practice-activity', { method: 'POST', payload: skippedRun });
+  for (const invalid of [{ skipped: 0 }, { skipped: -1 }, { skipped: 5001 }, { questionSeconds: -1 },
+    { questionSeconds: 0.5 }, { correct: 1 }, { attempted: 2, skipped: null, questionSeconds: 30 }]) {
+    await request('/api/examprep/practice-activity', {
+      method: 'POST', payload: { ...skippedRun, ...invalid }, expected: 400
+    });
+  }
 
   const reportUrl = '/api/examprep/questions/' + questionId + '/reports';
   const reportPayload = { reason: 'wrong_answer', details: 'Recheck option C for this fixture.' };
@@ -463,6 +477,11 @@ async function exercisePersistence(t, mode) {
   const practice = activity.activity.find(run => run.id === 'practice-persistence');
   assert.equal(practice?.attempted, 2);
   assert.equal(practice?.correct, 1);
+  assert.equal(practice.skipped, 3);
+  assert.equal(practice.questionSeconds, 70);
+  const skips = activity.activity.filter(run => run.id === skippedRun.id);
+  assert.equal(skips.length, 1);
+  assert.deepEqual([skips[0].attempted, skips[0].correct, skips[0].skipped, skips[0].questionSeconds], [0, 0, 4, 21]);
   assert.equal(practice?.examId, 'ssc_chsl');
   assert.deepEqual(practice?.questionIds, sscQuestions.slice(0, 2).map(question => question.id));
   const generateSsc = payload => request('/api/examprep/generate', { method: 'POST', payload: { examId: 'ssc_chsl', difficulty: 'Easy', ...payload } });

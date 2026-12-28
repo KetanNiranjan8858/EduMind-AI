@@ -222,7 +222,7 @@ async function connectMySQL(options, database) {
     const connection = await mysql.createConnection(options);
     try {
       await connection.query('CREATE DATABASE IF NOT EXISTS ' + mysql.escapeId(database, true) + ' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-      await connection.changeUser({ database });
+      await connection.query('USE ' + mysql.escapeId(database, true));
       return connection;
     } catch (setupError) {
       await connection.end();
@@ -354,10 +354,12 @@ async function initializeStorage() {
         if (error.code !== 'ER_DUP_FIELDNAME') throw error;
       }
     }
-    const [practiceColumns] = await connection.query("SHOW COLUMNS FROM practice_activity LIKE 'correct'");
-    if (!practiceColumns.length) {
+    // NULL distinguishes older sessions without these measurements from zero.
+    const [practiceColumns] = await connection.query('SHOW COLUMNS FROM practice_activity');
+    for (const column of ['correct', 'skipped', 'question_seconds']) {
+      if (practiceColumns.some(field => field.Field === column)) continue;
       try {
-        await connection.query('ALTER TABLE practice_activity ADD COLUMN correct INT UNSIGNED DEFAULT NULL');
+        await connection.query(`ALTER TABLE practice_activity ADD COLUMN ${column} INT UNSIGNED DEFAULT NULL`);
       } catch (error) {
         if (error.code !== 'ER_DUP_FIELDNAME') throw error;
       }
@@ -1150,24 +1152,28 @@ export async function query(sql, params = []) {
 
   if (lowerSql.startsWith('insert into practice_activity')) {
     const store = readExamPrepStore();
-    const [user_id, id, attempted, correct, exam_id, completed_at, question_ids_json] = params;
+    const [user_id, id, attempted, correct, exam_id, completed_at, question_ids_json, skipped, question_seconds] = params;
     if (store.practice_activity.some(row => row.user_id === user_id && row.id === id)) {
       throw Object.assign(new Error('Practice activity already exists.'), { code: 'ER_DUP_ENTRY' });
     }
-    store.practice_activity.unshift({ user_id, id, attempted, correct, exam_id, completed_at: completed_at.toISOString(), question_ids_json });
+    store.practice_activity.unshift({ user_id, id, attempted, correct, exam_id, completed_at: completed_at.toISOString(), question_ids_json, skipped, question_seconds });
     writeExamPrepStore(store);
     return { affectedRows: 1 };
   }
 
   if (lowerSql.startsWith('update practice_activity set correct')) {
     const store = readExamPrepStore();
-    const [correct, examId, questionIds, userId, id, attempted] = params;
+    const [correct, examId, questionIds, skipped, questionSeconds, userId, id, attempted] = params;
     const activity = store.practice_activity.find(row =>
-      row.user_id === userId && row.id === id && row.attempted === attempted);
+      row.user_id === userId && row.id === id && row.attempted === attempted &&
+      (row.exam_id == null || examId == null || row.exam_id === examId) &&
+      (row.skipped == null || skipped == null || row.skipped === skipped));
     if (!activity) return { affectedRows: 0 };
     activity.correct ??= correct;
     activity.exam_id ??= examId;
     activity.question_ids_json ??= questionIds;
+    activity.skipped ??= skipped;
+    activity.question_seconds ??= questionSeconds;
     writeExamPrepStore(store);
     return { affectedRows: 1 };
   }

@@ -21,6 +21,7 @@ import ResourceLibrary from './examprep/ResourceLibrary';
 import { formatTime, summarizeExamSubjects } from '../utils/helpers';
 import { isPerformanceQuestion, prepCoachingContext } from '../utils/prepPerformance';
 import { questionProgressTotals } from '../utils/dailyActivity';
+import { formatPace } from '../utils/attemptMetrics';
 import PrepRewards, { CoinLeaderboardSidebar, QuestionCoverageRing } from './examprep/PrepRewards';
 import { questionCoverage } from '../utils/questionCoverage';
 
@@ -216,21 +217,14 @@ export default function ExamPrepDashboard({
     });
   }
 
-  const totalAttempted = useMemo(() => {
-    return examHistory.reduce((sum, h) => sum + (Number(h.attempted_count) || 0), 0);
-  }, [examHistory]);
-
-  const totalCorrect = useMemo(() => {
-    return examHistory.reduce((sum, h) => sum + (Number(h.correct_count) || 0), 0);
-  }, [examHistory]);
-
+  const mockTotals = useMemo(() => questionProgressTotals(examHistory), [examHistory]);
+  const progressTotals = useMemo(() => questionProgressTotals(examHistory, practiceActivity, studyProgress),
+    [examHistory, practiceActivity, studyProgress]);
+  const scored = progressTotals.correct + progressTotals.wrong;
   const subjectProgress = useMemo(() => summarizeExamSubjects(examHistory), [examHistory]);
   const studyData = useStudentStudyData(dbQuestions, dbSubjects, subjectProgress, studyProgress);
   const coverage = useMemo(() => questionCoverage(dbQuestions, examHistory, practiceActivity || [],
     studyProgress.topicRuns || [], rewards?.answered || []), [dbQuestions, examHistory, practiceActivity, studyProgress.topicRuns, rewards]);
-
-  const accuracy =
-    totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
 
   // Detailed Subject-Wise Analytics Breakdown
   const subjectAnalytics = useMemo(() => {
@@ -242,7 +236,7 @@ export default function ExamPrepDashboard({
       const attemptsCount = mock?.attemptsCount || 0;
 
       const subjAccuracy = scored ? Math.round((correct / scored) * 100) : null;
-      const avgTime = mock?.attempted ? Math.round(mock.timeSeconds / mock.attempted) : 0;
+      const avgTime = mock?.timedQuestions ? Math.round(mock.timeSeconds / mock.timedQuestions) : null;
 
       const bankQuestionsCount = subject.questionCount ?? 0;
 
@@ -344,14 +338,16 @@ export default function ExamPrepDashboard({
     setChatMessages([]);
   }
 
-  const progressTotals = questionProgressTotals(examHistory, practiceActivity || [], studyProgress);
+  const skippedLabel = progressTotals.missingSkips
+    ? (progressTotals.skipped ? progressTotals.skipped.toLocaleString() + '+' : '—')
+    : progressTotals.skipped;
   const progressCards = [
-    ['Questions attempted', progressTotals.attempted, ListChecks, 'attempted'],
-    ['Correct', progressTotals.correct, CheckCircle2, 'correct'],
-    ['Wrong', progressTotals.wrong, XCircle, 'wrong'],
+    ['Attempted', progressTotals.attempted, ListChecks, 'attempted'],
+    ['Skipped', skippedLabel, SkipForward, 'skipped'],
+    ['Correct', scored || !progressTotals.unscored ? progressTotals.correct : '—', CheckCircle2, 'correct'],
+    ['Wrong', scored || !progressTotals.unscored ? progressTotals.wrong : '—', XCircle, 'wrong'],
     ['Accuracy', progressTotals.accuracy === null ? '—' : progressTotals.accuracy + '%', Target, 'accuracy'],
-    ['Skipped questions', progressTotals.skipped, SkipForward, 'skipped'],
-    ['Average time per mock', progressTotals.averageMockSeconds === null ? '—' : formatTime(progressTotals.averageMockSeconds), Clock, 'time']
+    ['Avg. time per question', formatPace(progressTotals.averageQuestionSeconds), Clock, 'time']
   ];
   const subjectFilters = <ExamPrepSubjectSidebar className="w-full"
     subjects={dbSubjects} isAllSelected={isAllSelected} selectedSubjectIds={selectedSubjectIds}
@@ -373,7 +369,7 @@ export default function ExamPrepDashboard({
         onKeyDownChatInput={handleChatKeyDown} onSendMessage={handleSendChatMessage} onClearChat={handleClearChat}
         isAiThinking={isAiThinking} chatEndRef={chatEndRef}
         hasPerformanceData={prepPerformance.papers.length > 0 || prepPerformance.weakTopics.length > 0}
-        focusSubject={focusSubject} bestSubject={bestSubject} accuracy={accuracy} totalAttempted={totalAttempted} />
+        focusSubject={focusSubject} bestSubject={bestSubject} accuracy={progressTotals.accuracy} totalAttempted={scored} />
     ) : activeTool === 'challenge' && (loadingDb || testLoadError) ? (
       <div className="prep-surface p-4">{loadingDb ? <p role="status">Loading challenge…</p> : testLoadError}</div>
     ) : (
@@ -401,7 +397,7 @@ export default function ExamPrepDashboard({
         <div className="prep-shell">
           {historyError && (
             <div role="alert" className="app-notice mb-3 rounded-xl">
-              <span>Couldn’t refresh your attempts. Scores and progress may be incomplete.</span>
+              <span>Some attempts couldn’t sync. Your progress may be incomplete.</span>
               <button type="button" onClick={() => onRetryHistory()}>Retry history</button>
             </div>
           )}
@@ -465,7 +461,12 @@ export default function ExamPrepDashboard({
           {section === 'progress' && (
             <div className="space-y-4">
               <header className="prep-page-title flex flex-wrap items-end justify-between gap-3">
-                <div><h2>Progress</h2><p>See what to revisit and how your recent papers compare.</p></div>
+                <div>
+                  <h2>Progress</h2>
+                  <p>{progressTotals.missingSkips ? 'Recorded questions' :
+                    (progressTotals.attempted + progressTotals.skipped).toLocaleString() +
+                    (progressTotals.attempted + progressTotals.skipped === 1 ? ' question' : ' questions')} across mocks, PYQs and practice</p>
+                </div>
                 <button type="button" className="prep-secondary" onClick={() => { setActiveTool('tutor'); onSectionChange('tools'); }}>
                   <MessageSquare size={16} aria-hidden="true" /> Ask the AI Tutor
                 </button>
@@ -478,7 +479,22 @@ export default function ExamPrepDashboard({
                   </div>
                 ))}
               </dl>
-              {progressTotals.unscored > 0 && <p className="text-xs">{progressTotals.unscored.toLocaleString()} older attempts have no saved scores. Correct, wrong, and accuracy use scored answers.</p>}
+              <div className="space-y-1.5 text-sm text-body">
+                {progressTotals.unscored > 0 && <p>{progressTotals.unscored.toLocaleString()} answers have no saved score. Correct, wrong and accuracy use scored answers only.</p>}
+                {progressTotals.missingSkips > 0 && <p>Some older sessions have no skip count. Only recorded skips are shown.</p>}
+                <details>
+                  <summary className="w-fit cursor-pointer py-1 font-semibold text-brand">How Progress is calculated</summary>
+                  <div className="mt-1 space-y-1">
+                    <p>Each submission counts once, including retakes. Unanswered questions count as skipped. Question bank coverage counts each question just once.</p>
+                    <p>Accuracy is correct answers divided by scored attempts. Skips and negative marks don’t affect it.</p>
+                    <p>Average time uses all questions in timed sessions, including skips. In practice, each timer stops when you check or skip.</p>
+                    {progressTotals.timedQuestions > 0 && <p className="font-semibold tabular-nums">
+                      {formatTime(progressTotals.seconds)} total (min:sec) · {progressTotals.timedQuestions.toLocaleString()} timed questions
+                    </p>}
+                    {progressTotals.averageMockSeconds != null && <p>Average time per mock {formatTime(progressTotals.averageMockSeconds)}</p>}
+                  </div>
+                </details>
+              </div>
               {questionBankStatus === 'ready' && <QuestionCoverageRing covered={coverage.covered} total={dbQuestions.length} accuracy={progressTotals.accuracy} />}
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="prep-secondary" onClick={() => setShowSubjectAnalytics(true)}>Subject analytics</button>
@@ -530,9 +546,9 @@ export default function ExamPrepDashboard({
         bestSubject={bestSubject}
         focusSubject={focusSubject}
         attemptedSubjectIds={attemptedSubjectIds}
-        accuracy={accuracy}
-        totalCorrect={totalCorrect}
-        totalAttempted={totalAttempted}
+        accuracy={mockTotals.accuracy}
+        totalCorrect={mockTotals.correct}
+        totalAttempted={mockTotals.attempted}
       />
 
       {/* 5. Generate Exam for Attempt Modal */}

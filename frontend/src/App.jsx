@@ -38,7 +38,7 @@ import {
 import { calculateScore } from './utils/helpers';
 import { clearPendingDrafts, discardDraft, readDraft, saveDraft } from './utils/examDrafts';
 import useStudyTasks from './utils/useStudyTasks';
-import { currentQuestionStreak, practiceRunsToSync, recordDailyActivity } from './utils/dailyActivity';
+import { currentQuestionStreak, practiceRunsToSync, recordDailyActivity, restorePracticeDetails } from './utils/dailyActivity';
 import { buildPrepPerformance, summarizePaper } from './utils/prepPerformance';
 import { clearRouteSnapshots, readRouteSnapshot, saveRouteSnapshot } from './utils/routeSnapshots';
 import { emptyStudyProgress, loadStudyProgress, previousWeeklyBest, recordStudyResult, studyQuestionKey, updateBookmark, weeklyScores } from './utils/studyProgress';
@@ -280,6 +280,7 @@ export default function App() {
   const [studioExamHistory, setStudioExamHistory] = useState([]);
   const [examPrepHistory, setExamPrepHistory] = useState([]);
   const [practiceActivity, setPracticeActivity] = useState([]);
+  const [practiceSyncError, setPracticeSyncError] = useState(false);
 
   // Modals
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
@@ -339,7 +340,8 @@ export default function App() {
   useEffect(() => {
     if (!sessionReady || !currentUser) return;
     function readProgress() {
-      const saved = loadStudyProgress(studyStorageKey);
+      const saved = restorePracticeDetails(loadStudyProgress(studyStorageKey),
+        examTracks.map(track => readSavedData(resultKeyFor(track.id))));
       studyProgressRef.current = saved;
       setStudyProgress(saved);
     }
@@ -349,7 +351,7 @@ export default function App() {
     readProgress();
     window.addEventListener('storage', handleChange);
     return () => window.removeEventListener('storage', handleChange);
-  }, [sessionReady, currentUser?.id, studyStorageKey]);
+  }, [sessionReady, currentUser?.id, studyStorageKey, resultKeyFor, catalogRevision]);
 
   const showPrepAnalytics = viewMode === 'analytics' && examOrigin === 'examprep';
   const [activityNow, setActivityNow] = useState(Date.now);
@@ -411,22 +413,27 @@ export default function App() {
       try {
         const { activity } = await fetchPracticeActivity();
         if (!active) return;
-        setPracticeActivity(activity);
         const missing = practiceRunsToSync(activity, studyProgress);
-        if (!missing.length) return;
+        setPracticeActivity(activity);
+        if (!missing.length) {
+          setPracticeSyncError(false);
+          return;
+        }
         await Promise.allSettled(missing.map(savePracticeActivity));
         if (!active) return;
         const refreshed = await fetchPracticeActivity();
-        if (active) setPracticeActivity(refreshed.activity);
+        if (!active) return;
+        setPracticeActivity(refreshed.activity);
+        setPracticeSyncError(practiceRunsToSync(refreshed.activity, studyProgress).length > 0);
       } catch {
-        // The dashboard can still show the attempts saved in this browser.
+        if (active) setPracticeSyncError(true);
       }
     }
 
     syncActivity();
     window.addEventListener('online', syncActivity);
     return () => { active = false; window.removeEventListener('online', syncActivity); };
-  }, [currentUser?.id, sessionReady, loadedExamAccount, accountKey, studyProgress.dailyRuns, studyProgress.topicRuns]);
+  }, [currentUser?.id, sessionReady, loadedExamAccount, accountKey, historyRetry, studyProgress.dailyRuns, studyProgress.topicRuns]);
 
   function saveStudyProgress(progress) {
     studyProgressRef.current = progress;
@@ -441,7 +448,7 @@ export default function App() {
   function recordPrepResult(data, countSubjectPractice) {
     const previous = studyProgressRef.current;
     const completedAt = Date.now();
-    const runId = data.quiz.sessionId || globalThis.crypto?.randomUUID?.() || completedAt + '-' + Math.random().toString(36).slice(2);
+    const runId = data.quiz.sessionId || (data.quiz.practice && routeLocation.entry.snapshotId) || globalThis.crypto?.randomUUID?.() || completedAt + '-' + Math.random().toString(36).slice(2);
     const result = { ...data, topicRunId: runId, topicCompletedAt: completedAt };
     const { progress, recovered, attemptedCount, correctCount } = recordStudyResult(previous, result, countSubjectPractice, completedAt);
     const week = data.quiz.weeklyChallenge?.week;
@@ -461,7 +468,7 @@ export default function App() {
       ...progress,
       papers: paper ? [paper, ...papers.filter(item => getExamTrack(item.examId).id === examId && item.id !== paper.id).slice(0, 1),
         ...papers.filter(item => getExamTrack(item.examId).id !== examId)] : papers,
-      dailyRuns: recordDailyActivity(previous, result.quiz, runId, attemptedCount, correctCount, completedAt, result.userAnswers)
+      dailyRuns: recordDailyActivity(previous, result, attemptedCount, correctCount)
     });
     return { ...result, studyFeedback: { recovered, previousBest: best >= 0 ? best : null } };
   }
@@ -1067,6 +1074,7 @@ export default function App() {
     setStudioExamHistory([]);
     setExamPrepHistory([]);
     setPracticeActivity([]);
+    setPracticeSyncError(false);
     setRecentQuizzes([]);
     setActiveWorkspaceId('ws_default');
     setWorkspaces([]);
@@ -1322,7 +1330,7 @@ export default function App() {
           currentUser={currentUser}
           studyStreak={studyStreak}
           examHistory={trackHistory}
-          historyError={historyError}
+          historyError={historyError || (prepSection === 'progress' && practiceSyncError)}
           onRetryHistory={() => setHistoryRetry(value => value + 1)}
           onRetryQuestions={() => setBankRetry(value => value + 1)}
           practiceActivity={trackPracticeActivity}

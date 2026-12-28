@@ -1,3 +1,6 @@
+import { hasResponse } from '../../../backend/src/utils/examScoring.js';
+import { count, paperActivity, questionSeconds } from './attemptMetrics.js';
+
 const dayMs = 86_400_000;
 
 export function attemptedBankIds(runs = []) {
@@ -5,19 +8,40 @@ export function attemptedBankIds(runs = []) {
     question.result !== 'skipped' && question.key.startsWith('bank:') ? [question.key.slice(5)] : [])))];
 }
 
-export function recordDailyActivity(progress, quiz, id, attempted, correct, now, userAnswers) {
+export function recordDailyActivity(progress, result, attempted, correct) {
+  const { quiz, topicRunId: id, topicCompletedAt: now, userAnswers } = result;
   const existing = (progress.dailyRuns || []).filter(run => run.id !== id && run.completedAt >= now - 34 * dayMs);
-  if (!attempted) return existing;
-  const run = { id, attempted, correct, examId: quiz.track, completedAt: now, practice: Boolean(quiz.practice) };
+  if (!quiz.questions.length) return existing;
+  const run = {
+    id, attempted, correct, skipped: quiz.questions.length - attempted, questionSeconds: questionSeconds(result),
+    examId: quiz.track, completedAt: now, practice: Boolean(quiz.practice)
+  };
   if (quiz.practice && userAnswers) {
     const answers = Object.fromEntries(quiz.questions.flatMap((question, index) => {
       const id = question.dbQuestionId ?? (typeof question.id === 'string' ? question.id : null);
       const value = userAnswers[question.id ?? index + 1];
-      return id && (Array.isArray(value) ? value.length : value != null && String(value).trim()) ? [[id, value]] : [];
+      return id && hasResponse(value) ? [[id, value]] : [];
     }));
     if (Object.keys(answers).length) Object.assign(run, { answers, questionIds: Object.keys(answers) });
   }
   return [run, ...existing];
+}
+
+// Previous versions only kept timers in the most recent result. Recover
+// that exact session when it can be identified, including an all-skip run.
+export function restorePracticeDetails(progress, latestResults, now = Date.now()) {
+  let dailyRuns = progress.dailyRuns || [];
+  for (const result of latestResults) {
+    if (!result?.quiz?.practice || !result.topicRunId || !result.quiz.questions?.length ||
+      !result.userAnswers || !(result.topicCompletedAt >= now - 34 * dayMs)) continue;
+    const previous = dailyRuns.find(run => run.id === result.topicRunId);
+    if (previous && previous.skipped != null && previous.questionSeconds != null) continue;
+    const event = paperActivity(result);
+    if (event.correct === null || (previous && previous.attempted !== event.attempted)) continue;
+    const [restored] = recordDailyActivity({}, result, event.attempted, event.correct);
+    dailyRuns = [restored, ...dailyRuns.filter(run => run.id !== result.topicRunId)];
+  }
+  return { ...progress, dailyRuns };
 }
 
 function scoreFromOutcomes(run) {
@@ -44,44 +68,48 @@ export function practiceRunsToSync(activity, progress, now = Date.now()) {
       const previous = previousScores.get(run.id);
       if (previous?.attempted !== run.attempted) return run;
       return { ...run, examId: run.examId || previous.examId, questionIds: previous.questionIds,
+        skipped: run.skipped ?? previous.skipped,
         correct: validCorrect(run) ? run.correct : previous.correct };
     })
     .filter(run => {
       const stored = saved.get(run.id);
       return !stored || (stored.attempted === run.attempted && (
         (!validCorrect(stored) && validCorrect(run)) || (!stored.examId && Boolean(run.examId)) ||
-        (!stored.questionIds?.length && Boolean(run.questionIds?.length))
+        (!stored.questionIds?.length && Boolean(run.questionIds?.length)) ||
+        (stored.skipped == null && run.skipped != null) ||
+        (stored.questionSeconds == null && run.questionSeconds != null && run.skipped != null)
       ));
     });
 }
 
+// A synced row, a local daily entry and a topic review can describe the
+// same submission. Fill missing details without counting the session twice.
 function activityEvents(attempts, activity, progress) {
   const events = new Map();
-  function add(id, run) {
+  function add(run) {
+    const id = run.id ?? run;
     const stored = events.get(id);
-    if (!stored) events.set(id, run);
-    else if (stored.attempted === run.attempted) {
-      const correct = !validCorrect(stored) && validCorrect(run) ? run.correct : stored.correct;
-      const skipped = stored.skipped ?? run.skipped;
-      events.set(id, { ...stored, correct, skipped });
+    const attempted = count(run.attempted);
+    if (attempted === null) return;
+    const correct = count(run.correct);
+    const skipped = count(run.skipped);
+    const seconds = count(run.questionSeconds);
+    if (!stored) {
+      events.set(id, { ...run, attempted, correct, skipped, questionSeconds: seconds });
+    } else if (stored.attempted === attempted) {
+      if (!validCorrect(stored) && correct !== null && correct <= attempted) stored.correct = correct;
+      stored.skipped ??= skipped;
+      stored.questionSeconds ??= seconds;
+      stored.completedAt ??= run.completedAt;
     }
   }
 
-  for (const attempt of attempts) {
-    const attempted = Number(attempt.attempted_count ?? attempt.attemptedCount) || 0;
-    const total = Number(attempt.total_questions ?? attempt.totalQuestions ?? attempt.quiz?.questions?.length);
-    const duration = Number(attempt.time_taken_seconds ?? attempt.timeTakenSeconds);
-    add(attempt.quiz?.sessionId || attempt.id, {
-      attempted,
-      correct: attempt.correct_count ?? attempt.correctCount,
-      skipped: Number.isInteger(total) && total >= attempted ? total - attempted : null,
-      mockDuration: Number.isFinite(duration) && duration > 0 ? duration : null,
-      completedAt: attempt.submitted_at || attempt.submittedAt
-    });
+  for (const attempt of attempts) add(paperActivity(attempt));
+  for (const run of activity) add(run);
+  for (const run of progress.dailyRuns || []) {
+    add(run.practice === false ? { ...run, mockDuration: count(run.questionSeconds) } : run);
   }
-  for (const run of activity) add(run.id, run);
-  for (const run of progress.dailyRuns || []) add(run.id, run);
-  for (const run of progress.topicRuns || []) add(run.id, scoreFromOutcomes(run));
+  for (const run of progress.topicRuns || []) add(scoreFromOutcomes(run));
   return events.values();
 }
 
@@ -190,27 +218,40 @@ export function overviewQuestionActivity(attempts, activity, progress, now = new
   };
 }
 
-export function questionProgressTotals(attempts, activity, progress) {
+export function questionProgressTotals(attempts = [], activity = [], progress = {}) {
   let attempted = 0;
   let correct = 0;
   let scored = 0;
   let skipped = 0;
+  let missingSkips = 0;
+  let timedQuestions = 0;
+  let seconds = 0;
   let timedMocks = 0;
   let mockSeconds = 0;
   for (const event of activityEvents(attempts, activity, progress)) {
-    const count = Number(event.attempted) || 0;
-    attempted += count;
-    skipped += event.skipped ?? 0;
+    attempted += event.attempted;
+    if (event.skipped === null) missingSkips++;
+    else skipped += event.skipped;
+    if (validCorrect(event)) {
+      scored += event.attempted;
+      correct += event.correct;
+    }
+    // Weight by the number of questions. Never treat an untimed session
+    // or a legacy row with an unknown paper size as a zero-second paper.
+    if (event.questionSeconds !== null && event.skipped !== null && event.attempted + event.skipped > 0) {
+      timedQuestions += event.attempted + event.skipped;
+      seconds += event.questionSeconds;
+    }
     if (event.mockDuration != null) {
       timedMocks++;
       mockSeconds += event.mockDuration;
     }
-    if (validCorrect(event)) {
-      scored += count;
-      correct += event.correct;
-    }
   }
-  return { attempted, correct, wrong: scored - correct, unscored: attempted - scored, skipped,
+  return {
+    attempted, correct, wrong: scored - correct, unscored: attempted - scored, skipped, missingSkips,
     accuracy: scored ? Math.round(correct * 100 / scored) : null,
-    averageMockSeconds: timedMocks ? Math.round(mockSeconds / timedMocks) : null };
+    timedQuestions, seconds,
+    averageQuestionSeconds: timedQuestions ? Math.round(seconds / timedQuestions) : null,
+    averageMockSeconds: timedMocks ? Math.round(mockSeconds / timedMocks) : null
+  };
 }

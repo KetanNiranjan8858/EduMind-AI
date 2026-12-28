@@ -1,5 +1,6 @@
 import React from 'react';
 import { BarChart3, Target } from 'lucide-react';
+import { formatPace } from '../../utils/attemptMetrics';
 import { formatTime } from '../../utils/helpers';
 
 export default function PrepPerformanceAnalysis({ analysis, showWeakTopics = true }) {
@@ -42,7 +43,8 @@ export default function PrepPerformanceAnalysis({ analysis, showWeakTopics = tru
               <p className="text-sm font-bold">{paper.earnedMarks} / {paper.maximumMarks} marks · {paper.overallPercentage}%</p>
               <progress className="study-bar" max={100} value={paper.accuracyPercentage} aria-label={paper.title + ' accuracy'} />
               <p>{paper.correctCount} correct · {paper.incorrectCount} wrong · {paper.unattemptedCount} skipped</p>
-              <p>Accuracy {paper.accuracyPercentage}% · Time {formatTime(paper.duration)}</p>
+              <p>Accuracy {paper.attemptedCount ? paper.accuracyPercentage + '%' : '—'} · Time {formatTime(paper.duration)}</p>
+              <p>Avg. time per question {formatPace(paper.duration && paper.totalQuestions ? Math.round(paper.duration / paper.totalQuestions) : null)}</p>
               <p>Time on wrong answers {formatTime(paper.wrongTime)} · Penalty {paper.penalty} marks</p>
               {paper.timedOut && <p className="font-semibold text-amber-ink">Submitted when time expired</p>}
               {paper.topics.length > 0 && (

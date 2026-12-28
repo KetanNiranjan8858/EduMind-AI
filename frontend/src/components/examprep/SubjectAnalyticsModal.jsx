@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import PrepPerformanceAnalysis from './PrepPerformanceAnalysis';
 import ModalDialog from '../ModalDialog';
+import { formatPace } from '../../utils/attemptMetrics';
 import { getSubjectIcon } from './subjectIcons';
 
 export default function SubjectAnalyticsModal({
@@ -111,7 +112,7 @@ export default function SubjectAnalyticsModal({
                 <TrendingUp className="w-3.5 h-3.5 text-brand" />
               </div>
               <div className="text-base font-extrabold text-brand font-mono">
-                {totalAttempted ? accuracy + '%' : '—'}
+                {totalAttempted && accuracy !== null ? accuracy + '%' : '—'}
               </div>
               <div className="text-[11px] text-muted mt-1 font-mono">
                 {totalCorrect} Correct / {totalAttempted} Attempted
@@ -125,7 +126,7 @@ export default function SubjectAnalyticsModal({
               <h4 className="text-xs font-bold uppercase tracking-wider text-body">
                 Subject-by-Subject Score & Speed Breakdown
               </h4>
-              <p className="mt-1 text-[11px] text-body">Coverage counts each question once. Accuracy uses scored answers and pace uses timed mocks.</p>
+              <p className="mt-1 text-[11px] text-body">Coverage counts each question once. Accuracy uses scored answers. Mock pace includes skipped questions and uses recorded time per question.</p>
             </div>
 
             <div tabIndex={0} role="region" aria-label="Scores and pace by subject" className="overflow-x-auto rounded-2xl border border-line bg-canvas">
@@ -137,7 +138,7 @@ export default function SubjectAnalyticsModal({
                     <th className="py-3 px-3">Questions</th>
                     <th className="py-3 px-4">Accuracy</th>
                     <th className="py-3 px-3">Breakdown</th>
-                    <th className="py-3 px-3">Mock pace</th>
+                    <th className="py-3 px-3">Mock time / question</th>
                     <th className="py-3 px-3">Status</th>
                   </tr>
                 </thead>
@@ -231,7 +232,7 @@ export default function SubjectAnalyticsModal({
 
                         {/* Average Pace */}
                         <td className="py-3 px-3 font-mono text-body">
-                          {s.avgTime > 0 ? `${s.avgTime}s / Q` : '—'}
+                          {formatPace(s.avgTime)}
                         </td>
 
                         {/* Status Badge */}

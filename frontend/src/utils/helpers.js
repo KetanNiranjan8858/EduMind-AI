@@ -1,3 +1,4 @@
+import { questionSeconds } from './attemptMetrics.js';
 import { gradeAttempt } from '../../../backend/src/utils/examScoring.js';
 export { getSafeOptions, getQuestionRules, hasResponse } from '../../../backend/src/utils/examScoring.js';
 
@@ -77,21 +78,37 @@ export function formatBytes(bytes) {
 export function summarizeExamSubjects(attempts) {
   const subjects = new Map();
 
-  for (const { quiz, userAnswers, questionTimes } of attempts) {
-    if (!quiz?.questions?.length || !userAnswers) continue;
+  const seen = new Set();
+  for (const attempt of attempts) {
+    const { quiz, userAnswers, questionTimes } = attempt;
+    const id = quiz?.sessionId || attempt.id || attempt;
+    if (!quiz?.questions?.length || !userAnswers || seen.has(id)) continue;
+    seen.add(id);
     const { reviewBreakdown } = calculateScore(quiz.questions, userAnswers, questionTimes ?? {});
+    const subjectIds = quiz.questions.map(q => q.subjectId || quiz.subjectId);
+    const singleSubject = new Set(subjectIds).size === 1;
+    // An elapsed paper time can only be assigned to one subject. For mixed
+    // papers use the individual question clocks, including skipped questions.
+    const seconds = singleSubject ? questionSeconds(attempt) : questionSeconds({ quiz, questionTimes });
     const subjectsInAttempt = new Set();
 
     for (const [index, answer] of reviewBreakdown.entries()) {
-      const subjectId = quiz.questions[index].subjectId || quiz.subjectId;
-      if (!subjectId || !answer.isAttempted) continue;
+      const subjectId = subjectIds[index];
+      if (!subjectId) continue;
       if (!subjects.has(subjectId)) {
-        subjects.set(subjectId, { attempted: 0, correct: 0, timeSeconds: 0, attemptsCount: 0 });
+        subjects.set(subjectId, { attempted: 0, correct: 0, timeSeconds: 0, timedQuestions: 0, attemptsCount: 0 });
       }
       const subject = subjects.get(subjectId);
-      subject.attempted += 1;
+      subject.attempted += Number(answer.isAttempted);
       subject.correct += Number(answer.isCorrect);
-      subject.timeSeconds += Number(answer.timeSpent) || 0;
+      if (seconds !== null) {
+        subject.timedQuestions++;
+        if (singleSubject) {
+          if (index === 0) subject.timeSeconds += seconds;
+        } else {
+          subject.timeSeconds += answer.timeSpent;
+        }
+      }
       subjectsInAttempt.add(subjectId);
     }
 

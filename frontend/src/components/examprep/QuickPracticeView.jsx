@@ -1,5 +1,5 @@
 import { examPrepPath } from '../../data/examTracks';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { calculateScore, cleanQuestionStatement, hasResponse } from '../../utils/helpers';
 import { Star } from 'lucide-react';
 import { studyQuestionKey } from '../../utils/studyProgress';
@@ -16,12 +16,34 @@ export default function QuickPracticeView({ quiz, initialDraft, onSaveDraft, onE
   const [index, setIndex] = useState(initialDraft?.index ?? 0);
   const [answers, setAnswers] = useState(initialDraft?.answers || {});
   const [checked, setChecked] = useState(initialDraft?.checked ?? false);
-  const [startedAt] = useState(initialDraft?.startedAt ?? Date.now());
-  const [questionStartedAt, setQuestionStartedAt] = useState(initialDraft?.questionStartedAt ?? startedAt);
   const [questionTimes, setQuestionTimes] = useState(initialDraft?.questionTimes || {});
+  const elapsed = useRef(initialDraft?.elapsedMs ?? 0);
+  const started = useRef(null);
+
+  function pauseClock() {
+    if (started.current !== null) elapsed.current += Math.max(0, Date.now() - started.current);
+    started.current = null;
+  }
+
+  // Preserve active time on resume without including a closed tab, a hidden
+  // page or the period spent reading feedback after Check or Skip.
   useEffect(() => {
-    onSaveDraft?.({ index, answers, checked, startedAt, questionStartedAt, questionTimes });
-  }, [index, answers, checked, startedAt, questionStartedAt, questionTimes, onSaveDraft]);
+    function save() {
+      onSaveDraft?.({ index, answers, checked, elapsedMs: elapsed.current, questionTimes });
+    }
+    function refreshClock() {
+      pauseClock();
+      if (!checked && !document.hidden) started.current = Date.now();
+      save();
+    }
+    refreshClock();
+    document.addEventListener('visibilitychange', refreshClock);
+    return () => {
+      document.removeEventListener('visibilitychange', refreshClock);
+      pauseClock();
+      save();
+    };
+  }, [index, answers, checked, questionTimes, onSaveDraft]);
   const question = quiz.questions[index];
   const id = question.id ?? index + 1;
   const saved = Boolean(bookmarked[studyQuestionKey(question)]?.bookmarked);
@@ -32,18 +54,20 @@ export default function QuickPracticeView({ quiz, initialDraft, onSaveDraft, onE
 
   function checkAnswer(skip = false) {
     if (skip) setAnswers(previous => ({ ...previous, [id]: null }));
-    setQuestionTimes(previous => ({ ...previous, [id]: Math.round((Date.now() - questionStartedAt) / 1000) }));
+    pauseClock();
+    const seconds = Math.round(elapsed.current / 1000);
+    setQuestionTimes(previous => ({ ...previous, [id]: seconds }));
     setChecked(true);
   }
 
   function moveNext() {
     if (last) {
-      onFinish({ quiz, userAnswers: answers, questionTimes, timeTakenSeconds: Math.floor((Date.now() - startedAt) / 1000) });
+      onFinish({ quiz, userAnswers: answers, questionTimes, timeTakenSeconds: Object.values(questionTimes).reduce((sum, seconds) => sum + seconds, 0) });
       return;
     }
     setIndex(index + 1);
     setChecked(false);
-    setQuestionStartedAt(Date.now());
+    elapsed.current = 0;
     window.scrollTo(0, 0);
   }
 

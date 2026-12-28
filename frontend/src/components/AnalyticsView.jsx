@@ -24,6 +24,7 @@ import {
 import confetti from 'canvas-confetti';
 import { calculateScore, formatTime, cleanQuestionStatement } from '../utils/helpers';
 
+import { formatPace, questionSeconds } from '../utils/attemptMetrics';
 import { studyQuestionKey } from '../utils/studyProgress';
 
 export default function AnalyticsView({
@@ -45,6 +46,8 @@ export default function AnalyticsView({
   const [expandedId, setExpandedId] = useState(null);
 
   const stats = calculateScore(quiz?.questions || [], userAnswers, questionTimes);
+  const seconds = questionSeconds({ quiz, questionTimes, timeTakenSeconds });
+  const pace = seconds !== null && stats.totalQuestions ? Math.round(seconds / stats.totalQuestions) : null;
   const legacyPaper = chslPapers.find(paper => paper.legacyId === quiz?.id);
   const chslPractice = legacyPaper || quiz?.questions?.some(question => question.adaptedFrom);
 
@@ -183,7 +186,7 @@ export default function AnalyticsView({
             </p>
             <div className="flex items-baseline gap-1.5">
               <span className="score-value text-brand">
-                {stats.accuracyPercentage}%
+                {stats.attemptedCount ? stats.accuracyPercentage + '%' : '—'}
               </span>
             </div>
             <progress className="study-bar" aria-label="Accuracy" max={100} value={stats.accuracyPercentage} />
@@ -217,11 +220,11 @@ export default function AnalyticsView({
             </p>
             <div className="flex items-baseline gap-1.5">
               <span className="score-value text-brand">
-                {stats.averageTimePerQuestion}s
+                {formatPace(pace)}
               </span>
             </div>
             <p className="text-xs text-body">
-              Total duration: {formatTime(timeTakenSeconds || stats.totalTimeSeconds)}
+              {quiz?.practice ? 'Time on questions' : 'Total duration'} {seconds === null ? '—' : formatTime(seconds)}
             </p>
           </div>
         </div>

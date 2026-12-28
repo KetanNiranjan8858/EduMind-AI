@@ -307,7 +307,13 @@ test('sessions isolate data and enforce administrator access', async (t) => {
       id, examId: exam.id, attempted: questionIds.length, correct: 0, questionIds,
       answers: Object.fromEntries(questionIds.map(questionId => [questionId, 'B']))
     });
-    await post('/api/examprep/practice-activity', practice('rewards-fixture', ids), bob.cookie, 201);
+    // The saved score must come from the answer key, even if the submitted count is stale.
+    await post('/api/examprep/practice-activity', {
+      ...practice('rewards-fixture', ids), correct: ids.length, skipped: 2, questionSeconds: 90
+    }, bob.cookie, 201);
+    const saved = await (await request('/api/examprep/practice-activity', { cookie: bob.cookie })).json();
+    const verified = saved.activity.find(run => run.id === 'rewards-fixture');
+    assert.deepEqual([verified.attempted, verified.correct, verified.skipped, verified.questionSeconds], [ids.length, 0, 2, 90]);
     await post('/api/examprep/generate', mockOptions, bob.cookie, 400);
     await post('/api/examprep/practice-activity', practice('rewards-retry', [ids[0]]), bob.cookie, 201);
     await post('/api/examprep/generate', mockOptions, bob.cookie, 400);

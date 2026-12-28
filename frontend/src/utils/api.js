@@ -496,8 +496,8 @@ export const fetchGenerationReadiness = (examId, signal) => examPrepRequest(
 export const fetchCoinLeaderboard = (examId, signal) => examPrepRequest(
   '/examprep/leaderboard?examId=' + encodeURIComponent(examId), { cache: 'no-store', signal }
 );
-export const savePracticeActivity = ({ id, attempted, correct, examId, completedAt, questionIds, answers }) => examPrepRequest('/examprep/practice-activity', {
-  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, attempted, correct, examId, completedAt, questionIds, answers })
+export const savePracticeActivity = ({ id, attempted, correct, skipped, questionSeconds, examId, completedAt, questionIds, answers }) => examPrepRequest('/examprep/practice-activity', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, attempted, correct, skipped, questionSeconds, examId, completedAt, questionIds, answers })
 });
 
 export async function authSession() {
