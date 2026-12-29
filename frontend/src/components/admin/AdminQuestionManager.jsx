@@ -335,7 +335,7 @@ export default function AdminQuestionManager({ examId = 'gate_cs', pyqsOnly = fa
           <div className="flex flex-wrap gap-2">
             {pyqsOnly && <>
               {select('PYQ year', 'pyqYear', 'All years', years.map(year => [year, year]))}
-              {select('Paper or shift', 'pyqSet', examId === 'ssc_chsl' ? 'All shifts' : 'All papers', sets.map(set => [set, set]))}
+              {select('Paper or shift', 'pyqSet', examId.startsWith('ssc_') ? 'All shifts' : 'All papers', sets.map(set => [set, set]))}
             </>}
             {select('Filter by difficulty', 'difficulty', 'All levels', ['Easy', 'Medium', 'Hard'].map(item => [item, item]))}
             {select('Filter by question type', 'questionType', 'All types', ['MCQ', 'MSQ', 'NAT'].map(item => [item, item]))}

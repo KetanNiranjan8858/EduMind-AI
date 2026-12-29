@@ -17,18 +17,22 @@ import {
 } from 'lucide-react';
 
 /**
- * Maps GATE CS/IT Subject ID to its corresponding Lucide icon component.
+ * Maps a subject ID to its corresponding Lucide icon component.
  */
 export function getSubjectIcon(id) {
   switch (id) {
     case 'all':
       return Layers;
+    case 'cgl_english':
     case 'ssc_english':
       return Languages;
+    case 'cgl_reasoning':
     case 'ssc_reasoning':
       return Brain;
+    case 'cgl_awareness':
     case 'ssc_awareness':
       return Globe;
+    case 'cgl_quant':
     case 'ssc_quant':
     case 'aptitude':
     case 'math':

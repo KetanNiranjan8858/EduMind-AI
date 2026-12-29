@@ -6,8 +6,25 @@ export const SSC_CHSL_SUBJECTS = [
   { id: 'ssc_awareness', name: 'General Awareness' }
 ];
 
+export const SSC_CGL_SUBJECTS = [
+  { id: 'all', name: 'All SSC CGL subjects' },
+  { id: 'cgl_reasoning', name: 'General Intelligence and Reasoning', shortName: 'Reasoning' },
+  { id: 'cgl_awareness', name: 'General Awareness', shortName: 'Awareness' },
+  { id: 'cgl_quant', name: 'Quantitative Aptitude', shortName: 'Quant' },
+  { id: 'cgl_english', name: 'English Comprehension', shortName: 'English' }
+];
+
+export const defaultCglDashboard = {
+  heading: 'SSC CGL preparation',
+  summary: 'Practise the four Tier I subjects, take a timed mock or work through a previous paper by shift.',
+  announcement: ''
+};
+
+export const isSscExam = id => id === 'ssc_chsl' || id === 'ssc_cgl';
+
 export function examPrepWorkspace(id) {
   if (id === 'ws_gate_prep') return 'gate_cs';
+  if (id === 'ws_cgl_prep') return 'ssc_cgl';
   if (id === 'ws_ssc_prep') return 'ssc_chsl';
   if (typeof id === 'string' && id.startsWith('ws_exam_')) {
     const examId = id.slice(3);
@@ -16,7 +33,7 @@ export function examPrepWorkspace(id) {
   return undefined;
 }
 
-const examNames = { gate_cs: 'GATE CS / IT', ssc_chsl: 'SSC CHSL' };
+const examNames = { gate_cs: 'GATE CS / IT', ssc_chsl: 'SSC CHSL', ssc_cgl: 'SSC CGL' };
 const customExams = new Map();
 const visibility = new Map();
 
@@ -29,7 +46,7 @@ export function dashboardAvailable(req, res, examId) {
   return false;
 }
 
-export const supportedExam = value => value === 'gate_cs' || value === 'ssc_chsl' || customExams.has(value);
+export const supportedExam = value => value === 'gate_cs' || isSscExam(value) || customExams.has(value);
 export const customExam = id => customExams.get(id);
 export const allCustomExams = () => [...customExams.values()];
 export const examName = id => customExams.get(id)?.name || examNames[id];
@@ -48,6 +65,7 @@ export function registerCustomExam({ exam_id, name, summary, subjects_json, init
 
 export function targetExamId(value) {
   const key = String(value || '').trim().toLowerCase();
+  if (/^(?:ssc[\s_-]*)?cgl(?:\s+tier[\s-]*[i12]+)?$/.test(key) || key === 'combined graduate level') return 'ssc_cgl';
   for (const exam of customExams.values()) if (exam.name.toLowerCase() === key || exam.id === key) return exam.id;
   if (/ssc[\s-]*chsl/.test(key) || key === 'ssc_chsl') return 'ssc_chsl';
   if (!key || key === 'gate_cs' || key === 'gate' || (key.includes('gate') && /\b(cs|cse|it|computer science)\b/.test(key))) return 'gate_cs';

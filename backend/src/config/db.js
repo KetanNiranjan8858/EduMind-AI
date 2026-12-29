@@ -1,4 +1,5 @@
-import { defaultSscDashboard, examPrepWorkspace, registerCustomExam, setDashboardVisibility, sscStarterRows, supportedExam } from '../utils/examCatalog.js';
+import { cglImportKey, cglPractice } from '../utils/cglPractice.js';
+import { defaultCglDashboard, defaultSscDashboard, examPrepWorkspace, registerCustomExam, setDashboardVisibility, sscStarterRows, supportedExam } from '../utils/examCatalog.js';
 import { subjectCodes } from '../utils/questionIdentifiers.js';
 import { chslImportKey, missingChslRows } from '../utils/chslPapers.js';
 import mysql from 'mysql2/promise';
@@ -186,12 +187,30 @@ const unavailableCodes = new Set([
 
 const seedColumns = ['id', 'exam_id', 'subject_id', 'subject_name', 'topic', 'difficulty', 'question_type',
   'marks', 'negative_marks', 'question_text', 'option_a', 'option_b', 'option_c', 'option_d', 'correct_answer', 'explanation'];
+const cglColumns = [...seedColumns, 'image_name'];
 const insertSeed = 'INSERT INTO exam_prep_questions (' + seedColumns.join(', ') + ') VALUES ?';
 
 function startJson() {
   ensureDatabasesInitialized();
   readLandingStore();
   const prep = readExamPrepStore();
+  const firstCglImport = !prep.exam_content_imports.some(row => row.import_key === cglImportKey);
+  if (firstCglImport) {
+    const created_at = new Date().toISOString();
+    const { bank, mock } = cglPractice();
+    if (!prep.exam_dashboard_content.some(row => row.exam_id === 'ssc_cgl')) {
+      prep.exam_dashboard_content.push({ exam_id: 'ssc_cgl', ...defaultCglDashboard });
+    }
+    const ids = new Set(prep.exam_prep_questions.map(q => q.id));
+    if (!bank.some(([id]) => ids.has(id)) && !prep.exam_prep_tests.some(item => item.id === mock.id)) {
+      for (const values of bank) {
+        const row = Object.fromEntries(cglColumns.map((column, i) => [column, values[i]]));
+        prep.exam_prep_questions.push({ ...row, created_at });
+      }
+      prep.exam_prep_tests.push({ ...mock, created_at });
+    }
+    prep.exam_content_imports.push({ import_key: cglImportKey, imported_at: created_at });
+  }
   const additions = [];
   const newDashboard = !prep.exam_dashboard_content.some(item => item.exam_id === 'ssc_chsl');
   const newImport = !prep.exam_content_imports.some(row => row.import_key === chslImportKey);
@@ -209,7 +228,7 @@ function startJson() {
     const question = Object.fromEntries(seedColumns.map((name, i) => [name, row[i]]));
     prep.exam_prep_questions.push({ ...question, created_at: new Date().toISOString() });
   }
-  if (newDashboard || newImport) writeExamPrepStore(prep);
+  if (firstCglImport || newDashboard || newImport) writeExamPrepStore(prep);
   storageMode = 'json';
   console.log('[EduMind DB] Using local JSON storage.');
 }
@@ -279,6 +298,18 @@ async function initializeSscDashboard(connection) {
       const [settings] = await connection.query('SELECT * FROM exam_pyq_settings WHERE exam_id = ? FOR UPDATE', ['ssc_chsl']);
       const additions = missingChslRows(bank, settings);
       if (additions.length) await connection.query(insertSeed, [additions]);
+    }
+    const [cgl] = await connection.query('INSERT IGNORE INTO exam_content_imports (import_key) VALUES (?)', [cglImportKey]);
+    if (cgl.affectedRows) {
+      const { bank, mock } = cglPractice();
+      await connection.query('INSERT IGNORE INTO exam_dashboard_content SET ?', { exam_id: 'ssc_cgl', ...defaultCglDashboard });
+      const [questions] = await connection.query('SELECT id FROM exam_prep_questions WHERE id IN (?) LIMIT 1 FOR UPDATE',
+        [bank.map(([id]) => id)]);
+      const [tests] = await connection.query('SELECT id FROM exam_prep_tests WHERE id = ? FOR UPDATE', [mock.id]);
+      if (!questions.length && !tests.length) {
+        await connection.query('INSERT INTO exam_prep_questions (' + cglColumns.join(', ') + ') VALUES ?', [bank]);
+        await connection.query('INSERT INTO exam_prep_tests SET ?', mock);
+      }
     }
     await connection.commit();
   } catch (error) {

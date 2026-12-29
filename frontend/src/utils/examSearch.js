@@ -1,6 +1,7 @@
 const descriptions = {
   gate_cs: 'Computer Science & Information Technology',
-  ssc_chsl: 'Combined Higher Secondary Level'
+  ssc_chsl: 'Combined Higher Secondary Level',
+  ssc_cgl: 'Combined Graduate Level'
 };
 
 export function examDescription(exam) {

@@ -191,6 +191,28 @@ async function exercisePersistence(t, mode) {
     method: 'POST', payload: { ...topicDraft, name: ' reusable SCHEDULING topic ' }
   });
   assert.equal(duplicateTopic.created, false);
+  const cglQuery = '?examId=ssc_cgl';
+  const cglSubjects = (await request('/api/examprep/subjects' + cglQuery)).subjects;
+  assert.deepEqual(cglSubjects.map(subject => subject.questionCount), [100, 25, 25, 25, 25]);
+  const cglBank = await request('/api/admin/questions' + cglQuery + '&limit=100');
+  assert.equal(cglBank.total, 100);
+  assert.equal((await request('/api/admin/questions' + cglQuery + '&source=pyq')).total, 0);
+  const [cglMock] = (await request('/api/examprep/tests' + cglQuery)).tests;
+  assert.equal(cglMock.id, 'test_cgl_original_v1');
+  assert.equal(cglMock.timeLimitMinutes, 60);
+  assert.equal(cglMock.questions.length, 100);
+  const cglImages = new Set(cglMock.questions.map(q => q.imageUrl).filter(Boolean));
+  assert.equal(cglImages.size, 4);
+  for (const url of cglImages) {
+    const image = await fetch(base + url, { headers: { Cookie: cookie } });
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get('content-type'), 'image/png');
+    assert.ok((await image.arrayBuffer()).byteLength > 1000);
+  }
+  const [firstCgl] = cglBank.questions;
+  await request('/api/admin/questions/' + firstCgl.id, {
+    method: 'PUT', payload: { ...firstCgl, questionText: 'Updated CGL fixture' }
+  });
   const sscQuery = '?examId=ssc_chsl';
   const { subjects } = await request('/api/examprep/subjects' + sscQuery);
   assert.deepEqual(subjects.map(subject => subject.questionCount), [208, 52, 52, 52, 52]);
@@ -463,6 +485,10 @@ async function exercisePersistence(t, mode) {
   assert.ok(!Object.values(sscTopics.topics).flat().includes(topicDraft.name));
   assert.deepEqual((await request('/api/examprep/dashboards/ssc_chsl')).dashboard, sscDashboard);
   assert.equal((await request('/api/examprep/questions' + sscQuery)).questions.length, 208);
+  const restoredCgl = await request('/api/admin/questions' + cglQuery + '&limit=100');
+  assert.equal(restoredCgl.total, 100);
+  assert.equal(restoredCgl.questions.find(q => q.id === firstCgl.id).question, 'Updated CGL fixture');
+  assert.equal((await request('/api/examprep/tests' + cglQuery)).tests.length, 1);
   const revisedChsl = (await request('/api/examprep/pyq-papers/start', {
     method: 'POST', payload: { examId: 'ssc_chsl', year: 2025, set: chslSet }
   })).quiz.questions[0];

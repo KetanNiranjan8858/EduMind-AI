@@ -1,7 +1,7 @@
 // Keep the printed source line compatible with existing GATE papers and attempts.
-const header = /^\s*\(PYQ\)\s*(GATE|SSC CHSL|Exam)[ \t]+((?:19|20)\d{2})(?:[ \t]+(?![·–-])([^\r\n·–]+?))?(?:[ \t]*[·–-][ \t]*Q(\d{1,3}))?[ \t]*(?:\r?\n+|$)/i;
-const paperTopic = /^(?:GATE|SSC CHSL|Exam) (?:19|20)\d{2}(?: .+)? PYQ$/i;
-const examLabel = examId => examId === 'gate_cs' ? 'GATE' : examId === 'ssc_chsl' ? 'SSC CHSL' : 'Exam';
+const header = /^\s*\(PYQ\)\s*(GATE|SSC CHSL|SSC CGL|Exam)[ \t]+((?:19|20)\d{2})(?:[ \t]+(?![·–-])([^\r\n·–]+?))?(?:[ \t]*[·–-][ \t]*Q(\d{1,3}))?[ \t]*(?:\r?\n+|$)/i;
+const paperTopic = /^(?:GATE|SSC CHSL|SSC CGL|Exam) (?:19|20)\d{2}(?: .+)? PYQ$/i;
+const examLabel = examId => examId === 'gate_cs' ? 'GATE' : examId === 'ssc_chsl' ? 'SSC CHSL' : examId === 'ssc_cgl' ? 'SSC CGL' : 'Exam';
 
 export function readPyq(text = '', topic = '') {
   const match = header.exec(text);

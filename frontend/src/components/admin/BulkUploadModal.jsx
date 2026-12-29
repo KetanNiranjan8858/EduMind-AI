@@ -21,7 +21,7 @@ export default function BulkUploadModal({
   if (!isOpen) return null;
 
   const exam = getExamTrack(examId);
-  const sampleSubject = examId === 'ssc_chsl' ? 'ssc_quant' : exam.subjects.find(subject => subject.id !== 'all')?.id;
+  const sampleSubject = examId === 'ssc_cgl' ? 'cgl_quant' : examId === 'ssc_chsl' ? 'ssc_quant' : exam.subjects.find(subject => subject.id !== 'all')?.id;
   const example = examId !== 'gate_cs' ? JSON.stringify([{
     subjectId: sampleSubject, topic: 'Percentages', difficulty: 'Easy', question: 'What is 15% of 240?',
     options: { A: '24', B: '30', C: '36', D: '42' }, correctAnswer: 'C', explanation: '0.15 × 240 = 36.'
@@ -43,7 +43,7 @@ export default function BulkUploadModal({
   }
 ]`;
   const sampleJSON = pyqsOnly ? JSON.stringify([{
-    ...JSON.parse(example)[0], pyq: { year: 2026, set: examId === 'ssc_chsl' ? '15 July, Shift 1' : 'CS1', number: 1 }
+    ...JSON.parse(example)[0], pyq: { year: 2026, set: examId === 'ssc_cgl' ? '1 October, Shift 1' : examId === 'ssc_chsl' ? '15 July, Shift 1' : 'CS1', number: 1 }
   }], null, 2) : example;
 
   async function handleBulkSubmit(e) {

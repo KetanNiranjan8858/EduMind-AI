@@ -1,4 +1,6 @@
 import { dashboardAvailable, supportedExam } from '../utils/examCatalog.js';
+import { cglDiagrams } from '../utils/cglPractice.js';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs/promises';
@@ -111,6 +113,11 @@ function sendFile(res, next, filename, type) {
 export async function getQuestionImage(req, res, next) {
   const filename = req.params.file;
   if (!imageNamePattern.test(filename)) return resourceNotFound(res);
+  const diagram = Object.keys(cglDiagrams).find(key => cglDiagrams[key] === filename);
+  if (diagram) {
+    res.set('X-Content-Type-Options', 'nosniff');
+    return res.sendFile(fileURLToPath(new URL('../../content/cgl/' + diagram + '.png', import.meta.url)));
+  }
   const type = filename.endsWith('.jpg') ? 'jpeg' : path.extname(filename).slice(1);
   try {
     if (db.getStorageMode() === 'mysql') {

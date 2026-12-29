@@ -1,4 +1,4 @@
-import { attemptExamId, customExam, supportedExam, targetExamId } from '../utils/examCatalog.js';
+import { attemptExamId, customExam, isSscExam, supportedExam, targetExamId } from '../utils/examCatalog.js';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../config/db.js';
 import { defaultPenalty, questionMetadata } from '../utils/questionMetadata.js';
@@ -256,9 +256,9 @@ export function questionFields(input, bulk = false, examId = 'gate_cs') {
   if (input.examId && input.examId !== examId) return { error: 'Choose the matching exam dashboard.' };
   const subjectId = String(input.subjectId ?? input.subject_id ?? (bulk && examId === 'gate_cs' ? 'math' : '')).trim();
   if (!rawText || !subjectId || subjectId === 'all' || subjectId.length > 64) return { error: 'Enter question text and choose an individual subject.' };
-  if (examId === 'gate_cs' && subjectId.startsWith('ssc_')) return { error: 'Choose a GATE subject.' };
+  if (examId === 'gate_cs' && /^(?:ssc|cgl)_/.test(subjectId)) return { error: 'Choose a GATE subject.' };
   const subjectCatalog = examSubjects(examId);
-  if ((examId === 'ssc_chsl' || customExam(examId)) && !subjectCatalog.some(subject => subject.id !== 'all' && subject.id === subjectId)) {
+  if ((isSscExam(examId) || customExam(examId)) && !subjectCatalog.some(subject => subject.id !== 'all' && subject.id === subjectId)) {
     return { error: 'Choose a subject for this exam.' };
   }
   const catalogName = subjectCatalog.find(subject => subject.id === subjectId)?.name;
@@ -292,8 +292,8 @@ export function questionFields(input, bulk = false, examId = 'gate_cs') {
       : /^[A-D](?:,[A-D]){0,3}$/.test(key) && new Set(key.split(',')).size === key.split(',').length));
   if (!validAnswer) return { error: 'Provide a valid correct answer for the selected question type.' };
 
-  const marks = Math.round(Number(input.marks ?? (examId === 'ssc_chsl' ? 2 : difficulty === 'Hard' ? 2 : 1)) * 100) / 100;
-  const penalty = Math.round(Number(input.negativeMarks ?? input.negative_marks ?? (examId === 'ssc_chsl' ? 0.5 : defaultPenalty(questionType, marks))) * 100) / 100;
+  const marks = Math.round(Number(input.marks ?? (isSscExam(examId) ? 2 : difficulty === 'Hard' ? 2 : 1)) * 100) / 100;
+  const penalty = Math.round(Number(input.negativeMarks ?? input.negative_marks ?? (isSscExam(examId) ? 0.5 : defaultPenalty(questionType, marks))) * 100) / 100;
   if (!(marks > 0 && marks <= 99.99 && penalty >= 0 && penalty <= 99.99)) {
     return { error: 'Marks must be positive and negative marking must be zero or greater. Both must be below 100.' };
   }

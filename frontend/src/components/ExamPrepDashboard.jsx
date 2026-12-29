@@ -453,7 +453,7 @@ export default function ExamPrepDashboard({
             </div>
           )}
 
-          {section === 'pyq' && <PyqPapers key={exam.id} exam={exam} onLaunchExam={onLaunchExam}
+          {section === 'pyq' && <PyqPapers key={exam.id} exam={exam} accountId={currentUser.id} onLaunchExam={onLaunchExam}
             attempts={examHistory} onReviewAttempt={onReviewAttempt} resumeTestId={resumeTestId} onResumeExam={onResumeExam} />}
 
           {section === 'library' && <ResourceLibrary key={exam.id + ':' + librarySearch} active examId={exam.id} examName={exam.name} />}

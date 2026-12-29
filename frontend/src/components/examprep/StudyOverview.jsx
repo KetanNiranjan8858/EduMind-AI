@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowRight, ArrowUpRight, FileText, Layers, ListChecks, Play, Rocket, Sparkles, Star, Target, TrendingUp, Trophy } from 'lucide-react';
+import { tierOneCount, tierTwoCount } from '../../data/cgl/papers';
 import { examPrepPath } from '../../data/examTracks';
 import { overviewQuestionActivity } from '../../utils/dailyActivity';
 import { pickPracticeQuestions, questionTopicKey, studyQuestionKey } from '../../utils/studyProgress';
@@ -144,7 +145,23 @@ export default function StudyOverview({ exam, announcement, banner, questions, a
           </div>
         </section>
 
-        <section className="overview-important" aria-labelledby="overview-important-title">
+        {exam.id === 'ssc_cgl' ? <section className="overview-important" aria-labelledby="cgl-archive-title">
+          <header className="overview-section-heading">
+            <IconTile icon={FileText} />
+            <div>
+              <h2 id="cgl-archive-title">Previous papers</h2>
+              <p>2024–2026 · {tierOneCount} Tier I shifts and {tierTwoCount} Tier II papers</p>
+            </div>
+          </header>
+          <a className="prep-secondary" href={examPrepPath(exam.id, 'pyq')}
+            onClick={event => followAppLink(event, () => onNavigate('pyq', exam.id))}>
+            Browse by shift <ArrowRight size={16} aria-hidden="true" />
+          </a>
+          <a className="prep-secondary" href={examPrepPath(exam.id, 'practice')}
+            onClick={event => followAppLink(event, () => onNavigate('practice', exam.id))}>
+            Timed mock tests <ArrowRight size={16} aria-hidden="true" />
+          </a>
+        </section> : <section className="overview-important" aria-labelledby="overview-important-title">
           <header className="overview-section-heading">
             <IconTile icon={Star} />
             <div>
@@ -157,7 +174,7 @@ export default function StudyOverview({ exam, announcement, banner, questions, a
             View important questions <ArrowRight size={16} aria-hidden="true" />
           </a>
           {importantCount > 0 && <p className="text-xs">{number.format(importantCount)} marked for revision</p>}
-        </section>
+        </section>}
       </div>
 
       {announcement && <p className="prep-surface whitespace-pre-wrap px-4 py-3 text-sm font-semibold">{announcement}</p>}

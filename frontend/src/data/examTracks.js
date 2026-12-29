@@ -1,4 +1,4 @@
-import { GATE_SUBJECTS } from './curatedExams';
+import { GATE_SUBJECTS } from './curatedExams.js';
 
 export const examTracks = [
   {
@@ -23,6 +23,22 @@ export const examTracks = [
       { id: 'ssc_reasoning', name: 'General Intelligence and Reasoning', shortName: 'Reasoning' },
       { id: 'ssc_quant', name: 'Quantitative Aptitude', shortName: 'Quant' },
       { id: 'ssc_awareness', name: 'General Awareness', shortName: 'Awareness' }
+    ]
+  },
+  {
+    id: 'ssc_cgl', name: 'SSC CGL', path: '/examprep/ssc-cgl', tutorWorkspace: 'ws_cgl_prep',
+    tutorPrompts: [
+      'Show me a quick way to solve a time and work question.',
+      'How do I test a conclusion in a syllogism?',
+      'Give me a short cloze passage with an explanation for each blank.'
+    ],
+    schemeUrl: 'https://ssc.gov.in/for-candidates/scheme-of-examination',
+    subjects: [
+      { id: 'all', name: 'All SSC CGL subjects' },
+      { id: 'cgl_reasoning', name: 'General Intelligence and Reasoning', shortName: 'Reasoning' },
+      { id: 'cgl_awareness', name: 'General Awareness', shortName: 'Awareness' },
+      { id: 'cgl_quant', name: 'Quantitative Aptitude', shortName: 'Quant' },
+      { id: 'cgl_english', name: 'English Comprehension', shortName: 'English' }
     ]
   }
 ];
@@ -65,6 +81,7 @@ export function profileExamTrack(value) {
   const name = String(value || '').trim().toLowerCase();
   const exact = examTracks.find(track => track.name.toLowerCase() === name || track.id === name);
   if (exact) return exact;
+  if (/^(?:ssc[\s_-]*)?cgl(?:\s+tier[\s-]*[i12]+)?$/.test(name) || name === 'combined graduate level') return getExamTrack('ssc_cgl');
   if (/ssc[\s-]*chsl/.test(name)) return examTracks[1];
   if (!name || name === 'gate' || (name.includes('gate') && /\b(cs|cse|it|computer science)\b/.test(name))) return examTracks[0];
   return null;

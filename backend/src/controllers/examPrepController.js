@@ -1,4 +1,4 @@
-import { customExam, dashboardAvailable, examName, SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
+import { customExam, dashboardAvailable, examName, isSscExam, SSC_CGL_SUBJECTS, SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
 import { v4 as uuidv4 } from 'uuid';
 import { createHash } from 'node:crypto';
 import db from '../config/db.js';
@@ -166,6 +166,7 @@ export const GATE_SUBJECTS_METADATA = [
 ];
 
 export function examSubjects(examId) {
+  if (examId === 'ssc_cgl') return SSC_CGL_SUBJECTS;
   return customExam(examId)?.subjects || (examId === 'ssc_chsl' ? SSC_CHSL_SUBJECTS : GATE_SUBJECTS_METADATA);
 }
 
@@ -249,14 +250,16 @@ export async function getExamPrepSubjects(req, res) {
       countsBySubject[q.subject_id] = (countsBySubject[q.subject_id] || 0) + 1;
     }
 
-    const subjects = examSubjects(examId).map(sub => {
+    const catalog = examSubjects(examId);
+    const codes = await db.getQuestionSubjectCodes(catalog.filter(s => s.id !== 'all' && countsBySubject[s.id]).map(s => s.id));
+    const subjects = catalog.map(sub => {
       const questionCount = sub.id === 'all'
         ? questions.length
         : (countsBySubject[sub.id] || 0);
 
       return {
         ...sub,
-        subjectCode: subjectCodes[sub.id],
+        subjectCode: codes.get(sub.id) || subjectCodes[sub.id],
         questionCount
       };
     });
@@ -415,10 +418,10 @@ export async function generateExamPrepTest(req, res) {
     const subjectNames = Array.from(new Set(selected.map(q => q.subject_name)));
     const calculatedTime = timeLimitMinutes
       ? Number(timeLimitMinutes)
-      : Math.max(15, Math.round(count * 2.5));
+      : examId === 'ssc_cgl' ? Math.max(1, Math.ceil(count * 0.6)) : Math.max(15, Math.round(count * 2.5));
 
     const title = customExam(examId) && !weekly ? examName(examId) + ': ' + (isAll ? 'Mock Test' : subjectNames.join(', ')) + ' (' + count + ' Questions)'
-      : examId === 'ssc_chsl' && !weekly ? 'SSC CHSL: ' + (isAll ? 'Tier I Mock' : subjectNames.join(', ')) + ' (' + count + ' Questions)' : weekly ? 'Weekly PYQ Challenge (' + weeklyChallenge.week + ')'
+      : isSscExam(examId) && !weekly ? examName(examId) + ': ' + (isAll ? 'Tier I Mock' : subjectNames.join(', ')) + ' (' + count + ' Questions)' : weekly ? 'Weekly PYQ Challenge (' + weeklyChallenge.week + ')'
       : isAll || subjectNames.length > 3
         ? 'GATE CS/IT: Generated Mock Assessment (' + count + ' Questions)'
         : 'GATE CS: ' + subjectNames.join(', ') + ' (' + count + ' Questions)';
@@ -433,12 +436,12 @@ export async function generateExamPrepTest(req, res) {
       weeklyChallenge,
       repeatSummary,
       selectionMode,
-      subject: isAll ? (customExam(examId)?.name || (examId === 'ssc_chsl' ? 'SSC CHSL Tier I' : 'GATE CS/IT Full Syllabus')) : subjectNames.join(', '),
+      subject: isAll ? (customExam(examId)?.name || (isSscExam(examId) ? examName(examId) + ' Tier I' : 'GATE CS/IT Full Syllabus')) : subjectNames.join(', '),
       quizTitle: requestedTitle?.trim() || title.slice(0, 255),
       difficulty: weekly ? 'Mixed' : level,
       totalQuestions: count,
       timeLimitMinutes: calculatedTime,
-      description: `Official benchmark assessment generated from database across ${subjectNames.length} subjects. Timed under CBT conditions.`,
+      description: `EduMind practice test across ${subjectNames.length} subjects. Timed under CBT conditions.`,
       topics: Array.from(new Set(selected.map(q => q.topic))).filter(Boolean).slice(0, 8),
       questions: questionsFormatted,
       generatedAt: Date.now()

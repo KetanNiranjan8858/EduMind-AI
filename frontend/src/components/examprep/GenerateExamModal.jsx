@@ -41,7 +41,7 @@ export default function GenerateExamModal({
   const [difficulty, setDifficulty] = useState('Mixed');
   const [selectionMode, setSelectionMode] = useState('normal');
   const [readiness, setReadiness] = useState(null);
-  const [timeLimitMinutes, setTimeLimitMinutes] = useState(exam.id === 'ssc_chsl' ? 10 : 25);
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState(exam.id.startsWith('ssc_') ? 10 : 25);
   const [questionCount, setQuestionCount] = useState(10);
   const [syllabusScope, setSyllabusScope] = useState(isAllSelected ? 'all' : 'selected'); // 'all' | 'selected'
   const [generating, setGenerating] = useState(false);
@@ -78,8 +78,8 @@ export default function GenerateExamModal({
     return () => controller.abort();
   }, [exam.id, isAdmin, isOpen]);
 
-  const isSsc = exam.id === 'ssc_chsl';
-  const fullSyllabus = exam.custom ? exam.name + ' syllabus' : isSsc ? 'Full SSC CHSL Tier I syllabus' : 'Full GATE CS/IT syllabus';
+  const isSsc = exam.id.startsWith('ssc_');
+  const fullSyllabus = exam.custom ? exam.name + ' syllabus' : isSsc ? 'Full ' + exam.name + ' Tier I syllabus' : 'Full GATE CS/IT syllabus';
   const difficultyLevels = [
     { id: 'Mixed', label: 'Mixed', desc: 'Any available level' },
     { id: 'Hard', label: 'Hard', desc: 'Advanced practice' },

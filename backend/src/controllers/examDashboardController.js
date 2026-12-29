@@ -2,7 +2,7 @@ import db from '../config/db.js';
 import { randomUUID } from 'node:crypto';
 import { resourceNotFound } from '../utils/ownership.js';
 
-import { allCustomExams, customExam, dashboardAvailable, dashboardVisibilityEntries, defaultSscDashboard, examName, registerCustomExam, setDashboardVisibility, supportedExam } from '../utils/examCatalog.js';
+import { allCustomExams, customExam, dashboardAvailable, dashboardVisibilityEntries, defaultCglDashboard, defaultSscDashboard, examName, registerCustomExam, setDashboardVisibility, supportedExam } from '../utils/examCatalog.js';
 
 const defaultGateDashboard = {
   heading: 'GATE CS / IT Exam Prep',
@@ -17,6 +17,7 @@ export async function getExamDashboard(req, res, next) {
     const [saved] = await db.query('SELECT * FROM exam_dashboard_content WHERE exam_id = ?', [req.params.examId]);
     const custom = customExam(req.params.examId);
     const defaults = custom ? { heading: custom.name + ' Exam Prep', summary: custom.summary, announcement: '' } :
+      req.params.examId === 'ssc_cgl' ? defaultCglDashboard :
       req.params.examId === 'ssc_chsl' ? defaultSscDashboard : defaultGateDashboard;
     const { heading, summary, announcement } = saved || defaults;
     return res.json({ success: true, configured: Boolean(saved), dashboard: { heading, summary, announcement } });
@@ -60,7 +61,7 @@ export async function createExamDashboard(req, res, next) {
   if (new Set(names.map(subject => subject.toLowerCase())).size !== names.length) {
     return res.status(400).json({ message: 'Enter each subject once.' });
   }
-  const existingNames = [examName('gate_cs'), examName('ssc_chsl'), ...allCustomExams().map(exam => exam.name)];
+  const existingNames = [examName('gate_cs'), examName('ssc_chsl'), examName('ssc_cgl'), ...allCustomExams().map(exam => exam.name)];
   if (existingNames.some(existing => existing.toLowerCase() === name.toLowerCase())) {
     return res.status(409).json({ message: 'An exam dashboard already uses that name.' });
   }

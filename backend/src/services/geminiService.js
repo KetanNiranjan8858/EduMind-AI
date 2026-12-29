@@ -217,7 +217,7 @@ export async function chatWithDocuments({ sources = [], messages = [], userQuery
     }
 
     const custom = customExam(examId);
-    const tutor = examId === 'ssc_chsl' ? 'SSC CHSL Tier I' : examId === 'gate_cs' ? 'GATE CS/IT' : custom?.name;
+    const tutor = examId === 'ssc_cgl' ? 'SSC CGL' : examId === 'ssc_chsl' ? 'SSC CHSL Tier I' : examId === 'gate_cs' ? 'GATE CS/IT' : custom?.name;
     const systemPrompt = `You are EduMind AI, a precision-focused academic assistant${tutor ? ' and ' + tutor + ' tutor' : ''}.
 CRITICAL MANDATORY INSTRUCTIONS:
 1. Generate ONLY precise, exact answers and the actual words, formulas, definitions, code, or derivations requested by the user.

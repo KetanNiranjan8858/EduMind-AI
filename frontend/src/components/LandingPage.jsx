@@ -132,7 +132,7 @@ function Hero({ exams, onChoose }) {
             <LandingExamSearch exams={exams} onChoose={onChoose} />
             <div className="landing-shortcuts">
               <span>Quick links</span>
-              {exams.slice(0, 2).map(exam => (
+              {exams.slice(0, 3).map(exam => (
                 <a key={exam.id} href={exam.path} onClick={event => followAppLink(event, () => onChoose(exam))}>
                   {exam.name}<ArrowUpRight size={14} aria-hidden="true" />
                 </a>

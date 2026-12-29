@@ -286,6 +286,13 @@ html:has(.landing-page), body:has(.landing-page) {
   background: linear-gradient(110deg, var(--tint), var(--paper));
   border: 1px solid var(--line); border-radius: 16px;
 }
+@media (min-width: 1024px) {
+  .landing-tracks:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .landing-tracks:has(> :nth-child(3)) .landing-exam { gap: 14px; padding-inline: 18px; }
+  .landing-tracks:has(> :nth-child(3)) .landing-artwork { width: clamp(54px, 5vw, 74px); flex: none; }
+}
+.landing-exam[data-exam="ssc_cgl"] { --tint: color-mix(in srgb, var(--paper), #f59e0b 9%); }
+.landing-exam[data-exam="ssc_cgl"] .landing-artwork { color: #d97706; }
 .landing-exam[data-exam="ssc_chsl"] { --tint: var(--track-mint); }
 .landing-exam:hover { border-color: color-mix(in srgb, var(--brand) 55%, var(--line)); box-shadow: var(--drop-shadow); transform: translateY(-2px); }
 .landing-artwork { width: clamp(72px, 7.4vw, 102px); height: auto; color: var(--brand); }

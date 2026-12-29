@@ -22,7 +22,7 @@ export default function QuestionModal({
 
   const examId = initialQuestion?.examId || defaultExamId;
   const exam = getExamTrack(examId);
-  const isSsc = examId === 'ssc_chsl';
+  const isSsc = examId === 'ssc_chsl' || examId === 'ssc_cgl';
   const source = initialQuestion?.pyq || defaultPyq;
   const [isPyq, setIsPyq] = useState(Boolean(source));
   const [year, setYear] = useState(source?.year ?? '');

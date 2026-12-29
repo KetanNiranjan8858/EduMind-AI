@@ -2,11 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Clock, FileText, Play } from 'lucide-react';
 import { startPyqPaper } from '../../utils/api';
 import { chslPapers } from '../../data/chsl/papers';
+import CglArchive from './CglArchive';
 import ChslPractice from './ChslPractice';
 import { usePyqPapers } from './usePyqPapers';
 
-export default function PyqPapers({ exam, attempts, onReviewAttempt, onLaunchExam, resumeTestId, onResumeExam }) {
+export default function PyqPapers({ exam, accountId, attempts, onReviewAttempt, onLaunchExam, resumeTestId, onResumeExam }) {
   const { papers, error, reload } = usePyqPapers(exam.id);
+  const cgl = exam.id === 'ssc_cgl';
   const archives = exam.id === 'ssc_chsl' ? chslPapers : [];
   const published = papers || [];
   const [year, setYear] = useState('');
@@ -51,7 +53,9 @@ export default function PyqPapers({ exam, attempts, onReviewAttempt, onLaunchExa
         <div>
           <p className="text-sm font-semibold text-brand">{exam.name}</p>
           <h1 id="pyq-title" className="text-2xl font-bold tracking-tight">Previous year papers</h1>
-          <p className="mt-1 max-w-2xl text-sm text-body">{archives.length
+          <p className="mt-1 max-w-2xl text-sm text-body">{cgl
+            ? 'Open a public paper or practise with a PDF on your device.'
+            : archives.length
             ? 'Practise reworded questions from multiple shifts with explanations, or open a specific shift paper below.'
             : 'Choose a set to attempt the full paper in its original order.'}</p>
         </div>
@@ -65,12 +69,14 @@ export default function PyqPapers({ exam, attempts, onReviewAttempt, onLaunchExa
           </select>}
         </div>
       </header>
+      {cgl && <CglArchive key={accountId} accountId={accountId} />}
+      {cgl && published.length > 0 && <h2 className="text-xl font-bold">Timed papers in EduMind</h2>}
       {(error || launchError) && <div role="alert" className="app-notice rounded-xl">
         {launchError || error}
         <button type="button" onClick={() => { setYear(''); setLaunchError(''); reload(); }}>Refresh papers</button>
       </div>}
       {!error && !papers && <p role="status">Loading papers…</p>}
-      {papers?.length === 0 && !archives.length && <p role="status" className="rounded-xl bg-paper p-5">No complete sets are available for {exam.name} yet.</p>}
+      {!cgl && papers?.length === 0 && !archives.length && <p role="status" className="rounded-xl bg-paper p-5">No complete sets are available for {exam.name} yet.</p>}
       {years.filter(value => !year || String(value) === year).map(value => {
         const archive = archives.find(item => item.year === value);
         const sets = published.filter(paper => paper.year === value);

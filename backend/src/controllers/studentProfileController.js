@@ -62,7 +62,7 @@ async function showStudentProfile(req, res, userId, owner = false) {
     });
 
     const subjectCatalogs = examId ? [examSubjects(examId)] :
-      ['gate_cs', 'ssc_chsl', ...allCustomExams().map(exam => exam.id)].map(examSubjects);
+      ['gate_cs', 'ssc_chsl', 'ssc_cgl', ...allCustomExams().map(exam => exam.id)].map(examSubjects);
     const targetSubjects = examSubjects(examId || targetExamId(student.target_exam));
     const subjects = new Map(subjectCatalogs.flat().filter(subject => subject.id !== 'all').map(subject => [
       subject.id, { subjectId: subject.id, subjectName: subject.name, attempts: 0, attemptedQuestions: 0, correctQuestions: 0, totalTime: 0 }
