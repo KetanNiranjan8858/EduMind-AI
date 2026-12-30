@@ -215,15 +215,17 @@ async function exercisePersistence(t, mode) {
   });
   const sscQuery = '?examId=ssc_chsl';
   const { subjects } = await request('/api/examprep/subjects' + sscQuery);
-  assert.deepEqual(subjects.map(subject => subject.questionCount), [208, 52, 52, 52, 52]);
-  // Keep the repeat-policy fixture scoped to the eight original easy questions.
-  const { questions: sscQuestions } = await request('/api/examprep/questions' + sscQuery + '&difficulty=Easy');
+  assert.deepEqual(subjects.map(subject => subject.questionCount), [608, 152, 152, 152, 152]);
+  // Test the repeat policy with a small pool even as the bank grows.
+  const pool = { subjectIds: ['ssc_english'], difficulty: 'Easy', topic: 'Spelling' };
+  const { questions: easy } = await request('/api/examprep/questions' + sscQuery + '&difficulty=Easy&subjectId=ssc_english');
+  const sscQuestions = easy.filter(question => question.topic === pool.topic);
   assert.equal(sscQuestions.length, 8);
   const pyqFilter = '/api/admin/questions' + sscQuery + '&source=pyq&pyqSet=' + encodeURIComponent(chslSet);
   const chslPapers = (await request('/api/admin/pyq-papers' + sscQuery)).papers;
   assert.deepEqual(chslPapers.map(p => [p.year, p.set, p.availableCount, p.complete, p.published, p.adapted]),
     [[2025, chslSet, 100, true, true, true], [2024, chslSet, 100, true, true, true]]);
-  assert.equal((await request('/api/admin/questions' + sscQuery)).total, 208);
+  assert.equal((await request('/api/admin/questions' + sscQuery)).total, 608);
   assert.equal((await request(pyqFilter)).total, 200);
   for (const paper of chslPapers) {
     const { total, questions } = await request(pyqFilter + '&limit=100&pyqYear=' + paper.year);
@@ -277,8 +279,17 @@ async function exercisePersistence(t, mode) {
     'an unattempted question already included in a private mock should rotate behind never-issued questions');
   const savedMocks = await request('/api/examprep/tests' + sscQuery);
   assert.deepEqual(savedMocks.tests.slice(0, 2).map(test => test.id), [easyMock.id, sscMock.quiz.id]);
+  const { quiz: hardMock } = await request('/api/examprep/generate', {
+    method: 'POST', payload: { examId: 'ssc_chsl', difficulty: 'Hard', questionCount: 2 }
+  });
+  assert.equal(hardMock.questions.length, 2);
+  assert.ok(hardMock.questions.every(q => q.difficulty === 'Hard' && !q.pyqYear));
   await request('/api/examprep/generate', {
-    method: 'POST', payload: { examId: 'ssc_chsl', difficulty: 'Hard', questionCount: 2 }, expected: 404
+    method: 'POST', payload: { examId: 'ssc_chsl', difficulty: 'Hard', topic: 'Unavailable fixture', questionCount: 2 }, expected: 404
+  });
+  await request('/api/admin/questions/chsl-pr-quant-001', { method: 'DELETE' });
+  await request('/api/admin/questions/chsl-pr-quant-002/explanation', {
+    method: 'PATCH', payload: { explanation: 'Edited by admin' }
   });
   assert.ok(!(await request('/api/examprep/tests')).tests.some(test => test.title === sscMock.quiz.quizTitle));
   const weeklySsc = { examId: 'ssc_chsl', publish: true, weeklyQuestionIds: [sscQuestions[0].id], timeLimitMinutes: 5 };
@@ -501,7 +512,10 @@ async function exercisePersistence(t, mode) {
   const sscTopics = await request('/api/admin/topics?examId=ssc_chsl');
   assert.ok(!Object.values(sscTopics.topics).flat().includes(topicDraft.name));
   assert.deepEqual((await request('/api/examprep/dashboards/ssc_chsl')).dashboard, sscDashboard);
-  assert.equal((await request('/api/examprep/questions' + sscQuery)).questions.length, 208);
+  const restoredChsl = (await request('/api/examprep/questions' + sscQuery)).questions;
+  assert.equal(restoredChsl.length, 607);
+  assert.ok(!restoredChsl.some(q => q.id === 'chsl-pr-quant-001'));
+  assert.equal(restoredChsl.find(q => q.id === 'chsl-pr-quant-002').explanation, 'Edited by admin');
   const restoredCgl = await request('/api/admin/questions' + cglQuery + '&limit=100');
   assert.equal(restoredCgl.total, 100);
   assert.equal(restoredCgl.questions.find(q => q.id === firstCgl.id).question, 'Updated CGL fixture');
@@ -528,7 +542,7 @@ async function exercisePersistence(t, mode) {
   assert.deepEqual([skips[0].attempted, skips[0].correct, skips[0].skipped, skips[0].questionSeconds], [0, 0, 4, 21]);
   assert.equal(practice?.examId, 'ssc_chsl');
   assert.deepEqual(practice?.questionIds, sscQuestions.slice(0, 2).map(question => question.id));
-  const generateSsc = payload => request('/api/examprep/generate', { method: 'POST', payload: { examId: 'ssc_chsl', difficulty: 'Easy', ...payload } });
+  const generateSsc = payload => request('/api/examprep/generate', { method: 'POST', payload: { examId: 'ssc_chsl', ...pool, ...payload } });
   const { quiz: allNew } = await generateSsc({ questionCount: 5 });
   assert.deepEqual(allNew.repeatSummary, { newCount: 5, repeatCount: 0 });
   const { quiz: withinLimit } = await generateSsc({ questionCount: 8 });

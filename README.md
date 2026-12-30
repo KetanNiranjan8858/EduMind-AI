@@ -226,6 +226,12 @@ ssh $renderSsh 'find /var/data/uploads -type f | wc -l'
 
 The import dialog includes a sample JSON array. MCQ uses an answer such as `"B"`, MSQ uses comma-separated choices such as `"A,C"`, and NAT uses a numerical answer string such as `"12.5"`. Include `questionType` explicitly for mixed-format imports.
 
+### SSC CHSL practice bank
+
+On first startup after this update, the API imports up to 400 original questions into the existing SSC CHSL bank. Each subject gets 100 questions across Easy, Medium and Hard. The pack includes 320 single-answer questions (+2/−0.5), 40 multiple-select questions and 40 numerical questions (+2/0). The latter two are supplemental drills. The 2024 and 2025 adapted Tier I papers retain their own format and scoring.
+
+The JSON and MySQL importers skip existing question IDs and matching CHSL question text. They record `ssc-chsl-practice-400-v1` in `exam_content_imports` so later restarts preserve admin edits and deletions. A fresh bank has 608 questions including the eight starters and 200 adapted paper questions. Manage the pack under **Admin → SSC CHSL → Questions**. No manual bulk upload is needed.
+
 ### Previous-year papers
 
 Open **Admin → GATE CS / IT → PYQs → Import GATE 2016–2024** and confirm with your admin password. The importer checks the current database before adding each paper. It skips any set with existing questions, including partial sets. If interrupted, run the import again. Deployments need the question manifests and images under `backend/content/gate-*`. Importing locally only changes the selected local database.

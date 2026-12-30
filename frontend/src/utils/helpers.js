@@ -19,7 +19,10 @@ export function cleanQuestionStatement(questionText, sourceFiles = []) {
   // "Based on the provided document '...':"
   // "According to the uploaded files '...':"
   clean = clean.replace(/^Based on (the )?(source material|uploaded documents?|documents?|notes?|source|sources|text)[^:?\n]*[:,-]\s*/i, '');
-  clean = clean.replace(/^(According to|In the document|In the file|In)\s+["']?[^:?\n]+["']?[:,-]\s*/i, '');
+  // An introductory phrase such as "In a row of 35 students," can be essential data.
+  // Unquoted source filenames are handled by the explicit sourceFiles list below.
+  clean = clean.replace(/^(?:According to|In the document|In the file)\s+["']?[^:?\n]+["']?[:,-]\s*/i, '');
+  clean = clean.replace(/^In\s+["'][^"'\n]+["']\s*[:,-]\s*/i, '');
 
   // Strip explicit file names if passed in sourceFiles
   if (Array.isArray(sourceFiles)) {
