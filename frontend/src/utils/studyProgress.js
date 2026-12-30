@@ -1,4 +1,6 @@
 import { calculateScore } from './helpers.js';
+import { leastUsedFirst } from '../../../backend/src/utils/questionFrequency.js';
+import { bookmarkExam } from './bookmarks.js';
 
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -25,7 +27,11 @@ export function updateBookmark(progress, question, now = Date.now()) {
   const previous = review[key];
   if (previous?.bookmarked && !previous.scheduled) delete review[key];
   else review[key] = { ...previous, question, dueAt: previous?.dueAt ?? now, bookmarked: !previous?.bookmarked };
-  return { ...progress, review };
+  const changes = { ...progress.bookmarkChanges };
+  if (key.startsWith('bank:')) {
+    changes[key] = { examId: bookmarkExam(question), bookmarked: !previous?.bookmarked };
+  }
+  return { ...progress, review, bookmarkChanges: changes };
 }
 
 function topicRun(data, id, completedAt, breakdown) {
@@ -148,20 +154,20 @@ export function recordStudyResult(progress, data, countSubjectPractice, now = Da
     ? [run, ...existingRuns.filter(previous => previous.id !== run.id)].slice(0, topicRunLimit)
     : existingRuns;
   return {
-    progress: { review, subjects, weekly, topicRuns },
+    progress: { ...progress, review, subjects, weekly, topicRuns },
     recovered,
     attemptedCount: stats.attemptedCount,
     correctCount: stats.correctCount
   };
 }
 
-export function pickPracticeQuestions(pool, count = 5) {
+export function pickPracticeQuestions(pool, count = 5, frequency) {
   const shuffled = [...pool];
   for (let index = shuffled.length - 1; index > 0; index--) {
     const other = Math.floor(Math.random() * (index + 1));
     [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
   }
-  return shuffled.slice(0, count);
+  return leastUsedFirst(shuffled, frequency).slice(0, count);
 }
 
 export function weeklyScores(progress, examId) {

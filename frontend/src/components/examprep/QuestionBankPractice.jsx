@@ -106,7 +106,7 @@ function QuestionPreview({ group, index, onOpen, onAttempt }) {
   );
 }
 
-export default function QuestionBankPractice({ questions, review, subjects, examId, kind, bankStatus, query, onNavigate, onStartPractice }) {
+export default function QuestionBankPractice({ questions, review, subjects, examId, kind, bankStatus, query, onNavigate, onStartPractice, frequency, bookmarkStatus }) {
   const [filterOpen, setFilterOpen] = useState(false);
   const panel = useRef(null);
   const banks = useMemo(() => importantBanks(questions, review, examId), [questions, review, examId]);
@@ -116,6 +116,7 @@ export default function QuestionBankPractice({ questions, review, subjects, exam
   const { visible, questions: pool } = selectBundles(groups, selected);
   const bundle = readBundle(visible, query);
   const ready = bankStatus === 'ready';
+  const older = kind === 'saved' && bankStatus !== 'loading' && !selected.length ? banks.older : [];
   const scope = selected.length === 0 ? 'All subjects' : visible.length === 1 ? visible[0].name : 'Selected subjects';
   const title = kind === 'saved' ? 'My important questions' : 'Recommended important questions';
 
@@ -192,7 +193,7 @@ export default function QuestionBankPractice({ questions, review, subjects, exam
             <button key={value} type="button" aria-pressed={kind === value}
               onClick={() => navigate(importantSearch(value))}>
               <Icon size={16} aria-hidden="true" /> {name}
-              {ready && <span>{banks[value].length}</span>}
+              {ready && <span>{banks[value].length + (value === 'saved' ? banks.older.length : 0)}</span>}
             </button>
           ))}
         </div>
@@ -218,12 +219,17 @@ export default function QuestionBankPractice({ questions, review, subjects, exam
         </div>
       )}
       {list && backToSubjects}
+      {kind === 'saved' && bookmarkStatus === 'offline' && (
+        <p role="status" className="text-sm">Couldn’t sync with your account. Showing local marks. Reconnect or refresh to retry.</p>
+      )}
       {!ready || !pool.length ? (
         <div className="prep-surface p-5 text-sm" role="status">
           {!ready ? (bankStatus === 'unavailable' ? 'The question bank is temporarily unavailable.' : 'Loading questions…')
             : selected.length ? <>No important questions remain in this selection. <button type="button" className="font-semibold underline"
               onClick={() => navigate(importantSearch(kind))}>Show all subjects</button></>
-            : kind === 'saved' ? 'Choose “Mark as important” during practice or a mock to save questions here.'
+            : kind === 'saved' && bookmarkStatus === 'loading' ? 'Checking your saved questions…'
+            : older.length ? 'Your older saved copies are available below.'
+            : kind === 'saved' ? 'Mark questions as important during practice or a mock. For older marks, open this exam in the browser where you saved them to sync them.'
               : 'No questions have been recommended for this exam yet.'}
         </div>
       ) : (
@@ -241,7 +247,7 @@ export default function QuestionBankPractice({ questions, review, subjects, exam
                 View all <ArrowRight size={16} aria-hidden="true" />
               </button>}
               {list && pool.length > 5 && <button type="button" className="prep-secondary"
-                onClick={() => start(pickPracticeQuestions(pool, 5))}>Practice 5</button>}
+                onClick={() => start(pickPracticeQuestions(pool, 5, frequency))}>Practice 5</button>}
               <button type="button" className="prep-primary" onClick={() => start(pool)}>
                 <Play size={16} aria-hidden="true" /> Attempt all ({pool.length})
               </button>
@@ -255,6 +261,24 @@ export default function QuestionBankPractice({ questions, review, subjects, exam
             </ul>
           )}
         </>
+      )}
+      {older.length > 0 && (
+        <section className="prep-surface space-y-3 p-4 text-sm">
+          <h3 className="font-semibold">Older saved copies ({older.length})</h3>
+          <p>These questions couldn’t be matched to the current bank. You can still read your saved copies here.</p>
+          {older.map(({ key, question }) => (
+            <details key={key}>
+              <summary className="cursor-pointer break-words font-semibold">
+                {question.subjectName || question.subjectId} · {question.question.slice(0, 85)}
+              </summary>
+              <p className="my-2 whitespace-pre-wrap break-words">{question.question}</p>
+              <QuestionImage url={question.imageUrl} />
+              {question.options && getQuestionRules(question).type !== 'NAT' && getSafeOptions(question.options).map(option => (
+                <p key={option.key} className="break-words">{option.key}. {option.text}</p>
+              ))}
+            </details>
+          ))}
+        </section>
       )}
     </section>
   );
