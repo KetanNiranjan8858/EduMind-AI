@@ -6,6 +6,17 @@ import { cleanQuestionStatement } from '../../utils/helpers.js';
 import { chslSet, chslSource, missingChslRows } from '../../../../backend/src/utils/chslPapers.js';
 import { readPyq } from '../../../../backend/src/utils/pyq.js';
 import { chslPapers } from './papers.js';
+import { missingChslPractice } from '../../../../backend/src/utils/chslPractice.js';
+
+test('practice questions keep their complete statements when displayed and reviewed', () => {
+  for (const [id, , , , , , , , , text] of missingChslPractice([])) {
+    assert.equal(cleanQuestionStatement(text), text, id);
+  }
+  const stem = 'In a row of 35 students, how many stand behind the tenth?';
+  assert.equal(cleanQuestionStatement(stem), stem);
+  assert.equal(cleanQuestionStatement('In "Chapter one", ' + stem), stem);
+  assert.equal(cleanQuestionStatement('In notes.pdf: ' + stem, ['notes.pdf']), stem);
+});
 
 test('the CHSL archive lists only the indexed shifts, newest year first', () => {
   assert.deepEqual(chslPapers.map(paper => paper.year), [2025, 2024]);

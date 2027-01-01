@@ -4,6 +4,8 @@ import { SSC_CGL_SUBJECTS } from './examCatalog.js';
 // The public paper directory is separate from this original, editable bank.
 // Keep IDs stable so that bookmarks and completed attempts survive restarts.
 export const cglImportKey = 'ssc-cgl-original-tier-i-v1';
+export const cglBankImportKey = 'ssc-cgl-practice-bank-v2';
+export const cglMockId = 'test_cgl_original_v1';
 export const cglDiagrams = {
   triangles: '0c1a7f35-53e4-407a-b370-1e439bf5ae21.png',
   clubs: 'fdc48457-c4de-4225-bc47-382b6c605aff.png',
@@ -34,9 +36,33 @@ export function cglPractice() {
     }
   }
   const mock = {
-    id: 'test_cgl_original_v1', exam_id: 'ssc_cgl', title: 'SSC CGL Tier I · EduMind original mock',
+    id: cglMockId, exam_id: 'ssc_cgl', title: 'SSC CGL Tier I · EduMind original mock',
     subject_ids: 'all', difficulty: 'Mixed', total_questions: questions.length, time_limit_minutes: 60,
     questions_json: JSON.stringify({ ownerId: null, questions })
   };
   return { bank, mock };
+}
+
+// The old importer skipped the entire bank if the mock OR any one row existed.
+// Only the bundled public mock can seed shared content. Never copy student tests.
+export function cglAdditions(existing, existingMock, firstImport) {
+  const { bank, mock } = cglPractice();
+  const ids = new Set(existing.map(row => row.id));
+  const installed = bank.some(([id]) => ids.has(id));
+  // An earlier completed install may have had individual questions or the
+  // entire mock removed by an admin. Only repair an orphaned mock on upgrade.
+  if (!firstImport && (installed || existingMock?.exam_id !== 'ssc_cgl')) {
+    return { bank: [], mock: null };
+  }
+  const key = text => text.trim().replace(/\s+/g, ' ');
+  const byText = new Map(existing.filter(row => row.exam_id === 'ssc_cgl')
+    .map(row => [key(row.question_text), row.id]));
+  const additions = bank.filter(row => !ids.has(row[0]) && !byText.has(key(row[9])));
+  if (existingMock) return { bank: additions, mock: null };
+  // An administrator may already have imported a question under a different ID.
+  const payload = JSON.parse(mock.questions_json);
+  for (const q of payload.questions) {
+    if (!ids.has(q.dbQuestionId)) q.dbQuestionId = byText.get(key(q.question)) ?? q.dbQuestionId;
+  }
+  return { bank: additions, mock: { ...mock, questions_json: JSON.stringify(payload) } };
 }

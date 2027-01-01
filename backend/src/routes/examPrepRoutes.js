@@ -13,6 +13,7 @@ import {
 
 import { getQuestionImage, getLibraryResources, getLibraryPage } from '../controllers/examPrepMediaController.js';
 import { listPracticeActivity, savePracticeActivity } from '../controllers/practiceActivityController.js';
+import { syncBookmarks } from '../controllers/bookmarkController.js';
 import { createQuestionReport } from '../controllers/questionReportController.js';
 import { requireUser } from '../utils/session.js';
 import { listPublishedPapers } from '../controllers/pyqController.js';
@@ -30,6 +31,7 @@ router.post('/questions/:id/reports', createQuestionReport);
 router.get('/subjects', loadViewer, getExamPrepSubjects);
 router.get('/practice-activity', requireUser, listPracticeActivity);
 router.post('/practice-activity', requireUser, savePracticeActivity);
+router.post('/bookmarks/sync', requireUser, syncBookmarks);
 router.get('/generation-readiness', requireUser, getGenerationReadiness);
 router.get('/leaderboard', requireUser, listCoinLeaderboard);
 router.post('/generate', requireUser, generateExamPrepTest);

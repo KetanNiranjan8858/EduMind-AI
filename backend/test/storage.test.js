@@ -13,6 +13,7 @@ import { hashPassword } from '../src/utils/security.js';
 import { capturedForPurchase, questionPackages, questionPricePaise } from '../src/utils/examPrepPayments.js';
 import db from '../src/config/db.js';
 import { chslSet } from '../src/utils/chslPapers.js';
+import { gradeAttempt } from '../src/utils/examScoring.js';
 import { getExamPrepTests } from '../src/controllers/examPrepController.js';
 
 const mysqlPort = Number(process.env.EDUMIND_TEST_MYSQL_PORT);
@@ -193,10 +194,23 @@ async function exercisePersistence(t, mode) {
   assert.equal(duplicateTopic.created, false);
   const cglQuery = '?examId=ssc_cgl';
   const cglSubjects = (await request('/api/examprep/subjects' + cglQuery)).subjects;
-  assert.deepEqual(cglSubjects.map(subject => subject.questionCount), [100, 25, 25, 25, 25]);
-  const cglBank = await request('/api/admin/questions' + cglQuery + '&limit=100');
-  assert.equal(cglBank.total, 100);
-  assert.equal((await request('/api/admin/questions' + cglQuery + '&source=pyq')).total, 0);
+  assert.deepEqual(cglSubjects.map(subject => subject.questionCount), [200, 50, 50, 50, 50]);
+  assert.equal((await request('/api/admin/questions' + cglQuery + '&source=pyq')).total, 100);
+  const cglPapers = (await request('/api/examprep/pyq-papers' + cglQuery)).papers;
+  assert.deepEqual(cglPapers.map(p => [p.year, p.set, p.adapted, p.marks, p.negativeMarks]),
+    [[2026, '30 September, Shift 2 (adapted)', true, 2, 0.5]]);
+  const cglPaper = { ...cglPapers[0], examId: 'ssc_cgl' };
+  const startCgl = async () => (await request('/api/examprep/pyq-papers/start', {
+    method: 'POST', payload: cglPaper
+  })).quiz;
+  const timedCgl = await startCgl();
+  assert.match(timedCgl.id, /^test_pyq_/);
+  assert.equal(timedCgl.timeLimitMinutes, 60);
+  assert.equal(timedCgl.questions.length, 100);
+  assert.ok(timedCgl.questions.every((q, i) => q.id === i + 1 && q.pyqPaper.number === i + 1 &&
+    q.examId === 'ssc_cgl' && q.marks === 2 && q.negativeMarks === 0.5 && q.explanation));
+  const gradedCgl = gradeAttempt(timedCgl.questions, { 1: 'B', 2: 'D' });
+  assert.deepEqual([gradedCgl.earnedMarks, gradedCgl.maximumMarks, gradedCgl.unattemptedCount], [1.5, 200, 98]);
   const [cglMock] = (await request('/api/examprep/tests' + cglQuery)).tests;
   assert.equal(cglMock.id, 'test_cgl_original_v1');
   assert.equal(cglMock.timeLimitMinutes, 60);
@@ -209,21 +223,24 @@ async function exercisePersistence(t, mode) {
     assert.equal(image.headers.get('content-type'), 'image/png');
     assert.ok((await image.arrayBuffer()).byteLength > 1000);
   }
-  const [firstCgl] = cglBank.questions;
+  const cglFixture = '/api/admin/questions' + cglQuery + '&questionId=' + cglMock.questions[0].dbQuestionId;
+  const [firstCgl] = (await request(cglFixture)).questions;
   await request('/api/admin/questions/' + firstCgl.id, {
     method: 'PUT', payload: { ...firstCgl, questionText: 'Updated CGL fixture' }
   });
   const sscQuery = '?examId=ssc_chsl';
   const { subjects } = await request('/api/examprep/subjects' + sscQuery);
-  assert.deepEqual(subjects.map(subject => subject.questionCount), [208, 52, 52, 52, 52]);
-  // Keep the repeat-policy fixture scoped to the eight original easy questions.
-  const { questions: sscQuestions } = await request('/api/examprep/questions' + sscQuery + '&difficulty=Easy');
+  assert.deepEqual(subjects.map(subject => subject.questionCount), [608, 152, 152, 152, 152]);
+  // Test the repeat policy with a small pool even as the bank grows.
+  const pool = { subjectIds: ['ssc_english'], difficulty: 'Easy', topic: 'Spelling' };
+  const { questions: easy } = await request('/api/examprep/questions' + sscQuery + '&difficulty=Easy&subjectId=ssc_english');
+  const sscQuestions = easy.filter(question => question.topic === pool.topic);
   assert.equal(sscQuestions.length, 8);
   const pyqFilter = '/api/admin/questions' + sscQuery + '&source=pyq&pyqSet=' + encodeURIComponent(chslSet);
   const chslPapers = (await request('/api/admin/pyq-papers' + sscQuery)).papers;
   assert.deepEqual(chslPapers.map(p => [p.year, p.set, p.availableCount, p.complete, p.published, p.adapted]),
     [[2025, chslSet, 100, true, true, true], [2024, chslSet, 100, true, true, true]]);
-  assert.equal((await request('/api/admin/questions' + sscQuery)).total, 208);
+  assert.equal((await request('/api/admin/questions' + sscQuery)).total, 608);
   assert.equal((await request(pyqFilter)).total, 200);
   for (const paper of chslPapers) {
     const { total, questions } = await request(pyqFilter + '&limit=100&pyqYear=' + paper.year);
@@ -240,6 +257,20 @@ async function exercisePersistence(t, mode) {
   await request('/api/admin/questions/' + firstChsl.id, {
     method: 'PUT', payload: { ...firstChsl, questionText: 'Revised by admin', explanation: 'Updated explanation' }
   });
+  const bookmarkUrl = '/api/examprep/bookmarks/sync';
+  const bookmarks = (data = {}, expected = 200) => request(bookmarkUrl, {
+    method: 'POST', payload: { examId: 'ssc_chsl', accountId: userId, ...data }, expected
+  });
+  const savedId = sscQuestions[0].id;
+  const savedMark = { id: savedId, bookmarked: true };
+  const removedMark = { ...savedMark, bookmarked: false };
+  await bookmarks({ accountId: 'fixture-student' }, 409);
+  await bookmarks({ changes: [{ id: savedId, bookmarked: 1 }] }, 400);
+  assert.deepEqual((await bookmarks({ importIds: [savedId, savedId, 'legacy-q'] })).bookmarks, [savedMark]);
+  assert.deepEqual((await bookmarks({ examId: 'gate_cs' })).bookmarks, []);
+  assert.deepEqual((await bookmarks({ changes: [removedMark] })).bookmarks, [removedMark]);
+  assert.deepEqual((await bookmarks({ importIds: [savedId] })).bookmarks, [removedMark]);
+  assert.deepEqual((await bookmarks({ changes: [savedMark] })).bookmarks, [savedMark]);
   const sscDashboard = { heading: 'Fixture SSC Prep', summary: 'Edited overview', announcement: 'New practice available' };
   await request('/api/admin/dashboards/ssc_chsl', { method: 'PUT', payload: sscDashboard });
   const sscNotes = new FormData();
@@ -258,10 +289,22 @@ async function exercisePersistence(t, mode) {
   });
   assert.equal(easyMock.difficulty, 'Easy');
   assert.ok(easyMock.questions.every(question => question.difficulty === 'Easy'));
+  const issuedIds = new Set(sscMock.quiz.questions.map(question => question.dbQuestionId));
+  assert.ok(easyMock.questions.every(question => !issuedIds.has(question.dbQuestionId)),
+    'an unattempted question already included in a private mock should rotate behind never-issued questions');
   const savedMocks = await request('/api/examprep/tests' + sscQuery);
   assert.deepEqual(savedMocks.tests.slice(0, 2).map(test => test.id), [easyMock.id, sscMock.quiz.id]);
+  const { quiz: hardMock } = await request('/api/examprep/generate', {
+    method: 'POST', payload: { examId: 'ssc_chsl', difficulty: 'Hard', questionCount: 2 }
+  });
+  assert.equal(hardMock.questions.length, 2);
+  assert.ok(hardMock.questions.every(q => q.difficulty === 'Hard' && !q.pyqYear));
   await request('/api/examprep/generate', {
-    method: 'POST', payload: { examId: 'ssc_chsl', difficulty: 'Hard', questionCount: 2 }, expected: 404
+    method: 'POST', payload: { examId: 'ssc_chsl', difficulty: 'Hard', topic: 'Unavailable fixture', questionCount: 2 }, expected: 404
+  });
+  await request('/api/admin/questions/chsl-pr-quant-001', { method: 'DELETE' });
+  await request('/api/admin/questions/chsl-pr-quant-002/explanation', {
+    method: 'PATCH', payload: { explanation: 'Edited by admin' }
   });
   assert.ok(!(await request('/api/examprep/tests')).tests.some(test => test.title === sscMock.quiz.quizTitle));
   const weeklySsc = { examId: 'ssc_chsl', publish: true, weeklyQuestionIds: [sscQuestions[0].id], timeLimitMinutes: 5 };
@@ -484,11 +527,47 @@ async function exercisePersistence(t, mode) {
   const sscTopics = await request('/api/admin/topics?examId=ssc_chsl');
   assert.ok(!Object.values(sscTopics.topics).flat().includes(topicDraft.name));
   assert.deepEqual((await request('/api/examprep/dashboards/ssc_chsl')).dashboard, sscDashboard);
-  assert.equal((await request('/api/examprep/questions' + sscQuery)).questions.length, 208);
-  const restoredCgl = await request('/api/admin/questions' + cglQuery + '&limit=100');
-  assert.equal(restoredCgl.total, 100);
+  const restoredChsl = (await request('/api/examprep/questions' + sscQuery)).questions;
+  assert.equal(restoredChsl.length, 607);
+  assert.ok(!restoredChsl.some(q => q.id === 'chsl-pr-quant-001'));
+  assert.equal(restoredChsl.find(q => q.id === 'chsl-pr-quant-002').explanation, 'Edited by admin');
+  const restoredCgl = await request(cglFixture);
+  assert.equal((await startCgl()).id, timedCgl.id);
   assert.equal(restoredCgl.questions.find(q => q.id === firstCgl.id).question, 'Updated CGL fixture');
   assert.equal((await request('/api/examprep/tests' + cglQuery)).tests.length, 1);
+  // The original snapshot stays fixed. Custom practice must use the editable bank.
+  const generateCgl = (settings, expected = 200) => request('/api/examprep/generate', {
+    method: 'POST', payload: { examId: 'ssc_cgl', generationId: randomUUID(), ...settings }, expected
+  });
+  const { quiz: allCgl } = await generateCgl({ questionCount: 100, sourceTestId: cglMock.id });
+  assert.deepEqual(new Set(allCgl.questions.map(q => q.dbQuestionId)), new Set(cglMock.questions.map(q => q.dbQuestionId)));
+  assert.equal(allCgl.questions.find(q => q.dbQuestionId === firstCgl.id).question, 'Updated CGL fixture');
+  assert.deepEqual(new Set(allCgl.questions.map(q => q.imageUrl).filter(Boolean)), cglImages);
+  const { quiz: section } = await generateCgl({
+    sourceTestId: cglMock.id, subjectIds: ['cgl_quant'], questionCount: 10, timeLimitMinutes: 7
+  });
+  assert.equal(section.timeLimitMinutes, 7);
+  assert.equal(section.questions.length, 10);
+  assert.ok(section.questions.every(q => q.subjectId === 'cgl_quant' && q.marks === 2 && q.negativeMarks === 0.5));
+  const { quiz: subset } = await generateCgl({ sourceTestId: section.id, questionCount: 5 });
+  assert.equal(subset.questions.length, 5);
+  assert.ok(subset.questions.every(q => section.questions.some(p => p.dbQuestionId === q.dbQuestionId)));
+  const cglTests = (await request('/api/examprep/tests' + cglQuery)).tests;
+  assert.equal(cglTests.find(test => test.id === subset.id).subjectIds, 'cgl_quant');
+  await generateCgl({ sourceTestId: section.id, subjectIds: ['cgl_english'] }, 404);
+  await generateCgl({ sourceTestId: easyMock.id }, 404);
+  await generateCgl({ sourceTestId: cglMock.id, examId: 'ssc_chsl' }, 400);
+  const ownerCookie = cookie;
+  cookie = null;
+  await request('/api/auth/login', { method: 'POST', payload: { email: studentEmail, password } });
+  await generateCgl({ sourceTestId: section.id, questionCount: 1 }, 404);
+  const { quiz: studentPractice } = await generateCgl({ sourceTestId: cglMock.id, questionCount: 3 });
+  assert.equal(studentPractice.questions.length, 3);
+  const { quiz: personal } = await generateCgl({ sourceTestId: studentPractice.id, questionCount: 2 });
+  assert.ok(personal.questions.every(q => studentPractice.questions.some(p => p.dbQuestionId === q.dbQuestionId)));
+  cookie = ownerCookie;
+  await generateCgl({ sourceTestId: studentPractice.id }, 404);
+  assert.equal((await request('/api/admin/questions' + cglQuery)).total, 200);
   const revisedChsl = (await request('/api/examprep/pyq-papers/start', {
     method: 'POST', payload: { examId: 'ssc_chsl', year: 2025, set: chslSet }
   })).quiz.questions[0];
@@ -499,6 +578,7 @@ async function exercisePersistence(t, mode) {
   assert.deepEqual(sscResources.map(item => item.id), [sscNoteId]);
   assert.ok(!(await request('/api/examprep/library')).resources.some(item => item.id === sscNoteId));
 
+  assert.deepEqual((await bookmarks()).bookmarks, [savedMark]);
   const activity = await request('/api/examprep/practice-activity');
   const practice = activity.activity.find(run => run.id === 'practice-persistence');
   assert.equal(practice?.attempted, 2);
@@ -510,7 +590,7 @@ async function exercisePersistence(t, mode) {
   assert.deepEqual([skips[0].attempted, skips[0].correct, skips[0].skipped, skips[0].questionSeconds], [0, 0, 4, 21]);
   assert.equal(practice?.examId, 'ssc_chsl');
   assert.deepEqual(practice?.questionIds, sscQuestions.slice(0, 2).map(question => question.id));
-  const generateSsc = payload => request('/api/examprep/generate', { method: 'POST', payload: { examId: 'ssc_chsl', difficulty: 'Easy', ...payload } });
+  const generateSsc = payload => request('/api/examprep/generate', { method: 'POST', payload: { examId: 'ssc_chsl', ...pool, ...payload } });
   const { quiz: allNew } = await generateSsc({ questionCount: 5 });
   assert.deepEqual(allNew.repeatSummary, { newCount: 5, repeatCount: 0 });
   const { quiz: withinLimit } = await generateSsc({ questionCount: 8 });
@@ -527,6 +607,12 @@ async function exercisePersistence(t, mode) {
   const { quiz: full } = await generateSsc({ ...repeatOptions, repeatMode: 'full' });
   assert.deepEqual(full.repeatSummary, { newCount: 2, repeatCount: 3 });
   assert.equal(new Set(full.questions.map(question => question.dbQuestionId)).size, 5);
+  await request('/api/examprep/practice-activity', {
+    method: 'POST', payload: { id: 'second-try', examId: 'ssc_chsl', attempted: 1, questionIds: [savedId] }, expected: 201
+  });
+  const { quiz: leastUsed } = await generateSsc({ questionCount: 7, repeatMode: 'full' });
+  assert.equal(leastUsed.questions.length, 7);
+  assert.equal(leastUsed.questions.some(q => q.dbQuestionId === savedId), false);
   const reportQuery = '/api/admin/question-reports?search=recheck&status=open&reason=wrong_answer&subjectId=os';
   const inbox = await request(reportQuery);
   assert.equal(inbox.total, 1);
@@ -574,8 +660,10 @@ async function exercisePersistence(t, mode) {
   const previewUrl = libraryUrl + '/' + bookId + '/pages/';
   const originalUrl = libraryUrl + '/' + bookId + '/file';
   await request(libraryUrl, { expected: 401 });
+  await bookmarks({}, 401);
   await request(previewUrl + '1', { expected: 401 });
   await request('/api/auth/login', { method: 'POST', payload: { email: studentEmail, password } });
+  assert.deepEqual((await bookmarks({ accountId: 'fixture-student' })).bookmarks, []);
   const { resources } = await request(libraryUrl);
   const studentBook = resources.find(resource => resource.id === bookId);
   assert.equal(studentBook.kind, 'pyq');
@@ -739,6 +827,17 @@ async function exercisePersistence(t, mode) {
   assert.equal(started.quiz.questions.length, 65);
   assert.equal(started.quiz.timeLimitMinutes, 180);
   assert.ok(started.quiz.questions.every(q => q.imageUrl.endsWith('.webp')));
+  const { quiz: cglDrill } = await generateCgl({ questionCount: 1, subjectIds: ['cgl_reasoning'], topic: 'Dates' });
+  assert.equal(cglDrill.questions[0].dbQuestionId, timedCgl.questions[0].dbQuestionId);
+  const savedCgl = await request('/api/history', { method: 'POST', expected: 201, payload: {
+    category: 'examprep', quiz: timedCgl, userAnswers: { 1: 'B', 2: 'D' }, timeTakenSeconds: 45
+  } });
+  const resultCgl = (await request('/api/history?category=examprep')).history.find(a => a.id === savedCgl.attemptId);
+  assert.deepEqual(resultCgl.quiz.pyqPaper, timedCgl.pyqPaper);
+  assert.deepEqual([resultCgl.correct_count, resultCgl.incorrect_count, resultCgl.quiz.track], [1, 1, 'ssc_cgl']);
+  await request('/api/admin/pyq-papers', { method: 'PUT', payload: { ...cglPaper, original: cglPaper, published: false } });
+  assert.deepEqual((await request('/api/examprep/pyq-papers' + cglQuery)).papers, []);
+  await request('/api/examprep/pyq-papers/start', { method: 'POST', payload: cglPaper, expected: 404 });
   if (mysqlFixture) {
     await stop();
     await start({ database: 'edumind_test_' + randomUUID().replaceAll('-', ''), signIn: false });

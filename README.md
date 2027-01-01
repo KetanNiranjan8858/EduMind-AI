@@ -226,6 +226,24 @@ ssh $renderSsh 'find /var/data/uploads -type f | wc -l'
 
 The import dialog includes a sample JSON array. MCQ uses an answer such as `"B"`, MSQ uses comma-separated choices such as `"A,C"`, and NAT uses a numerical answer string such as `"12.5"`. Include `questionType` explicitly for mixed-format imports.
 
+### SSC CGL practice
+
+The built-in Tier I mock shares its 100 questions with the CGL practice bank, 25 in each subject. **Generate test** uses the full bank. **Generate from this test** uses the questions from a public CGL mock or a student's own saved test that are still in the bank. Students can select a subject, count and time limit. New tests use the current answers and diagrams, and existing attempts keep their original versions. The usual question balance and repeat checks apply.
+
+On startup, the API also repairs older installations with the built-in mock but no corresponding practice rows.
+
+### SSC CGL previous papers
+
+Open **SSC CGL → PYQ → Start quiz** at `/examprep/ssc-cgl/pyq`. The first included Tier I sitting is an adaptation of 30 September 2026, Shift 2. It has 100 questions in four sections, 60 minutes, +2 for a correct answer, −0.5 for a wrong answer and zero for a skip. Wording, some values and choices are adapted to clarify ambiguous items. Explanations and scores are for practice. The source response sheet is not distributed.
+
+The API imports the sitting once into the shared CGL bank, bringing a new installation to 200 CGL questions. Existing drafts and edits are preserved. To add another quiz, import the questions in the CGL admin question bank with the same PYQ year and set, numbering them from 1. Check the count, duration and publication status in the admin PYQ page. Complete published sets appear first. To also match an existing Tier I archive entry, use the sitting date and shift as the set name, for example `1 October, Shift 1` for 2026. **Shift archive and answer sheets** retains external references and local answer sheets for other papers.
+
+### SSC CHSL practice bank
+
+On first startup after this update, the API imports up to 400 original questions into the existing SSC CHSL bank. Each subject gets 100 questions across Easy, Medium and Hard. The pack includes 320 single-answer questions (+2/−0.5), 40 multiple-select questions and 40 numerical questions (+2/0). The latter two are supplemental drills. The 2024 and 2025 adapted Tier I papers retain their own format and scoring.
+
+The JSON and MySQL importers skip existing question IDs and matching CHSL question text. They record `ssc-chsl-practice-400-v1` in `exam_content_imports` so later restarts preserve admin edits and deletions. A fresh bank has 608 questions including the eight starters and 200 adapted paper questions. Manage the pack under **Admin → SSC CHSL → Questions**. No manual bulk upload is needed.
+
 ### Previous-year papers
 
 Open **Admin → GATE CS / IT → PYQs → Import GATE 2016–2024** and confirm with your admin password. The importer checks the current database before adding each paper. It skips any set with existing questions, including partial sets. If interrupted, run the import again. Deployments need the question manifests and images under `backend/content/gate-*`. Importing locally only changes the selected local database.

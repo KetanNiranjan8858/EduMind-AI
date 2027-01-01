@@ -6,6 +6,7 @@ import { examTracks, examPrepPath, examPrepRoute, profileExamTrack } from '../ex
 import { searchExams } from '../../utils/examSearch.js';
 import { examPrepWorkspace, targetExamId, SSC_CGL_SUBJECTS } from '../../../../backend/src/utils/examCatalog.js';
 import { cglPractice } from '../../../../backend/src/utils/cglPractice.js';
+import { cglShiftId } from '../../../../backend/src/utils/cglShift.js';
 import { gradeAttempt } from '../../../../backend/src/utils/examScoring.js';
 
 test('SSC CGL routes, search, subjects and workspace resolve to the same exam', () => {
@@ -34,6 +35,15 @@ test('CGL archive preserves individual shifts, retests and the Tier II exam cycl
   assert.deepEqual(filterPapers({ tier: 1, date: '2026-09-30' }).map(p => p.shift), [2, 3]);
   assert.equal(filterPapers({ tier: 1, year: '2025', date: '2025-10-14', shift: '2' })[0].label, 'Retest');
   assert.equal(filterPapers({ tier: 2, year: '2024', date: '2025-01-19' })[0].label, 'Paper II · Statistics');
+});
+
+test('a published CGL quiz only matches its own archive shift', () => {
+  const id = cglShiftId(2026, '30 September, Shift 2 (adapted)');
+  assert.deepEqual(cglPapers.filter(p => p.id === id).map(p => [p.date, p.shift, p.tier]), [['2026-09-30', 2, 1]]);
+  assert.equal(cglShiftId(2026, 'Tier I 30 Sep Shift 2'), id);
+  assert.notEqual(cglShiftId(2026, '30 September, Shift 3'), id);
+  assert.equal(cglShiftId(2026, 'Shift 2'), null);
+  assert.equal(cglShiftId(2026, 'Tier II 30 September, Shift 2'), null);
 });
 
 test('local sheets separate users, validate keys and never score skipped answers as mistakes', () => {

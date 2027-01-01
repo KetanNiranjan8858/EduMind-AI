@@ -92,7 +92,7 @@ export default function ExamPrepTestsView({
             <button
               type="button"
               disabled={loading || noSubjects}
-              onClick={onOpenGenerateModal}
+              onClick={() => onOpenGenerateModal()}
               className="prep-primary disabled:opacity-50"
               title={'Generate a new custom test from the ' + exam.name + ' question bank'}
             >
@@ -141,7 +141,7 @@ export default function ExamPrepTestsView({
               </p>
               <button
                 type="button"
-                onClick={searchQuery.trim() ? () => setSearchQuery('') : onOpenGenerateModal}
+                onClick={searchQuery.trim() ? () => setSearchQuery('') : () => onOpenGenerateModal()}
                 className="prep-secondary mt-4"
               >
                 {searchQuery.trim() ? 'Clear search' : 'Generate test'}
@@ -273,6 +273,12 @@ export default function ExamPrepTestsView({
                     {/* Card Bottom CTA Row */}
                     <div className="flex items-center gap-2 flex-wrap">
                       <div className="flex flex-wrap items-center justify-end gap-2">
+                        {exam.id === 'ssc_cgl' && hasQuestions && parsedQuestions.some(q => q.dbQuestionId) && (
+                          <button type="button" className="prep-secondary"
+                            onClick={() => onOpenGenerateModal({ id: test.id, title: test.title, questions: parsedQuestions })}>
+                            <Plus size={16} aria-hidden="true" /> Generate from this test
+                          </button>
+                        )}
                         {hasAttempted && onReviewAttempt && (
                           <button type="button" className={test === currentTest ? 'prep-secondary' : 'prep-primary'}
                             onClick={() => onReviewAttempt(latestAttempt)} title="Review the last submitted attempt">

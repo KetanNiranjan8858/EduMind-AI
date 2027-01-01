@@ -1,4 +1,4 @@
-import { customExam, dashboardAvailable, examName, isSscExam, SSC_CGL_SUBJECTS, SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
+import { attemptExamId, customExam, dashboardAvailable, examName, isSscExam, SSC_CGL_SUBJECTS, SSC_CHSL_SUBJECTS, supportedExam } from '../utils/examCatalog.js';
 import { v4 as uuidv4 } from 'uuid';
 import { createHash } from 'node:crypto';
 import db from '../config/db.js';
@@ -8,7 +8,8 @@ import { getPapers } from './pyqController.js';
 import { resourceNotFound } from '../utils/ownership.js';
 import { confirmAdminPassword } from '../utils/session.js';
 import { questionIdentifiers, subjectCodes } from '../utils/questionIdentifiers.js';
-import { hasResponse } from '../utils/examScoring.js';
+import { leastUsedFirst, questionFrequency } from '../utils/questionFrequency.js';
+import { testQuestionPool } from '../utils/testQuestionPool.js';
 import { getPracticeActivity, isBankQuestionId } from './practiceActivityController.js';
 import { isExamPrep } from './historyController.js';
 import { getQuestionBalance, getSavedGeneration, paymentsEnabled, spendQuestionBalance } from '../utils/examPrepPayments.js';
@@ -50,26 +51,28 @@ function shuffle(questions) {
   return questions;
 }
 
-async function attemptedBankQuestions(userId, examId, recentIds) {
-  const [attempts, practice] = await Promise.all([
+async function getQuestionFrequency(userId, examId, recentIds) {
+  const [history, practice, generated] = await Promise.all([
     db.query('SELECT * FROM exam_attempts WHERE user_id = ? ORDER BY submitted_at DESC', [userId]),
-    getPracticeActivity(userId)
+    getPracticeActivity(userId),
+    db.query(`SELECT JSON_EXTRACT(questions_json, '$.questions[*].dbQuestionId') AS question_ids
+      FROM exam_prep_tests WHERE exam_id = ? AND JSON_UNQUOTE(JSON_EXTRACT(questions_json, '$.ownerId')) = ?`, [examId, userId])
   ]);
-  const ids = new Set(recentIds);
-  for (const run of practice) {
-    if (run.examId === examId) for (const id of run.questionIds || []) ids.add(id);
-  }
-  for (const attempt of attempts) {
+  const attempts = [];
+  for (const attempt of history) {
     const quiz = typeof attempt.quiz_json === 'string' ? JSON.parse(attempt.quiz_json) : attempt.quiz_json;
-    if ((quiz?.track || 'gate_cs') !== examId || !Array.isArray(quiz?.questions) ||
+    if (attemptExamId(attempt, quiz) !== examId || !Array.isArray(quiz?.questions) ||
       !isExamPrep({ category: attempt.category, workspaceId: attempt.workspace_id, quiz, title: attempt.quiz_title })) continue;
     const answers = typeof attempt.user_answers_json === 'string' ? JSON.parse(attempt.user_answers_json) : attempt.user_answers_json;
-    quiz.questions.forEach((question, index) => {
-      const id = question.dbQuestionId ?? question.id;
-      if (isBankQuestionId(id) && hasResponse(answers?.[question.id ?? index + 1])) ids.add(id);
-    });
+    attempts.push({ id: attempt.id, quiz, userAnswers: answers });
   }
-  return ids;
+  return questionFrequency({
+    attempts, recentIds, practice: practice.filter(run => (run.examId || 'gate_cs') === examId),
+    generated: generated.map(row => {
+      const ids = typeof row.question_ids === 'string' ? JSON.parse(row.question_ids) : row.question_ids;
+      return Array.isArray(ids) ? ids : [];
+    })
+  });
 }
 
 function readTestPayload(test) {
@@ -286,6 +289,7 @@ export async function generateExamPrepTest(req, res) {
       difficulty = 'Mixed',
       topic,
       questionCount = 20,
+      sourceTestId,
       timeLimitMinutes = null,
       examId = 'gate_cs',
       publish = false,
@@ -305,6 +309,10 @@ export async function generateExamPrepTest(req, res) {
     const level = ['Easy', 'Medium', 'Hard', 'Mixed'].find(name => name.toLowerCase() === String(difficulty).toLowerCase());
     if (!level) return res.status(400).json({ success: false, message: 'Choose Easy, Medium, Hard, or Mixed.' });
     const weekly = weeklyQuestionIds !== undefined;
+    if (sourceTestId !== undefined && (examId !== 'ssc_cgl' || publish || weekly ||
+        typeof sourceTestId !== 'string' || !sourceTestId.trim() || sourceTestId.length > 64)) {
+      return res.status(400).json({ message: 'Choose an SSC CGL test for personal practice.' });
+    }
     if (!['normal', 'analytics'].includes(selectionMode) || (selectionMode === 'analytics' && (weekly || publish === true))) {
       return res.status(400).json({ message: 'Choose a valid mock generation mode.' });
     }
@@ -353,6 +361,16 @@ export async function generateExamPrepTest(req, res) {
     const weeklyChallenge = weekly ? { week: currentChallengeWeek() } : undefined;
 
     let pool = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
+    if (sourceTestId !== undefined) {
+      const [source] = await db.query('SELECT * FROM exam_prep_tests WHERE id = ?', [sourceTestId]);
+      if (!source || source.exam_id !== examId || source.id.startsWith('test_pyq_')) return resourceNotFound(res);
+      const payload = readTestPayload(source);
+      if (payload.ownerId && payload.ownerId !== ownerId) return resourceNotFound(res);
+      pool = testQuestionPool(pool, payload.questions, examId);
+      if (!pool.length) {
+        return res.status(404).json({ message: 'This test has no questions left in the practice bank.' });
+      }
+    }
 
     const isAll = subjectIds.includes('all') || subjectIds.length === 0;
     if (!isAll) {
@@ -397,9 +415,9 @@ export async function generateExamPrepTest(req, res) {
       if (!ownerId) {
         selected = candidates.slice(0, count);
       } else {
-        const attempted = await attemptedBankQuestions(ownerId, examId, recentAttemptedIds);
-        const fresh = candidates.filter(question => !attempted.has(question.id));
-        const repeats = candidates.filter(question => attempted.has(question.id));
+        const frequency = await getQuestionFrequency(ownerId, examId, recentAttemptedIds);
+        const fresh = candidates.filter(question => !frequency.answered.has(question.id));
+        const repeats = candidates.filter(question => frequency.answered.has(question.id));
         const recommendedCount = Math.min(count, Math.floor(fresh.length * 100 / 70));
         const requiredRepeats = Math.max(0, count - fresh.length);
         if (recommendedCount < count && repeatMode !== 'full' && (repeatMode !== 'limited' || !recommendedCount)) {
@@ -408,9 +426,13 @@ export async function generateExamPrepTest(req, res) {
         const size = repeatMode === 'limited' ? recommendedCount : count;
         const repeatCount = Math.max(0, size - fresh.length);
         repeatSummary = { newCount: size - repeatCount, repeatCount };
-        const orderedFresh = adaptiveTopics.length ? adaptiveOrder(fresh, adaptiveTopics) : fresh;
-        const orderedRepeats = adaptiveTopics.length ? adaptiveOrder(repeats, adaptiveTopics) : repeats;
-        selected = shuffle([...orderedFresh.slice(0, size), ...orderedRepeats.slice(0, repeatCount)]);
+        const pick = (pool, amount) => {
+          if (!amount) return [];
+          if (amount >= pool.length) return pool;
+          const weighted = adaptiveTopics.length ? adaptiveOrder(pool, adaptiveTopics) : pool;
+          return leastUsedFirst(weighted, frequency).slice(0, amount);
+        };
+        selected = shuffle([...pick(fresh, size - repeatCount), ...pick(repeats, repeatCount)]);
       }
     }
 
@@ -420,7 +442,8 @@ export async function generateExamPrepTest(req, res) {
       ? Number(timeLimitMinutes)
       : examId === 'ssc_cgl' ? Math.max(1, Math.ceil(count * 0.6)) : Math.max(15, Math.round(count * 2.5));
 
-    const title = customExam(examId) && !weekly ? examName(examId) + ': ' + (isAll ? 'Mock Test' : subjectNames.join(', ')) + ' (' + count + ' Questions)'
+    const title = sourceTestId ? 'SSC CGL practice · ' + (subjectNames.length > 1 ? 'Mixed subjects' : subjectNames[0]) + ' (' + count + ' questions)'
+      : customExam(examId) && !weekly ? examName(examId) + ': ' + (isAll ? 'Mock Test' : subjectNames.join(', ')) + ' (' + count + ' Questions)'
       : isSscExam(examId) && !weekly ? examName(examId) + ': ' + (isAll ? 'Tier I Mock' : subjectNames.join(', ')) + ' (' + count + ' Questions)' : weekly ? 'Weekly PYQ Challenge (' + weeklyChallenge.week + ')'
       : isAll || subjectNames.length > 3
         ? 'GATE CS/IT: Generated Mock Assessment (' + count + ' Questions)'
@@ -436,7 +459,7 @@ export async function generateExamPrepTest(req, res) {
       weeklyChallenge,
       repeatSummary,
       selectionMode,
-      subject: isAll ? (customExam(examId)?.name || (isSscExam(examId) ? examName(examId) + ' Tier I' : 'GATE CS/IT Full Syllabus')) : subjectNames.join(', '),
+      subject: isAll && !sourceTestId ? (customExam(examId)?.name || (isSscExam(examId) ? examName(examId) + ' Tier I' : 'GATE CS/IT Full Syllabus')) : subjectNames.join(', '),
       quizTitle: requestedTitle?.trim() || title.slice(0, 255),
       difficulty: weekly ? 'Mixed' : level,
       totalQuestions: count,
@@ -449,7 +472,7 @@ export async function generateExamPrepTest(req, res) {
 
     const draft = {
       quiz, ownerId,
-      subjectIds: weekly ? [...new Set(selected.map(question => question.subject_id))].join(',') : isAll ? 'all' : subjectIds.join(',')
+      subjectIds: weekly || sourceTestId ? [...new Set(selected.map(question => question.subject_id))].join(',') : isAll ? 'all' : subjectIds.join(',')
     };
     if (usesBalance) {
       try {

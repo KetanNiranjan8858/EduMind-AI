@@ -1,7 +1,9 @@
-import { cglImportKey, cglPractice } from '../utils/cglPractice.js';
+import { cglAdditions, cglBankImportKey, cglImportKey, cglMockId } from '../utils/cglPractice.js';
+import { cglPaperImportKey, missingCglPaperRows } from '../utils/cglPapers.js';
 import { defaultCglDashboard, defaultSscDashboard, examPrepWorkspace, registerCustomExam, setDashboardVisibility, sscStarterRows, supportedExam } from '../utils/examCatalog.js';
 import { subjectCodes } from '../utils/questionIdentifiers.js';
 import { chslImportKey, missingChslRows } from '../utils/chslPapers.js';
+import { missingChslPractice, practiceImportKey } from '../utils/chslPractice.js';
 import mysql from 'mysql2/promise';
 import { randomUUID } from 'node:crypto';
 import fs from 'fs';
@@ -62,6 +64,7 @@ const initialExamPrepStore = {
   question_reports: [],
   candidate_messages: [],
   practice_activity: [],
+  exam_question_bookmarks: [],
   exam_question_progress: [],
   exam_attempts: [],
   chat_messages: []
@@ -194,26 +197,32 @@ function startJson() {
   ensureDatabasesInitialized();
   readLandingStore();
   const prep = readExamPrepStore();
-  const firstCglImport = !prep.exam_content_imports.some(row => row.import_key === cglImportKey);
-  if (firstCglImport) {
+  const newCglBank = !prep.exam_content_imports.some(row => row.import_key === cglBankImportKey);
+  if (newCglBank) {
     const created_at = new Date().toISOString();
-    const { bank, mock } = cglPractice();
+    const firstImport = !prep.exam_content_imports.some(row => row.import_key === cglImportKey);
+    const { bank, mock } = cglAdditions(prep.exam_prep_questions,
+      prep.exam_prep_tests.find(item => item.id === cglMockId), firstImport);
     if (!prep.exam_dashboard_content.some(row => row.exam_id === 'ssc_cgl')) {
       prep.exam_dashboard_content.push({ exam_id: 'ssc_cgl', ...defaultCglDashboard });
     }
-    const ids = new Set(prep.exam_prep_questions.map(q => q.id));
-    if (!bank.some(([id]) => ids.has(id)) && !prep.exam_prep_tests.some(item => item.id === mock.id)) {
-      for (const values of bank) {
-        const row = Object.fromEntries(cglColumns.map((column, i) => [column, values[i]]));
-        prep.exam_prep_questions.push({ ...row, created_at });
-      }
-      prep.exam_prep_tests.push({ ...mock, created_at });
+    for (const values of bank) {
+      const row = Object.fromEntries(cglColumns.map((column, i) => [column, values[i]]));
+      prep.exam_prep_questions.push({ ...row, created_at });
     }
-    prep.exam_content_imports.push({ import_key: cglImportKey, imported_at: created_at });
+    if (mock) prep.exam_prep_tests.push({ ...mock, created_at });
+    if (firstImport) prep.exam_content_imports.push({ import_key: cglImportKey, imported_at: created_at });
+    prep.exam_content_imports.push({ import_key: cglBankImportKey, imported_at: created_at });
   }
   const additions = [];
+  const newCglPaper = !prep.exam_content_imports.some(row => row.import_key === cglPaperImportKey);
+  if (newCglPaper) {
+    additions.push(...missingCglPaperRows(prep.exam_prep_questions, prep.exam_pyq_settings));
+    prep.exam_content_imports.push({ import_key: cglPaperImportKey, imported_at: new Date().toISOString() });
+  }
   const newDashboard = !prep.exam_dashboard_content.some(item => item.exam_id === 'ssc_chsl');
   const newImport = !prep.exam_content_imports.some(row => row.import_key === chslImportKey);
+  const newPractice = !prep.exam_content_imports.some(row => row.import_key === practiceImportKey);
   if (newDashboard) {
     prep.exam_dashboard_content.push({ exam_id: 'ssc_chsl', ...defaultSscDashboard });
     if (!prep.exam_prep_questions.some(question => question.exam_id === 'ssc_chsl')) {
@@ -224,11 +233,19 @@ function startJson() {
     additions.push(...missingChslRows(prep.exam_prep_questions, prep.exam_pyq_settings));
     prep.exam_content_imports.push({ import_key: chslImportKey, imported_at: new Date().toISOString() });
   }
-  for (const row of additions) {
-    const question = Object.fromEntries(seedColumns.map((name, i) => [name, row[i]]));
-    prep.exam_prep_questions.push({ ...question, created_at: new Date().toISOString() });
+  function appendQuestions(rows) {
+    const created_at = new Date().toISOString();
+    for (const row of rows) {
+      const question = Object.fromEntries(seedColumns.map((name, i) => [name, row[i]]));
+      prep.exam_prep_questions.push({ ...question, created_at });
+    }
   }
-  if (firstCglImport || newDashboard || newImport) writeExamPrepStore(prep);
+  appendQuestions(additions);
+  if (newPractice) {
+    appendQuestions(missingChslPractice(prep.exam_prep_questions));
+    prep.exam_content_imports.push({ import_key: practiceImportKey, imported_at: new Date().toISOString() });
+  }
+  if (newCglBank || newCglPaper || newDashboard || newImport || newPractice) writeExamPrepStore(prep);
   storageMode = 'json';
   console.log('[EduMind DB] Using local JSON storage.');
 }
@@ -299,17 +316,38 @@ async function initializeSscDashboard(connection) {
       const additions = missingChslRows(bank, settings);
       if (additions.length) await connection.query(insertSeed, [additions]);
     }
-    const [cgl] = await connection.query('INSERT IGNORE INTO exam_content_imports (import_key) VALUES (?)', [cglImportKey]);
-    if (cgl.affectedRows) {
-      const { bank, mock } = cglPractice();
-      await connection.query('INSERT IGNORE INTO exam_dashboard_content SET ?', { exam_id: 'ssc_cgl', ...defaultCglDashboard });
-      const [questions] = await connection.query('SELECT id FROM exam_prep_questions WHERE id IN (?) LIMIT 1 FOR UPDATE',
-        [bank.map(([id]) => id)]);
-      const [tests] = await connection.query('SELECT id FROM exam_prep_tests WHERE id = ? FOR UPDATE', [mock.id]);
-      if (!questions.length && !tests.length) {
-        await connection.query('INSERT INTO exam_prep_questions (' + cglColumns.join(', ') + ') VALUES ?', [bank]);
-        await connection.query('INSERT INTO exam_prep_tests SET ?', mock);
+    const [practice] = await connection.query('INSERT IGNORE INTO exam_content_imports (import_key) VALUES (?)', [practiceImportKey]);
+    if (practice.affectedRows) {
+      const [bank] = await connection.query(
+        'SELECT id, exam_id, question_text, topic FROM exam_prep_questions WHERE exam_id = ? OR id LIKE ? FOR UPDATE',
+        ['ssc_chsl', 'chsl-pr-%']);
+      const rows = missingChslPractice(bank);
+      for (let i = 0; i < rows.length; i += 100) {
+        await connection.query(insertSeed, [rows.slice(i, i + 100)]);
       }
+    }
+    const [cgl] = await connection.query('INSERT IGNORE INTO exam_content_imports (import_key) VALUES (?)', [cglBankImportKey]);
+    if (cgl.affectedRows) {
+      const [first] = await connection.query('INSERT IGNORE INTO exam_content_imports (import_key) VALUES (?)', [cglImportKey]);
+      await connection.query('INSERT IGNORE INTO exam_dashboard_content SET ?', { exam_id: 'ssc_cgl', ...defaultCglDashboard });
+      const [questions] = await connection.query(
+        'SELECT id, exam_id, question_text FROM exam_prep_questions WHERE exam_id = ? OR id LIKE ? FOR UPDATE',
+        ['ssc_cgl', 'cgl-original-v1-%']);
+      const [tests] = await connection.query('SELECT exam_id FROM exam_prep_tests WHERE id = ? FOR UPDATE', [cglMockId]);
+      const { bank, mock } = cglAdditions(questions, tests[0], first.affectedRows > 0);
+      if (bank.length) {
+        await connection.query('INSERT INTO exam_prep_questions (' + cglColumns.join(', ') + ') VALUES ?', [bank]);
+      }
+      if (mock) await connection.query('INSERT INTO exam_prep_tests SET ?', mock);
+    }
+    const [cglPaper] = await connection.query('INSERT IGNORE INTO exam_content_imports (import_key) VALUES (?)', [cglPaperImportKey]);
+    if (cglPaper.affectedRows) {
+      const [bank] = await connection.query(
+        'SELECT id, exam_id, question_text, topic FROM exam_prep_questions WHERE exam_id = ? OR id LIKE ? FOR UPDATE',
+        ['ssc_cgl', 'cgl-pyq-%']);
+      const [settings] = await connection.query('SELECT * FROM exam_pyq_settings WHERE exam_id = ? FOR UPDATE', ['ssc_cgl']);
+      const rows = missingCglPaperRows(bank, settings);
+      if (rows.length) await connection.query(insertSeed, [rows]);
     }
     await connection.commit();
   } catch (error) {
@@ -1055,6 +1093,10 @@ export async function query(sql, params = []) {
   // =========================================================================
   // 7. EXAM PREP QUESTION BANK (Dedicated to exam_prep_db.json)
   // =========================================================================
+  if (lowerSql === 'select id from exam_prep_questions where exam_id = ? and id in (?)') {
+    const ids = new Set(params[1]);
+    return readExamPrepStore().exam_prep_questions.filter(q => q.exam_id === params[0] && ids.has(q.id)).map(({ id }) => ({ id }));
+  }
   if (lowerSql.startsWith('select * from exam_prep_questions')) {
     const store = readExamPrepStore();
     let list = [...(store.exam_prep_questions || [])];
@@ -1131,6 +1173,24 @@ export async function query(sql, params = []) {
     }
     writeExamPrepStore(store);
     return { affectedRows: 1 };
+  }
+
+  if (lowerSql.startsWith('select * from exam_question_bookmarks where user_id =')) {
+    return readExamPrepStore().exam_question_bookmarks.filter(row => row.user_id === params[0] && row.exam_id === params[1]);
+  }
+
+  if (lowerSql.startsWith('insert into exam_question_bookmarks ') || lowerSql.startsWith('insert ignore into exam_question_bookmarks ')) {
+    const store = readExamPrepStore();
+    const rows = store.exam_question_bookmarks;
+    const [user, exam] = params[0][0];
+    const existing = new Map(rows.filter(row => row.user_id === user && row.exam_id === exam).map(row => [row.question_id, row]));
+    for (const [user_id, exam_id, question_id, bookmarked] of params[0]) {
+      const row = existing.get(question_id);
+      if (!row) rows.push({ user_id, exam_id, question_id, bookmarked });
+      else if (!lowerSql.startsWith('insert ignore')) row.bookmarked = bookmarked;
+    }
+    writeExamPrepStore(store);
+    return { affectedRows: params[0].length };
   }
 
   if (lowerSql.startsWith('select * from exam_question_progress where user_id =')) {
@@ -1264,6 +1324,15 @@ export async function query(sql, params = []) {
   // =========================================================================
   // 8. EXAM PREP TESTS (Dedicated to exam_prep_db.json)
   // =========================================================================
+  if (lowerSql.startsWith('select json_extract(questions_json,')) {
+    const [examId, ownerId] = params;
+    return readExamPrepStore().exam_prep_tests.flatMap(test => {
+      if (test.exam_id !== examId) return [];
+      const payload = typeof test.questions_json === 'string' ? JSON.parse(test.questions_json) : test.questions_json;
+      if (payload?.ownerId !== ownerId) return [];
+      return [{ question_ids: payload.questions.map(q => q.dbQuestionId).filter(Boolean) }];
+    });
+  }
   if (lowerSql.startsWith('select * from exam_prep_tests')) {
     const store = readExamPrepStore();
     let list = [...(store.exam_prep_tests || [])];

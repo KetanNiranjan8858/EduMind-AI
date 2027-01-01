@@ -24,6 +24,7 @@ import { questionProgressTotals } from '../utils/dailyActivity';
 import { formatPace } from '../utils/attemptMetrics';
 import PrepRewards, { CoinLeaderboardSidebar, QuestionCoverageRing } from './examprep/PrepRewards';
 import { questionCoverage } from '../utils/questionCoverage';
+import { questionFrequency } from '../../../backend/src/utils/questionFrequency';
 
 const studyTools = [
   { id: 'tasks', label: 'Study to-do list', icon: ClipboardList },
@@ -53,6 +54,7 @@ export default function ExamPrepDashboard({
   onReviewAttempt,
   onStartPractice,
   studyProgress,
+  bookmarkStatus,
   prepPerformance,
   dbQuestions,
   questionBankStatus,
@@ -164,7 +166,7 @@ export default function ExamPrepDashboard({
   const [showSubjectAnalytics, setShowSubjectAnalytics] = useState(false);
 
   // Modal State: Generate Custom Exam for Attempt Modal
-  const [showGenerateModal, setShowGenerateModal] = useState(false);
+  const [generation, setGeneration] = useState(null);
 
   // AI Assistant Chat State
   const [chatMessages, setChatMessages] = useState([]);
@@ -223,6 +225,12 @@ export default function ExamPrepDashboard({
   const scored = progressTotals.correct + progressTotals.wrong;
   const subjectProgress = useMemo(() => summarizeExamSubjects(examHistory), [examHistory]);
   const studyData = useStudentStudyData(dbQuestions, dbSubjects, subjectProgress, studyProgress);
+  const frequency = useMemo(() => questionFrequency({
+    attempts: examHistory, practice: [...(practiceActivity || []), ...(studyProgress.dailyRuns || [])],
+    runs: studyProgress.topicRuns,
+    generated: publishedTests.filter(test => test.isPrivate && (!test.examId || test.examId === exam.id))
+      .map(test => (test.questions || []).map(q => q.dbQuestionId ?? q.id))
+  }), [examHistory, practiceActivity, studyProgress.dailyRuns, studyProgress.topicRuns, publishedTests, exam.id]);
   const coverage = useMemo(() => questionCoverage(dbQuestions, examHistory, practiceActivity || [],
     studyProgress.topicRuns || [], rewards?.answered || []), [dbQuestions, examHistory, practiceActivity, studyProgress.topicRuns, rewards]);
 
@@ -374,7 +382,7 @@ export default function ExamPrepDashboard({
       <div className="prep-surface p-4">{loadingDb ? <p role="status">Loading challenge…</p> : testLoadError}</div>
     ) : (
       <div className="prep-surface">
-        <StudyToolsSidebar key={activeTool} activeTool={activeTool} studyData={studyData}
+        <StudyToolsSidebar key={activeTool} activeTool={activeTool} studyData={studyData} frequency={frequency}
           progress={studyProgress} tests={publishedTests} attempts={examHistory}
           onStartPractice={onStartPractice} onLaunchExam={onLaunchExam} onToggleBookmark={onToggleBookmark} />
       </div>
@@ -409,7 +417,7 @@ export default function ExamPrepDashboard({
           )}
           {section === 'overview' && (
             <StudyOverview exam={exam} announcement={overview?.dashboard?.announcement} banner={overview?.configured ? overview.dashboard : null}
-              questions={dbQuestions} bankStatus={questionBankStatus}
+              questions={dbQuestions} bankStatus={questionBankStatus} frequency={frequency}
               analysis={prepPerformance} attempts={examHistory} activity={practiceActivity}
               progress={studyProgress} now={studyData.now} onNavigate={onSectionChange}
               onResumeExam={onResumeExam} onStartPractice={onStartPractice} onOpenLatestResult={onOpenLatestResult} />
@@ -433,6 +441,7 @@ export default function ExamPrepDashboard({
               )}
               {questionMode !== 'mock' ? (
                 <QuestionBankPractice kind={questionMode} examId={exam.id} subjects={dbSubjects}
+                  frequency={frequency} bookmarkStatus={bookmarkStatus}
                   questions={dbQuestions} review={studyProgress.review} bankStatus={questionBankStatus}
                   query={practiceQuery} onNavigate={search => onSectionChange('practice', exam.id, search)}
                   onStartPractice={onStartPractice} />
@@ -446,7 +455,8 @@ export default function ExamPrepDashboard({
                   tests={publishedTests} attempts={examHistory} loading={loadingDb} historyError={historyError}
                   loadError={testLoadError} onSelectAll={() => setSelectedSubjectIds(['all'])}
                   selectedSubjectIds={selectedSubjectIds} isAllSelected={isAllSelected} dbSubjects={dbSubjects}
-                  onLaunchExam={onLaunchExam} onReviewAttempt={onReviewAttempt} onOpenGenerateModal={() => setShowGenerateModal(true)}
+                  onLaunchExam={onLaunchExam} onReviewAttempt={onReviewAttempt}
+                  onOpenGenerateModal={sourceTest => setGeneration({ sourceTest })}
                   onDeleteTest={handleDeleteTest} canDeleteTest={test => test.isPrivate || currentUser.role === 'admin'} />
                 <div className="hidden xl:block">{subjectFilters}</div>
               </div>}
@@ -553,10 +563,12 @@ export default function ExamPrepDashboard({
 
       {/* 5. Generate Exam for Attempt Modal */}
       <GenerateExamModal
-        key={showGenerateModal ? selectedSubjectIds.join(',') : 'closed'}
+        key={generation ? selectedSubjectIds.join(',') : 'closed'}
         exam={exam}
-        isOpen={showGenerateModal}
-        onClose={() => setShowGenerateModal(false)}
+        isOpen={Boolean(generation)}
+        sourceTest={generation?.sourceTest}
+        bankStatus={questionBankStatus}
+        onClose={() => setGeneration(null)}
         selectedSubjectIds={selectedSubjectIds}
         isAllSelected={isAllSelected}
         questionsPool={dbQuestions}
