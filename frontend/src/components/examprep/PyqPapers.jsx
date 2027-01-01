@@ -15,7 +15,11 @@ export default function PyqPapers({ exam, accountId, attempts, onReviewAttempt, 
   const [starting, setStarting] = useState(null);
   const [launchError, setLaunchError] = useState('');
   const request = useRef(null);
+  const notice = useRef(null);
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (launchError) notice.current?.focus();
+  }, [launchError]);
 
   async function start(paper) {
     if (request.current) return;
@@ -54,7 +58,7 @@ export default function PyqPapers({ exam, accountId, attempts, onReviewAttempt, 
           <p className="text-sm font-semibold text-brand">{exam.name}</p>
           <h1 id="pyq-title" className="text-2xl font-bold tracking-tight">Previous year papers</h1>
           <p className="mt-1 max-w-2xl text-sm text-body">{cgl
-            ? 'Open a public paper or practise with a PDF on your device.'
+            ? 'Take a timed quiz here, then review your score and answers. Adapted papers use reworded questions and clarified examples.'
             : archives.length
             ? 'Practise reworded questions from multiple shifts with explanations, or open a specific shift paper below.'
             : 'Choose a set to attempt the full paper in its original order.'}</p>
@@ -69,20 +73,18 @@ export default function PyqPapers({ exam, accountId, attempts, onReviewAttempt, 
           </select>}
         </div>
       </header>
-      {cgl && <CglArchive key={accountId} accountId={accountId} />}
-      {cgl && published.length > 0 && <h2 className="text-xl font-bold">Timed papers in EduMind</h2>}
-      {(error || launchError) && <div role="alert" className="app-notice rounded-xl">
+      {(error || launchError) && <div role="alert" tabIndex={-1} ref={notice} className="app-notice rounded-xl">
         {launchError || error}
         <button type="button" onClick={() => { setYear(''); setLaunchError(''); reload(); }}>Refresh papers</button>
       </div>}
       {!error && !papers && <p role="status">Loading papers…</p>}
-      {!cgl && papers?.length === 0 && !archives.length && <p role="status" className="rounded-xl bg-paper p-5">No complete sets are available for {exam.name} yet.</p>}
+      {papers?.length === 0 && !archives.length && <p role="status" className="rounded-xl bg-paper p-5">No complete sets are available for {exam.name} yet.</p>}
       {years.filter(value => !year || String(value) === year).map(value => {
         const archive = archives.find(item => item.year === value);
         const sets = published.filter(paper => paper.year === value);
         const practice = archive && sets.find(paper => paper.adapted);
         return <section key={value} aria-label={value + ' papers'}>
-          <h2 className="mb-2 text-xl font-bold">{value}</h2>
+          <h2 className="mb-2 text-xl font-bold">{value}{cgl && ' · Timed quizzes'}</h2>
           {archive && <ChslPractice archive={archive} paper={practice} starting={starting} onStart={() => start(practice)}
             attempt={practice && latest.get(value + ':' + practice.set)} onReviewAttempt={onReviewAttempt} />}
           <div className="paper-list divide-y divide-line">
@@ -95,11 +97,12 @@ export default function PyqPapers({ exam, accountId, attempts, onReviewAttempt, 
                 <p className="flex flex-wrap items-center gap-2 text-sm">
                   {paper.questionCount} {paper.questionCount === 1 ? 'question' : 'questions'} <span aria-hidden="true">·</span>
                   <Clock size={15} /> {paper.timeLimitMinutes} min
+                  {cgl && paper.marks != null && <span>· {Number((paper.marks * paper.questionCount).toFixed(2))} marks · +{paper.marks} correct · −{paper.negativeMarks} wrong</span>}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" className="prep-primary" disabled={Boolean(starting)} onClick={() => start(paper)}
-                    aria-label={(attempt ? 'Retake ' : 'Start ') + value + ' ' + paper.set}>
-                    <Play size={15} />{starting === paper ? 'Opening…' : attempt ? 'Retake paper' : 'Start paper'}
+                    aria-label={(attempt ? 'Retake ' : 'Start ') + (cgl ? 'quiz for ' : '') + value + ' ' + paper.set}>
+                    <Play size={15} />{starting === paper ? 'Opening…' : (attempt ? 'Retake ' : 'Start ') + (cgl ? 'quiz' : 'paper')}
                   </button>
                   {attempt && <button type="button" className="prep-secondary" onClick={() => onReviewAttempt(attempt)}>Last result</button>}
                 </div>
@@ -108,6 +111,10 @@ export default function PyqPapers({ exam, accountId, attempts, onReviewAttempt, 
           </div>
         </section>;
       })}
+      {cgl && <details className="rounded-xl border border-line bg-paper">
+        <summary className="cursor-pointer p-4 font-semibold text-brand">Shift archive and answer sheets</summary>
+        <CglArchive key={accountId} accountId={accountId} quizzes={published} starting={starting} onStart={start} />
+      </details>}
     </section>
   );
 }

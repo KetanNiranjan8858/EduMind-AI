@@ -154,7 +154,7 @@ export default function StudyOverview({ exam, announcement, banner, questions, a
           </header>
           <a className="prep-secondary" href={examPrepPath(exam.id, 'pyq')}
             onClick={event => followAppLink(event, () => onNavigate('pyq', exam.id))}>
-            Browse by shift <ArrowRight size={16} aria-hidden="true" />
+            PYQ quizzes and shifts <ArrowRight size={16} aria-hidden="true" />
           </a>
           <a className="prep-secondary" href={examPrepPath(exam.id, 'practice')}
             onClick={event => followAppLink(event, () => onNavigate('practice', exam.id))}>

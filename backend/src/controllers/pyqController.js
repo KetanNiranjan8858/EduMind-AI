@@ -35,8 +35,9 @@ function groupPapers(examId, bank, settings) {
     paper.missing = Array.from({ length: paper.questionCount }, (_, i) => i + 1).filter(n => !numbers.has(n));
     paper.availableCount = paper.questions.length;
     paper.complete = !paper.missing.length && paper.availableCount === paper.questionCount;
-    if (examId === 'ssc_chsl' && paper.questions.some(({ question }) => chslSource(question.id))) {
-      paper.adapted = true;
+    const chslAdaptation = examId === 'ssc_chsl' && paper.questions.some(({ question }) => chslSource(question.id));
+    if (chslAdaptation || (examId === 'ssc_cgl' && paper.questions.length)) {
+      if (chslAdaptation || paper.questions.some(({ question }) => question.id.startsWith('cgl-pyq-'))) paper.adapted = true;
       const rules = paper.questions.map(({ question }) => questionMetadata(question));
       const first = rules[0];
       if (rules.every(q => q.marks === first.marks && q.negativeMarks === first.negativeMarks)) {

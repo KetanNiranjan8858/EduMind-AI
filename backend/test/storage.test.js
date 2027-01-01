@@ -13,6 +13,7 @@ import { hashPassword } from '../src/utils/security.js';
 import { capturedForPurchase, questionPackages, questionPricePaise } from '../src/utils/examPrepPayments.js';
 import db from '../src/config/db.js';
 import { chslSet } from '../src/utils/chslPapers.js';
+import { gradeAttempt } from '../src/utils/examScoring.js';
 import { getExamPrepTests } from '../src/controllers/examPrepController.js';
 
 const mysqlPort = Number(process.env.EDUMIND_TEST_MYSQL_PORT);
@@ -193,10 +194,23 @@ async function exercisePersistence(t, mode) {
   assert.equal(duplicateTopic.created, false);
   const cglQuery = '?examId=ssc_cgl';
   const cglSubjects = (await request('/api/examprep/subjects' + cglQuery)).subjects;
-  assert.deepEqual(cglSubjects.map(subject => subject.questionCount), [100, 25, 25, 25, 25]);
-  const cglBank = await request('/api/admin/questions' + cglQuery + '&limit=100');
-  assert.equal(cglBank.total, 100);
-  assert.equal((await request('/api/admin/questions' + cglQuery + '&source=pyq')).total, 0);
+  assert.deepEqual(cglSubjects.map(subject => subject.questionCount), [200, 50, 50, 50, 50]);
+  assert.equal((await request('/api/admin/questions' + cglQuery + '&source=pyq')).total, 100);
+  const cglPapers = (await request('/api/examprep/pyq-papers' + cglQuery)).papers;
+  assert.deepEqual(cglPapers.map(p => [p.year, p.set, p.adapted, p.marks, p.negativeMarks]),
+    [[2026, '30 September, Shift 2 (adapted)', true, 2, 0.5]]);
+  const cglPaper = { ...cglPapers[0], examId: 'ssc_cgl' };
+  const startCgl = async () => (await request('/api/examprep/pyq-papers/start', {
+    method: 'POST', payload: cglPaper
+  })).quiz;
+  const timedCgl = await startCgl();
+  assert.match(timedCgl.id, /^test_pyq_/);
+  assert.equal(timedCgl.timeLimitMinutes, 60);
+  assert.equal(timedCgl.questions.length, 100);
+  assert.ok(timedCgl.questions.every((q, i) => q.id === i + 1 && q.pyqPaper.number === i + 1 &&
+    q.examId === 'ssc_cgl' && q.marks === 2 && q.negativeMarks === 0.5 && q.explanation));
+  const gradedCgl = gradeAttempt(timedCgl.questions, { 1: 'B', 2: 'D' });
+  assert.deepEqual([gradedCgl.earnedMarks, gradedCgl.maximumMarks, gradedCgl.unattemptedCount], [1.5, 200, 98]);
   const [cglMock] = (await request('/api/examprep/tests' + cglQuery)).tests;
   assert.equal(cglMock.id, 'test_cgl_original_v1');
   assert.equal(cglMock.timeLimitMinutes, 60);
@@ -209,7 +223,8 @@ async function exercisePersistence(t, mode) {
     assert.equal(image.headers.get('content-type'), 'image/png');
     assert.ok((await image.arrayBuffer()).byteLength > 1000);
   }
-  const [firstCgl] = cglBank.questions;
+  const cglFixture = '/api/admin/questions' + cglQuery + '&questionId=' + cglMock.questions[0].dbQuestionId;
+  const [firstCgl] = (await request(cglFixture)).questions;
   await request('/api/admin/questions/' + firstCgl.id, {
     method: 'PUT', payload: { ...firstCgl, questionText: 'Updated CGL fixture' }
   });
@@ -516,15 +531,15 @@ async function exercisePersistence(t, mode) {
   assert.equal(restoredChsl.length, 607);
   assert.ok(!restoredChsl.some(q => q.id === 'chsl-pr-quant-001'));
   assert.equal(restoredChsl.find(q => q.id === 'chsl-pr-quant-002').explanation, 'Edited by admin');
-  const restoredCgl = await request('/api/admin/questions' + cglQuery + '&limit=100');
-  assert.equal(restoredCgl.total, 100);
+  const restoredCgl = await request(cglFixture);
+  assert.equal((await startCgl()).id, timedCgl.id);
   assert.equal(restoredCgl.questions.find(q => q.id === firstCgl.id).question, 'Updated CGL fixture');
   assert.equal((await request('/api/examprep/tests' + cglQuery)).tests.length, 1);
   // The original snapshot stays fixed. Custom practice must use the editable bank.
   const generateCgl = (settings, expected = 200) => request('/api/examprep/generate', {
     method: 'POST', payload: { examId: 'ssc_cgl', generationId: randomUUID(), ...settings }, expected
   });
-  const { quiz: allCgl } = await generateCgl({ questionCount: 100 });
+  const { quiz: allCgl } = await generateCgl({ questionCount: 100, sourceTestId: cglMock.id });
   assert.deepEqual(new Set(allCgl.questions.map(q => q.dbQuestionId)), new Set(cglMock.questions.map(q => q.dbQuestionId)));
   assert.equal(allCgl.questions.find(q => q.dbQuestionId === firstCgl.id).question, 'Updated CGL fixture');
   assert.deepEqual(new Set(allCgl.questions.map(q => q.imageUrl).filter(Boolean)), cglImages);
@@ -552,7 +567,7 @@ async function exercisePersistence(t, mode) {
   assert.ok(personal.questions.every(q => studentPractice.questions.some(p => p.dbQuestionId === q.dbQuestionId)));
   cookie = ownerCookie;
   await generateCgl({ sourceTestId: studentPractice.id }, 404);
-  assert.equal((await request('/api/admin/questions' + cglQuery)).total, 100);
+  assert.equal((await request('/api/admin/questions' + cglQuery)).total, 200);
   const revisedChsl = (await request('/api/examprep/pyq-papers/start', {
     method: 'POST', payload: { examId: 'ssc_chsl', year: 2025, set: chslSet }
   })).quiz.questions[0];
@@ -812,6 +827,17 @@ async function exercisePersistence(t, mode) {
   assert.equal(started.quiz.questions.length, 65);
   assert.equal(started.quiz.timeLimitMinutes, 180);
   assert.ok(started.quiz.questions.every(q => q.imageUrl.endsWith('.webp')));
+  const { quiz: cglDrill } = await generateCgl({ questionCount: 1, subjectIds: ['cgl_reasoning'], topic: 'Dates' });
+  assert.equal(cglDrill.questions[0].dbQuestionId, timedCgl.questions[0].dbQuestionId);
+  const savedCgl = await request('/api/history', { method: 'POST', expected: 201, payload: {
+    category: 'examprep', quiz: timedCgl, userAnswers: { 1: 'B', 2: 'D' }, timeTakenSeconds: 45
+  } });
+  const resultCgl = (await request('/api/history?category=examprep')).history.find(a => a.id === savedCgl.attemptId);
+  assert.deepEqual(resultCgl.quiz.pyqPaper, timedCgl.pyqPaper);
+  assert.deepEqual([resultCgl.correct_count, resultCgl.incorrect_count, resultCgl.quiz.track], [1, 1, 'ssc_cgl']);
+  await request('/api/admin/pyq-papers', { method: 'PUT', payload: { ...cglPaper, original: cglPaper, published: false } });
+  assert.deepEqual((await request('/api/examprep/pyq-papers' + cglQuery)).papers, []);
+  await request('/api/examprep/pyq-papers/start', { method: 'POST', payload: cglPaper, expected: 404 });
   if (mysqlFixture) {
     await stop();
     await start({ database: 'edumind_test_' + randomUUID().replaceAll('-', ''), signIn: false });

@@ -230,7 +230,13 @@ The import dialog includes a sample JSON array. MCQ uses an answer such as `"B"`
 
 The built-in Tier I mock shares its 100 questions with the CGL practice bank, 25 in each subject. **Generate test** uses the full bank. **Generate from this test** uses the questions from a public CGL mock or a student's own saved test that are still in the bank. Students can select a subject, count and time limit. New tests use the current answers and diagrams, and existing attempts keep their original versions. The usual question balance and repeat checks apply.
 
-On startup, the API also repairs older installations with the built-in mock but no corresponding practice rows. The public archive contains external links, which are separate from the scored mock.
+On startup, the API also repairs older installations with the built-in mock but no corresponding practice rows.
+
+### SSC CGL previous papers
+
+Open **SSC CGL → PYQ → Start quiz** at `/examprep/ssc-cgl/pyq`. The first included Tier I sitting is an adaptation of 30 September 2026, Shift 2. It has 100 questions in four sections, 60 minutes, +2 for a correct answer, −0.5 for a wrong answer and zero for a skip. Wording, some values and choices are adapted to clarify ambiguous items. Explanations and scores are for practice. The source response sheet is not distributed.
+
+The API imports the sitting once into the shared CGL bank, bringing a new installation to 200 CGL questions. Existing drafts and edits are preserved. To add another quiz, import the questions in the CGL admin question bank with the same PYQ year and set, numbering them from 1. Check the count, duration and publication status in the admin PYQ page. Complete published sets appear first. To also match an existing Tier I archive entry, use the sitting date and shift as the set name, for example `1 October, Shift 1` for 2026. **Shift archive and answer sheets** retains external references and local answer sheets for other papers.
 
 ### SSC CHSL practice bank
 

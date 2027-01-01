@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowUpRight, BookOpen, CalendarDays, ClipboardList } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CalendarDays, ClipboardList, Play } from 'lucide-react';
+import { cglShiftId } from '../../../../backend/src/utils/cglShift';
 import { cglPapers, cglYears, filterPapers, tierOneCount, tierTwoCount } from '../../data/cgl/papers';
 import { sheetKey } from '../../data/cgl/sheet';
 import { readDraft } from '../../utils/examDrafts';
@@ -8,7 +9,7 @@ import './CglArchive.css';
 
 const batch = 15;
 
-export default function CglArchive({ accountId }) {
+export default function CglArchive({ accountId, quizzes, starting, onStart }) {
   const [year, setYear] = useState('');
   const [limit, setLimit] = useState(batch);
   const [tier, setTier] = useState(1);
@@ -18,6 +19,7 @@ export default function CglArchive({ accountId }) {
   const years = cglYears.filter(y => filterPapers({ year: y, tier }).length);
   const days = new Map(filterPapers({ year, tier, shift }).map(p => [p.date, p.dateLabel]));
   const results = filterPapers({ year, tier, date, shift });
+  const timed = new Map(quizzes.map(quiz => [cglShiftId(quiz.year, quiz.set), quiz]));
   const providers = [...new Set(results.map(p => p.provider))];
   const loadDrafts = () => new Set(cglPapers.filter(p => p.tier === 1 && readDraft(sheetKey(accountId, p.id))).map(p => p.id));
   const [drafts, setDrafts] = useState(loadDrafts);
@@ -73,6 +75,7 @@ export default function CglArchive({ accountId }) {
       {(year || date || shift) && <button className="cgl-link" type="button" onClick={() => { chooseYear(''); setShift(''); }}>Clear filters</button>}
     </div>
     <div className="cgl-meta">
+      {tier === 1 && <p>Shifts with a published quiz can be attempted here. You can also use an answer sheet with your own PDF.</p>}
       <p role="status"><strong>{results.length} {results.length === 1 ? 'paper' : 'papers'}</strong> · {providers.join(' / ')}</p>
       {tier === 2 && <p>Filter by exam cycle. Each row shows the date the paper was held.</p>}
       {tier === 1 && results.some(paper => paper.year === 2026) &&
@@ -81,18 +84,24 @@ export default function CglArchive({ accountId }) {
     <div className="cgl-list">
       {results.slice(0, limit).map(paper => {
         const title = paper.dateLabel + ', ' + paper.label;
+        const quiz = timed.get(paper.id);
         return <article key={paper.id} className="cgl-row">
           <div className="cgl-date"><CalendarDays size={17} aria-hidden="true" />
             <h3>{paper.dateLabel}</h3><span>{paper.label}</span>
             {tier === 2 && <small>{paper.year} cycle</small>}</div>
           <div className="cgl-actions">
+            {quiz && <button type="button" className="prep-primary" disabled={Boolean(starting)}
+              onClick={() => onStart(quiz)} aria-label={'Start quiz for ' + title}>
+              <Play size={15} aria-hidden="true" />
+              {starting === quiz ? 'Opening…' : quiz.adapted ? 'Start adapted quiz' : 'Start quiz'}
+            </button>}
             {tier === 1 && <button type="button" className="prep-secondary" onClick={() => setActive(paper)}
               aria-label={'Answer sheet for ' + title}>
               <ClipboardList size={15} aria-hidden="true" />{drafts.has(paper.id) ? 'Resume sheet' : 'Answer sheet'}
             </button>}
             <a className="cgl-open" href={paper.url} target="_blank" rel="noopener noreferrer"
               aria-label={'Open ' + title + ' on ' + paper.provider + ' in a new tab'}>
-              <BookOpen size={15} aria-hidden="true" />Open paper<ArrowUpRight size={15} aria-hidden="true" />
+              <BookOpen size={15} aria-hidden="true" />Open reference<ArrowUpRight size={15} aria-hidden="true" />
             </a>
           </div>
         </article>;

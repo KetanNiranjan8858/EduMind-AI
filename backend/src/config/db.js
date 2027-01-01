@@ -1,4 +1,5 @@
 import { cglAdditions, cglBankImportKey, cglImportKey, cglMockId } from '../utils/cglPractice.js';
+import { cglPaperImportKey, missingCglPaperRows } from '../utils/cglPapers.js';
 import { defaultCglDashboard, defaultSscDashboard, examPrepWorkspace, registerCustomExam, setDashboardVisibility, sscStarterRows, supportedExam } from '../utils/examCatalog.js';
 import { subjectCodes } from '../utils/questionIdentifiers.js';
 import { chslImportKey, missingChslRows } from '../utils/chslPapers.js';
@@ -214,6 +215,11 @@ function startJson() {
     prep.exam_content_imports.push({ import_key: cglBankImportKey, imported_at: created_at });
   }
   const additions = [];
+  const newCglPaper = !prep.exam_content_imports.some(row => row.import_key === cglPaperImportKey);
+  if (newCglPaper) {
+    additions.push(...missingCglPaperRows(prep.exam_prep_questions, prep.exam_pyq_settings));
+    prep.exam_content_imports.push({ import_key: cglPaperImportKey, imported_at: new Date().toISOString() });
+  }
   const newDashboard = !prep.exam_dashboard_content.some(item => item.exam_id === 'ssc_chsl');
   const newImport = !prep.exam_content_imports.some(row => row.import_key === chslImportKey);
   const newPractice = !prep.exam_content_imports.some(row => row.import_key === practiceImportKey);
@@ -239,7 +245,7 @@ function startJson() {
     appendQuestions(missingChslPractice(prep.exam_prep_questions));
     prep.exam_content_imports.push({ import_key: practiceImportKey, imported_at: new Date().toISOString() });
   }
-  if (newCglBank || newDashboard || newImport || newPractice) writeExamPrepStore(prep);
+  if (newCglBank || newCglPaper || newDashboard || newImport || newPractice) writeExamPrepStore(prep);
   storageMode = 'json';
   console.log('[EduMind DB] Using local JSON storage.');
 }
@@ -333,6 +339,15 @@ async function initializeSscDashboard(connection) {
         await connection.query('INSERT INTO exam_prep_questions (' + cglColumns.join(', ') + ') VALUES ?', [bank]);
       }
       if (mock) await connection.query('INSERT INTO exam_prep_tests SET ?', mock);
+    }
+    const [cglPaper] = await connection.query('INSERT IGNORE INTO exam_content_imports (import_key) VALUES (?)', [cglPaperImportKey]);
+    if (cglPaper.affectedRows) {
+      const [bank] = await connection.query(
+        'SELECT id, exam_id, question_text, topic FROM exam_prep_questions WHERE exam_id = ? OR id LIKE ? FOR UPDATE',
+        ['ssc_cgl', 'cgl-pyq-%']);
+      const [settings] = await connection.query('SELECT * FROM exam_pyq_settings WHERE exam_id = ? FOR UPDATE', ['ssc_cgl']);
+      const rows = missingCglPaperRows(bank, settings);
+      if (rows.length) await connection.query(insertSeed, [rows]);
     }
     await connection.commit();
   } catch (error) {
