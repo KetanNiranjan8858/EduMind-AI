@@ -520,6 +520,39 @@ async function exercisePersistence(t, mode) {
   assert.equal(restoredCgl.total, 100);
   assert.equal(restoredCgl.questions.find(q => q.id === firstCgl.id).question, 'Updated CGL fixture');
   assert.equal((await request('/api/examprep/tests' + cglQuery)).tests.length, 1);
+  // The original snapshot stays fixed. Custom practice must use the editable bank.
+  const generateCgl = (settings, expected = 200) => request('/api/examprep/generate', {
+    method: 'POST', payload: { examId: 'ssc_cgl', generationId: randomUUID(), ...settings }, expected
+  });
+  const { quiz: allCgl } = await generateCgl({ questionCount: 100 });
+  assert.deepEqual(new Set(allCgl.questions.map(q => q.dbQuestionId)), new Set(cglMock.questions.map(q => q.dbQuestionId)));
+  assert.equal(allCgl.questions.find(q => q.dbQuestionId === firstCgl.id).question, 'Updated CGL fixture');
+  assert.deepEqual(new Set(allCgl.questions.map(q => q.imageUrl).filter(Boolean)), cglImages);
+  const { quiz: section } = await generateCgl({
+    sourceTestId: cglMock.id, subjectIds: ['cgl_quant'], questionCount: 10, timeLimitMinutes: 7
+  });
+  assert.equal(section.timeLimitMinutes, 7);
+  assert.equal(section.questions.length, 10);
+  assert.ok(section.questions.every(q => q.subjectId === 'cgl_quant' && q.marks === 2 && q.negativeMarks === 0.5));
+  const { quiz: subset } = await generateCgl({ sourceTestId: section.id, questionCount: 5 });
+  assert.equal(subset.questions.length, 5);
+  assert.ok(subset.questions.every(q => section.questions.some(p => p.dbQuestionId === q.dbQuestionId)));
+  const cglTests = (await request('/api/examprep/tests' + cglQuery)).tests;
+  assert.equal(cglTests.find(test => test.id === subset.id).subjectIds, 'cgl_quant');
+  await generateCgl({ sourceTestId: section.id, subjectIds: ['cgl_english'] }, 404);
+  await generateCgl({ sourceTestId: easyMock.id }, 404);
+  await generateCgl({ sourceTestId: cglMock.id, examId: 'ssc_chsl' }, 400);
+  const ownerCookie = cookie;
+  cookie = null;
+  await request('/api/auth/login', { method: 'POST', payload: { email: studentEmail, password } });
+  await generateCgl({ sourceTestId: section.id, questionCount: 1 }, 404);
+  const { quiz: studentPractice } = await generateCgl({ sourceTestId: cglMock.id, questionCount: 3 });
+  assert.equal(studentPractice.questions.length, 3);
+  const { quiz: personal } = await generateCgl({ sourceTestId: studentPractice.id, questionCount: 2 });
+  assert.ok(personal.questions.every(q => studentPractice.questions.some(p => p.dbQuestionId === q.dbQuestionId)));
+  cookie = ownerCookie;
+  await generateCgl({ sourceTestId: studentPractice.id }, 404);
+  assert.equal((await request('/api/admin/questions' + cglQuery)).total, 100);
   const revisedChsl = (await request('/api/examprep/pyq-papers/start', {
     method: 'POST', payload: { examId: 'ssc_chsl', year: 2025, set: chslSet }
   })).quiz.questions[0];

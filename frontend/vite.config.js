@@ -12,6 +12,7 @@ export default defineConfig({
         searchForWorkspaceRoot(process.cwd()),
         fileURLToPath(new URL('../backend/src/utils/examScoring.js', import.meta.url)),
         fileURLToPath(new URL('../backend/src/utils/questionFrequency.js', import.meta.url)),
+        fileURLToPath(new URL('../backend/src/utils/testQuestionPool.js', import.meta.url)),
         fileURLToPath(new URL('../backend/src/utils/accountEmail.js', import.meta.url))
       ]
     },

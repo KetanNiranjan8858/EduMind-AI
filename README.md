@@ -226,6 +226,12 @@ ssh $renderSsh 'find /var/data/uploads -type f | wc -l'
 
 The import dialog includes a sample JSON array. MCQ uses an answer such as `"B"`, MSQ uses comma-separated choices such as `"A,C"`, and NAT uses a numerical answer string such as `"12.5"`. Include `questionType` explicitly for mixed-format imports.
 
+### SSC CGL practice
+
+The built-in Tier I mock shares its 100 questions with the CGL practice bank, 25 in each subject. **Generate test** uses the full bank. **Generate from this test** uses the questions from a public CGL mock or a student's own saved test that are still in the bank. Students can select a subject, count and time limit. New tests use the current answers and diagrams, and existing attempts keep their original versions. The usual question balance and repeat checks apply.
+
+On startup, the API also repairs older installations with the built-in mock but no corresponding practice rows. The public archive contains external links, which are separate from the scored mock.
+
 ### SSC CHSL practice bank
 
 On first startup after this update, the API imports up to 400 original questions into the existing SSC CHSL bank. Each subject gets 100 questions across Easy, Medium and Hard. The pack includes 320 single-answer questions (+2/−0.5), 40 multiple-select questions and 40 numerical questions (+2/0). The latter two are supplemental drills. The 2024 and 2025 adapted Tier I papers retain their own format and scoring.

@@ -9,6 +9,7 @@ import { resourceNotFound } from '../utils/ownership.js';
 import { confirmAdminPassword } from '../utils/session.js';
 import { questionIdentifiers, subjectCodes } from '../utils/questionIdentifiers.js';
 import { leastUsedFirst, questionFrequency } from '../utils/questionFrequency.js';
+import { testQuestionPool } from '../utils/testQuestionPool.js';
 import { getPracticeActivity, isBankQuestionId } from './practiceActivityController.js';
 import { isExamPrep } from './historyController.js';
 import { getQuestionBalance, getSavedGeneration, paymentsEnabled, spendQuestionBalance } from '../utils/examPrepPayments.js';
@@ -288,6 +289,7 @@ export async function generateExamPrepTest(req, res) {
       difficulty = 'Mixed',
       topic,
       questionCount = 20,
+      sourceTestId,
       timeLimitMinutes = null,
       examId = 'gate_cs',
       publish = false,
@@ -307,6 +309,10 @@ export async function generateExamPrepTest(req, res) {
     const level = ['Easy', 'Medium', 'Hard', 'Mixed'].find(name => name.toLowerCase() === String(difficulty).toLowerCase());
     if (!level) return res.status(400).json({ success: false, message: 'Choose Easy, Medium, Hard, or Mixed.' });
     const weekly = weeklyQuestionIds !== undefined;
+    if (sourceTestId !== undefined && (examId !== 'ssc_cgl' || publish || weekly ||
+        typeof sourceTestId !== 'string' || !sourceTestId.trim() || sourceTestId.length > 64)) {
+      return res.status(400).json({ message: 'Choose an SSC CGL test for personal practice.' });
+    }
     if (!['normal', 'analytics'].includes(selectionMode) || (selectionMode === 'analytics' && (weekly || publish === true))) {
       return res.status(400).json({ message: 'Choose a valid mock generation mode.' });
     }
@@ -355,6 +361,16 @@ export async function generateExamPrepTest(req, res) {
     const weeklyChallenge = weekly ? { week: currentChallengeWeek() } : undefined;
 
     let pool = await db.query('SELECT * FROM exam_prep_questions WHERE exam_id = ?', [examId]);
+    if (sourceTestId !== undefined) {
+      const [source] = await db.query('SELECT * FROM exam_prep_tests WHERE id = ?', [sourceTestId]);
+      if (!source || source.exam_id !== examId || source.id.startsWith('test_pyq_')) return resourceNotFound(res);
+      const payload = readTestPayload(source);
+      if (payload.ownerId && payload.ownerId !== ownerId) return resourceNotFound(res);
+      pool = testQuestionPool(pool, payload.questions, examId);
+      if (!pool.length) {
+        return res.status(404).json({ message: 'This test has no questions left in the practice bank.' });
+      }
+    }
 
     const isAll = subjectIds.includes('all') || subjectIds.length === 0;
     if (!isAll) {
@@ -426,7 +442,8 @@ export async function generateExamPrepTest(req, res) {
       ? Number(timeLimitMinutes)
       : examId === 'ssc_cgl' ? Math.max(1, Math.ceil(count * 0.6)) : Math.max(15, Math.round(count * 2.5));
 
-    const title = customExam(examId) && !weekly ? examName(examId) + ': ' + (isAll ? 'Mock Test' : subjectNames.join(', ')) + ' (' + count + ' Questions)'
+    const title = sourceTestId ? 'SSC CGL practice · ' + (subjectNames.length > 1 ? 'Mixed subjects' : subjectNames[0]) + ' (' + count + ' questions)'
+      : customExam(examId) && !weekly ? examName(examId) + ': ' + (isAll ? 'Mock Test' : subjectNames.join(', ')) + ' (' + count + ' Questions)'
       : isSscExam(examId) && !weekly ? examName(examId) + ': ' + (isAll ? 'Tier I Mock' : subjectNames.join(', ')) + ' (' + count + ' Questions)' : weekly ? 'Weekly PYQ Challenge (' + weeklyChallenge.week + ')'
       : isAll || subjectNames.length > 3
         ? 'GATE CS/IT: Generated Mock Assessment (' + count + ' Questions)'
@@ -442,7 +459,7 @@ export async function generateExamPrepTest(req, res) {
       weeklyChallenge,
       repeatSummary,
       selectionMode,
-      subject: isAll ? (customExam(examId)?.name || (isSscExam(examId) ? examName(examId) + ' Tier I' : 'GATE CS/IT Full Syllabus')) : subjectNames.join(', '),
+      subject: isAll && !sourceTestId ? (customExam(examId)?.name || (isSscExam(examId) ? examName(examId) + ' Tier I' : 'GATE CS/IT Full Syllabus')) : subjectNames.join(', '),
       quizTitle: requestedTitle?.trim() || title.slice(0, 255),
       difficulty: weekly ? 'Mixed' : level,
       totalQuestions: count,
@@ -455,7 +472,7 @@ export async function generateExamPrepTest(req, res) {
 
     const draft = {
       quiz, ownerId,
-      subjectIds: weekly ? [...new Set(selected.map(question => question.subject_id))].join(',') : isAll ? 'all' : subjectIds.join(',')
+      subjectIds: weekly || sourceTestId ? [...new Set(selected.map(question => question.subject_id))].join(',') : isAll ? 'all' : subjectIds.join(',')
     };
     if (usesBalance) {
       try {

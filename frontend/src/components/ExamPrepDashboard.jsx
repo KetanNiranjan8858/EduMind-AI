@@ -166,7 +166,7 @@ export default function ExamPrepDashboard({
   const [showSubjectAnalytics, setShowSubjectAnalytics] = useState(false);
 
   // Modal State: Generate Custom Exam for Attempt Modal
-  const [showGenerateModal, setShowGenerateModal] = useState(false);
+  const [generation, setGeneration] = useState(null);
 
   // AI Assistant Chat State
   const [chatMessages, setChatMessages] = useState([]);
@@ -455,7 +455,8 @@ export default function ExamPrepDashboard({
                   tests={publishedTests} attempts={examHistory} loading={loadingDb} historyError={historyError}
                   loadError={testLoadError} onSelectAll={() => setSelectedSubjectIds(['all'])}
                   selectedSubjectIds={selectedSubjectIds} isAllSelected={isAllSelected} dbSubjects={dbSubjects}
-                  onLaunchExam={onLaunchExam} onReviewAttempt={onReviewAttempt} onOpenGenerateModal={() => setShowGenerateModal(true)}
+                  onLaunchExam={onLaunchExam} onReviewAttempt={onReviewAttempt}
+                  onOpenGenerateModal={sourceTest => setGeneration({ sourceTest })}
                   onDeleteTest={handleDeleteTest} canDeleteTest={test => test.isPrivate || currentUser.role === 'admin'} />
                 <div className="hidden xl:block">{subjectFilters}</div>
               </div>}
@@ -562,10 +563,12 @@ export default function ExamPrepDashboard({
 
       {/* 5. Generate Exam for Attempt Modal */}
       <GenerateExamModal
-        key={showGenerateModal ? selectedSubjectIds.join(',') : 'closed'}
+        key={generation ? selectedSubjectIds.join(',') : 'closed'}
         exam={exam}
-        isOpen={showGenerateModal}
-        onClose={() => setShowGenerateModal(false)}
+        isOpen={Boolean(generation)}
+        sourceTest={generation?.sourceTest}
+        bankStatus={questionBankStatus}
+        onClose={() => setGeneration(null)}
         selectedSubjectIds={selectedSubjectIds}
         isAllSelected={isAllSelected}
         questionsPool={dbQuestions}

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { confirmExamPrepPayment, createExamPrepOrder, fetchExamPrepPayments, fetchGenerationReadiness, generateExamPrepTest } from '../../utils/api';
 import { attemptedBankIds } from '../../utils/dailyActivity';
+import { testQuestionPool } from '../../../../backend/src/utils/testQuestionPool';
 import ModalDialog from '../ModalDialog';
 
 function generationId() {
@@ -32,6 +33,8 @@ export default function GenerateExamModal({
   isAllSelected = true,
   subjects = [],
   questionsPool = [],
+  sourceTest,
+  bankStatus,
   recentPracticeRuns = [],
   isAdmin = false,
   onTestGenerated,
@@ -42,8 +45,8 @@ export default function GenerateExamModal({
   const [selectionMode, setSelectionMode] = useState('normal');
   const [readiness, setReadiness] = useState(null);
   const [timeLimitMinutes, setTimeLimitMinutes] = useState(exam.id.startsWith('ssc_') ? 10 : 25);
-  const [questionCount, setQuestionCount] = useState(10);
-  const [syllabusScope, setSyllabusScope] = useState(isAllSelected ? 'all' : 'selected'); // 'all' | 'selected'
+  const [questionCount, setQuestionCount] = useState(() => Math.min(10, sourceTest?.questions.length || 10));
+  const [syllabusScope, setSyllabusScope] = useState(isAllSelected ? 'all' : 'selected');
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState(null);
   const [repeatReview, setRepeatReview] = useState(null);
@@ -89,13 +92,19 @@ export default function GenerateExamModal({
 
   const validTime = Number.isInteger(timeLimitMinutes) && timeLimitMinutes >= 1 && timeLimitMinutes <= 300;
   const validCount = Number.isInteger(questionCount) && questionCount >= 1 && questionCount <= 100;
-  const scopedQuestions = syllabusScope === 'all' || selectedSubjectIds.includes('all') || !selectedSubjectIds.length
-    ? questionsPool
-    : questionsPool.filter(question => selectedSubjectIds.includes(question.subjectId));
+  const basePool = React.useMemo(() => sourceTest
+    ? testQuestionPool(questionsPool, sourceTest.questions, exam.id)
+    : questionsPool, [sourceTest, questionsPool, exam.id]);
+  const targetSubjectIds = syllabusScope === 'selected'
+    ? (selectedSubjectIds.length ? selectedSubjectIds : ['all']) : [syllabusScope];
+  const scopedQuestions = targetSubjectIds.includes('all')
+    ? basePool : basePool.filter(question => targetSubjectIds.includes(question.subjectId));
 
   const availableQuestions = difficulty === 'Mixed'
     ? scopedQuestions
     : scopedQuestions.filter(question => question.difficulty?.toLowerCase() === difficulty.toLowerCase());
+  const canGenerate = !generating && validCount && validTime && (!sourceTest || availableQuestions.length > 0);
+  const effectiveCount = sourceTest ? Math.min(questionCount, availableQuestions.length) : questionCount;
   const analyticsReady = Boolean(readiness?.topics?.some(topic => availableQuestions.some(question =>
     question.subjectId === topic.subjectId && question.topic?.trim().toLowerCase() === topic.topic?.trim().toLowerCase())));
   const effectiveSelectionMode = analyticsReady ? selectionMode : 'normal';
@@ -112,24 +121,22 @@ export default function GenerateExamModal({
   }, [selectedSubjectIds, subjects, fullSyllabus]);
 
   async function handleGenerate(andLaunch = false, repeatMode) {
-    if (generating || !validCount || !validTime) return;
+    if (!canGenerate) return;
     setGenerating(true);
     setError(null);
 
-    const targetSubjectIds = syllabusScope === 'all'
-      ? ['all']
-      : selectedSubjectIds.length > 0 ? selectedSubjectIds : ['all'];
-    const settings = JSON.stringify([exam.id, targetSubjectIds, difficulty, questionCount, timeLimitMinutes, repeatMode, effectiveSelectionMode]);
+    const settings = JSON.stringify([exam.id, sourceTest?.id, targetSubjectIds, difficulty, effectiveCount, timeLimitMinutes, repeatMode, effectiveSelectionMode]);
     try {
       if (generation.current?.settings !== settings) {
         generation.current = { settings, id: generationId() };
       }
       const res = await generateExamPrepTest({
         examId: exam.id,
+        sourceTestId: sourceTest?.id,
         subjectIds: targetSubjectIds,
         difficulty,
         selectionMode: effectiveSelectionMode,
-        questionCount,
+        questionCount: effectiveCount,
         timeLimitMinutes,
         recentAttemptedIds: attemptedBankIds(recentPracticeRuns),
         repeatMode,
@@ -152,7 +159,9 @@ export default function GenerateExamModal({
         setError(`This mock needs ${neededQuestions} questions. You have ${remainingQuestions} left.`);
         return;
       }
-      finishTest({ ...res.quiz, subjectIds: targetSubjectIds.join(',') }, andLaunch);
+      const generatedSubjects = sourceTest
+        ? [...new Set(res.quiz.questions.map(q => q.subjectId))] : targetSubjectIds;
+      finishTest({ ...res.quiz, subjectIds: generatedSubjects.join(',') }, andLaunch);
     } catch (err) {
       setError(err.message || 'Could not generate this mock test.');
     } finally {
@@ -227,10 +236,10 @@ export default function GenerateExamModal({
             </div>
             <div>
               <h3 className="text-base font-extrabold text-ink tracking-tight">
-                Generate test
+                {sourceTest ? 'Generate from this test' : 'Generate test'}
               </h3>
               <p className="text-xs text-muted mt-0.5">
-                Choose your subjects, difficulty and test length.
+                {sourceTest ? 'Choose a shorter set or use all available questions.' : 'Choose your subjects, difficulty and test length.'}
               </p>
             </div>
           </div>
@@ -338,7 +347,28 @@ export default function GenerateExamModal({
           )}
 
           {/* 1. Syllabus Scope */}
-          <div className="space-y-2">
+          {sourceTest ? <section className="space-y-2">
+            <h3 className="break-words text-sm font-semibold text-ink">{sourceTest.title}</h3>
+            <label className="block text-sm font-semibold">
+              Practice by subject
+              <select className="ui-field mt-1 block min-h-11 w-full px-3" value={syllabusScope}
+                onChange={event => { setSyllabusScope(event.target.value); setDifficulty('Mixed'); }}>
+                <option value="all">All questions in this test ({basePool.length})</option>
+                {!isAllSelected && <option value="selected">Current selection · {activeSubjectNames}</option>}
+                {subjects.filter(s => s.id !== 'all').map(s => {
+                  const count = basePool.filter(q => q.subjectId === s.id).length;
+                  return count > 0 && <option key={s.id} value={s.id}>{s.name} ({count})</option>;
+                })}
+              </select>
+            </label>
+            <p role="status" className="text-sm text-body">
+              {bankStatus === 'loading' ? 'Loading practice questions…' : bankStatus === 'unavailable'
+                ? 'Practice bank unavailable. Close this window and retry loading the questions.'
+                : !basePool.length ? 'This test has no questions left in the practice bank.'
+                : !availableQuestions.length ? 'Choose another subject or difficulty to find matching questions.'
+                : `Using ${effectiveCount} of ${availableQuestions.length} matching questions from this test.`}
+            </p>
+          </section> : <div className="space-y-2">
             <label className="text-xs font-bold text-ink flex items-center gap-1.5 uppercase tracking-wider">
               <Layers className="w-3.5 h-3.5 text-brand" />
               Syllabus Scope
@@ -376,7 +406,7 @@ export default function GenerateExamModal({
                 </div>
               </button>
             </div>
-          </div>
+          </div>}
 
           <fieldset className="rounded-xl border border-line px-3 pb-3">
             <legend className="px-1 text-sm font-semibold">Question selection</legend>
@@ -412,14 +442,17 @@ export default function GenerateExamModal({
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {difficultyLevels.map((lvl) => {
                 const isSelected = difficulty === lvl.id;
+                const unavailable = sourceTest && lvl.id !== 'Mixed' &&
+                  !scopedQuestions.some(q => q.difficulty?.toLowerCase() === lvl.id.toLowerCase());
                 return (
                   <button
                     key={lvl.id}
                     type="button"
                     aria-pressed={isSelected}
-                    title={lvl.desc}
+                    disabled={Boolean(unavailable)}
+                    title={unavailable ? 'No matching questions' : lvl.desc}
                     onClick={() => setDifficulty(lvl.id)}
-                    className={`p-3 rounded-xl border text-center transition-colors cursor-pointer ${
+                    className={`p-3 rounded-xl border text-center transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                       isSelected
                         ? 'bg-button text-white border-brand'
                         : 'bg-canvas border-line text-ink hover:bg-wash'
@@ -429,7 +462,7 @@ export default function GenerateExamModal({
                       <span>{lvl.label}</span>
                     </div>
                     <div className={`text-[11px] mt-0.5 truncate ${isSelected ? 'text-white' : 'text-muted'}`}>
-                      {lvl.desc}
+                      {unavailable ? 'Unavailable' : lvl.desc}
                     </div>
                   </button>
                 );
@@ -465,7 +498,7 @@ export default function GenerateExamModal({
               </fieldset>
             ))}
           </div>
-          {availableQuestions.length < questionCount &&
+          {!sourceTest && availableQuestions.length < questionCount &&
             <p className="text-sm">Matching questions in the bank: {availableQuestions.length}.</p>}
         </div>
 
@@ -483,7 +516,7 @@ export default function GenerateExamModal({
           <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:flex">
             <button
               type="button"
-              disabled={generating || !validCount || !validTime}
+              disabled={!canGenerate}
               onClick={() => handleGenerate(false)}
               className="px-2 sm:px-4 py-2 bg-paper hover:bg-wash text-brand border border-brand rounded-xl text-xs font-bold disabled:opacity-50"
             >
@@ -492,7 +525,7 @@ export default function GenerateExamModal({
 
             <button
               type="button"
-              disabled={generating || !validCount || !validTime}
+              disabled={!canGenerate}
               onClick={() => handleGenerate(true)}
               className="px-2 sm:px-4 py-2 bg-button hover:bg-hover text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50"
             >
